@@ -1,0 +1,6 @@
+{
+  "name": "Digital Evolution Academy",
+  "description": "LMS dan Panduan Praktik untuk kursus komputer anak Digital Evolution Academy — Reaching Capabilities for a Brighter Future.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,149 @@
+﻿Lembar Kerja & Panduan Praktik Siswa
+Level 9 — AI Workspace Productivity | Tahun 3 – Semester 5 | DIGITAL EVOLUTION ACADEMY
+|---|
+Identitas Siswa
+Parameter
+	Data Identitas Siswa
+	Catatan Instruktur
+	Nama Lengkap
+	Person
+	Terdaftar di SIS Academy
+	Batch / Angkatan
+	Batch 9
+	Jalur Workspace Automation
+	Nomor PC Lab
+	PC-Lab-
+	Konfigurasi Regional: Indonesia (ID)
+	Tanggal Praktik
+	Date
+	Durasi: 120 Menit
+	Petunjuk Umum Pelaksanaan
+* Gunakan Google Gemini (atau Workspace Side-Panel AI) sebagai co-pilot kerja mandiri.
+* Perhatikan pengaturan regional Google Sheets: gunakan pemisah parameter titik koma (;) dan tanda desimal koma (,).
+* Dokumentasikan prompt yang digunakan beserta iterasi penyempurnaannya secara teliti.
+* Pastikan seluruh tautan tugas dapat diakses oleh mentor (akses: Viewer atau Commenter).
+Misi 1: AI Formula Co-Pilot di Google Sheets
+Tujuan: Membangun formula analitik presisi menggunakan model sintaks regional Indonesia untuk menyajikan laporan ringkas dari raw data penjualan.
+1.1 Skenario Masalah
+Anda memiliki tabel log pesanan dengan kolom: ID Pesanan (A), Kategori Barang (B), Status Pembayaran (C), dan Total Nilai (D). Anda wajib:
+
+
+* Menghitung total nilai untuk barang berkategori "Elektronik" yang sudah berstatus "Lunas" menggunakan SUMIFS.
+* Menarik nama penanggung jawab cabang berdasarkan kombinasi ID Pesanan dinamis menggunakan INDEX-MATCH bersarang dengan logika IFERROR.
+1.2 Catatan Iterasi Kolaborasi AI
+Elemen Kerja
+	Dokumentasi Siswa
+	Verifikasi Mandiri
+	Prompt Awal ke AI
+	Tuliskan prompt persis yang Anda kirimkan ke Gemini:
+	[ ] Menyertakan format ;[ ] Menyebutkan kolom target
+	Formula dari AI
+	=SUMIFS(D2:D100; B2:B100; "Elektronik"; C2:C100; "Lunas")
+	[ ] Tidak ada galat #ERROR![ ] Hasil kalkulasi valid
+	Kendala Sintaks / Galat
+	(Contoh: Galat parse error akibat penggunaan tanda koma alih-alih titik koma)
+	[ ] Terpecahkan via prompt kedua
+	Formula Final Teruji
+	(Tuliskan formula teruji yang berhasil dijalankan di lembar kerja Anda)
+	[ ] Formula final berfungsi
+	Misi 2: Perancangan Kerangka Naskah di Google Docs
+Tujuan: Menggunakan AI untuk menstrukturkan kerangka dokumen formal (Executive Brief), mematangkan alur logika, dan menyesuaikan laras bahasa agar lugas, baku, serta persuasif.
+2.1 Perumusan Topik dan Alur Outline
+Rancang sebuah proposal singkat bertema: "Implementasi AI Automation untuk Optimalisasi Alur Kerja UKM Sektor Retail".
+2.2 Tabel Pengembangan Outline & Gaya Bahasa
+Tahapan Dokumen
+	Perintah (Prompt) & Transformasi Kalimat
+	Evaluasi Kualitas Output AI
+	Struktur Bab (AI Outline)
+	Prompt: "Buat outline proposal implementasi AI untuk UKM dalam 4 bab utama dengan rincian sub-poin berbasis action items."
+	[ ] Alur logis dan hierarki jelas[ ] Menjawab kebutuhan operasional UKM
+	Draf Awal (Paragraf Kasar)
+	(Salin 1 paragraf mentah hasil draf awal dari AI)
+	[ ] Mengandung gagasan utama[ ] Membutuhkan pemangkasan kata
+	Penyuntingan Gaya Bahasa
+	Prompt Refinement: "Sunting paragraf di atas agar lebih formal, padat, hilangkan klise, dan gunakan istilah baku bahasa Indonesia."
+	[ ] Kosakata baku & presisi[ ] Nada komunikatif & profesional
+	Teks Final yang Diadopsi
+	(Salin paragraf hasil kurasi akhir yang siap diajukan)
+	[ ] Siap publikasi tanpa revisi mayor
+	Misi 3: Ideasi & Naskah Konten Edukasi Kreatif
+Tujuan: Merancang materi video edukasi vertikal berdurasi 60 detik mengenai literasi digital kerja, terstruktur lengkap dengan instruksi visual dan papan adegan (storyboard).
+3.1 Profil Konten
+* Judul Konten: Solusi Panik Formula Google Sheets Rusak dalam 60 Detik
+* Target Pemirsa: Karyawan magang, staf operasional pemula, dan mahasiswa tingkat akhir
+* Pesan Kunci: Perbedaan regional locale settings dan cara memanfaatkan AI untuk audit formula
+3.2 Papan Adegan & Naskah (Storyboard)
+Bagian & Durasi
+	Instruksi Visual & Audio (Production Cue)
+	Dialog / Naskah Verbal (Spoken Text)
+	Hook (00:00 - 00:10)
+	Visual: Host menatap layar dengan ekspresi frustrasi, zoom-in ke layar dengan pesan galat #ERROR!Audio: Efek suara glitch / ketukan cepat
+	"Pernah rumus Sheets kamu mendadak hancur berantakan padahal kamu ngerasa logikanya udah benar? Jangan panik, kamu belum tentu salah ketik."
+	Eksplorasi Masalah (00:11 - 00:25)
+	Visual: Tampilan perbandingan side-by-side antara koma , dan titik koma ; pada layar monitor.Audio: Nada penjelasan santai
+	"Sering kali biang keroknya cuma satu: masalah Locale Settings! Kalau lembar kerja kamu di-set ke Indonesia, sistem menolak tanda koma pemisah parameter."
+	Solusi AI Co-Pilot (00:26 - 00:45)
+	Visual: Rekaman layar memasukkan prompt ke Gemini: 'Perbaiki formula ini untuk locale Indonesia'. Salin dan tempel instan.Audio: Efek transisi 'ting!' penanda berhasil
+	"Biar nggak pusing mikirin kurung tutup dan titik koma, oper formulamu ke Gemini. Minta AI ubah locale-nya secara otomatis dalam satu klik."
+	Call to Action (00:46 - 01:00)
+	Visual: Tampilan grafis ringkasan shortcut keyboard + kartu panduan unduh materi di bio.Audio: Musik outro dinamis
+	"Simpan video ini buat contekan tim kamu, dan cek link di bio buat download lembar panduan rumus Workspace lengkap. Kerja rapi, anti eror!"
+	Tautan Bukti Pengumpulan Karya
+Pastikan seluruh hak akses tautan telah disetel ke Siapa saja dengan tautan memiliki akses melihat (Anyone with the link can view).
+
+
+Komponen Portofolio
+	Alamat URL Berkas (Drive / Workspace)
+	Status Pengecekan Siswa
+	Google Sheets (Formula Co-Pilot)
+	https://docs.google.com/spreadsheets/d/
+	[ ] Formula hidup dan bebas galat
+	Google Docs (Proposal Terstruktur)
+	https://docs.google.com/document/d/
+	[ ] Format styling heading rapi
+	Bahan Tayang / Aset Misi 3
+	https://drive.google.com/drive/folders/
+	[ ] Naskah & panduan visual lengkap
+	Rubrik Checklist Evaluasi Mentor
+Parameter Penilaian
+	Bobot
+	Kriteria Evaluasi Maksimal
+	Skor Capaian
+	Validasi Mentor
+	Ketepatan Logika & Formula Sheets
+	25%
+	Menguasai penggunaan sintaks regional ;, implementasi formula bersarang tepat sasaran, dan output angka 100% presisi.
+	/ 25
+	[ ] Terpenuhi
+	Kualitas Interaksi Prompting AI
+	20%
+	Menunjukkan iterasi prompt terstruktur (konteks, batasan, instruksi eksplisit), bukan sekadar perintah satu kalimat umum.
+	/ 20
+	[ ] Terpenuhi
+	Struktur & Artikulasi Naskah Docs
+	20%
+	Koherensi alur dokumen tinggi, tata bahasa baku profesional, bebas redundansi, dan menggunakan gaya bahasa persuasif.
+	/ 20
+	[ ] Terpenuhi
+	Kelayakan Eksekusi Konten Edukasi
+	20%
+	Papan adegan terukur logis untuk target 60 detik, memiliki daya tarik (hook) kuat, serta petunjuk visual yang mudah diadaptasi.
+	/ 20
+	[ ] Terpenuhi
+	Kerapian Manajemen Aset & Tautan
+	15%
+	Tata letak dokumen konsisten, penamaan berkas terstandarisasi, dan hak izin akses tautan dapat diakses tanpa hambatan.
+	/ 15
+	[ ] Terpenuhi
+	Skor Total Akumulasi
+	100%
+	Ambang Batas Kelulusan Minimum: 90%
+	/ 100
+	Status: [ ] LULUS / [ ] REVISI
+	Umpan Balik Kualitatif Instruktur
+Catatan Konstruktif Mentor:
+
+
+Person
+Tanda Tangan Mentor Pendamping: ______________________
+Tanggal Evaluasi: Date

@@ -1,0 +1,46 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Brand & Semantic Palette */
+  --color-day-bg: #F8FAFC;
+  --color-day-surface: #FFFFFF;
+  --color-day-text: #1E293B;
+
+  --color-night-bg: #131314;
+  --color-night-surface: #1E1F20;
+  --color-night-text: #E3E3E3;
+
+  --color-brand-red: #C81E1E;
+  --color-brand-red-soft: #EF5350;
+  --color-brand-gold: #C48A14;
+  --color-brand-gold-soft: #E5B94C;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #F8FAFC;
+    color: #1E293B;
+    transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  html.dark body {
+    background-color: #131314;
+    color: #E3E3E3;
+    letter-spacing: 0.005em;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
