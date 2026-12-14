@@ -1,6 +1,7 @@
 import { TypingPredicate } from '../types/lms';
 
-export const TYPING_SESSION_DURATION_SECONDS = 10 * 60; // 10:00 menit
+export const TYPING_SESSION_DURATION_SECONDS = 10 * 60; // 10:00 menit (awal login)
+export const TYPING_TRANSITION_DURATION_SECONDS = 5 * 60; // 05:00 menit (antar tugas)
 
 export const KB_WIDTH = 640;
 export const KB_HEIGHT = 224;
@@ -326,7 +327,7 @@ export function resolveKeyForChar(char: string): KeyMatchInfo | null {
 
 export interface BasicTypingLesson {
   id: string;
-  level: 1 | 2 | 3;
+  level: 0 | 1 | 2 | 3;
   lessonNumber: number;
   title: string;
   focusKeys: string;
@@ -334,106 +335,140 @@ export interface BasicTypingLesson {
 }
 
 export const BASIC_TYPING_LESSONS: BasicTypingLesson[] = [
-  // LEVEL 1: Home Row Dasar (F J D K S L A ;)
+  // LEVEL 0: Home Row Dasar (A S D F - J K L ;)
   {
-    id: 'l1-1',
-    level: 1,
+    id: 'l0-1',
+    level: 0,
     lessonNumber: 1,
-    title: 'Jari Telunjuk (F & J)',
+    title: 'Jari Telunjuk Home Row (F & J)',
     focusKeys: 'F J',
     text: 'fff jjj fff jjj fjf jfj ffjj jjff fjfj jfjf fff jjj fjf jfj',
   },
   {
-    id: 'l1-2',
-    level: 1,
+    id: 'l0-2',
+    level: 0,
     lessonNumber: 2,
-    title: 'Jari Tengah (D & K)',
+    title: 'Jari Tengah Home Row (D & K)',
     focusKeys: 'D K F J',
     text: 'ddd kkk ddd kkk dkd kdk fdf jkj dfjk kjfd dfkj jkdf ddd kkk',
   },
   {
-    id: 'l1-3',
-    level: 1,
+    id: 'l0-3',
+    level: 0,
     lessonNumber: 3,
     title: 'Manis & Kelingking (S L A ;)',
     focusKeys: 'A S D F J K L ;',
     text: 'sss lll aaa ;;; sls a;a asdf jkl; fdsa ;lkj asdf jkl; slaj',
   },
   {
-    id: 'l1-4',
-    level: 1,
+    id: 'l0-4',
+    level: 0,
     lessonNumber: 4,
-    title: 'Kombinasi Kata Home Row',
+    title: 'Uji Kata Home Row (Target 10 WPM)',
     focusKeys: 'A S D F J K L ;',
     text: 'ada asa jasa kala lada sala jala dasa fajar sasa lala; jaga jari',
   },
 
-  // LEVEL 2: Baris Atas & Home Row (E I R U T Y W O Q P)
+  // LEVEL 1: Baris Atas, Baris Bawah & Angka Dasar (15–20 WPM)
+  {
+    id: 'l1-1',
+    level: 1,
+    lessonNumber: 1,
+    title: 'Baris Atas Tengah (Q W E R T Y U I O P)',
+    focusKeys: 'Q W E R T Y U I O P',
+    text: 'eee iii rrr uuu ttt yyy www ooo qqq ppp tulis rapi dari pagi',
+  },
+  {
+    id: 'l1-2',
+    level: 1,
+    lessonNumber: 2,
+    title: 'Baris Bawah (Z X C V B N M)',
+    focusKeys: 'Z X C V B N M',
+    text: 'zzz xxx ccc vvv bbb nnn mmm zona file baru; simpan berkas kerja',
+  },
+  {
+    id: 'l1-3',
+    level: 1,
+    lessonNumber: 3,
+    title: 'Baris Angka & Format Nama File (0–9)',
+    focusKeys: '0 1 2 3 4 5 6 7 8 9 - _',
+    text: '20261210 laporan arsip 01 02 03 halaman 14 ukuran kertas a4',
+  },
+  {
+    id: 'l1-4',
+    level: 1,
+    lessonNumber: 4,
+    title: 'Paragraf Pendek Navigasi & Cetak (Target 15–20 WPM)',
+    focusKeys: 'Semua Baris Huruf & Angka',
+    text: 'buka explorer, susun folder rapi, ekspor ke pdf lalu cek hasil cetak.',
+  },
+
+  // LEVEL 2: Simbol Password, Email Bisnis & Ekosistem Google
   {
     id: 'l2-1',
     level: 2,
     lessonNumber: 1,
-    title: 'Baris Atas Tengah (E I R U)',
-    focusKeys: 'E I R U',
-    text: 'eee iii ded kik rrr uuu frf juj fref jui; dari jari kiri ruri',
+    title: 'Simbol Password & Shift (@ # $ % & *)',
+    focusKeys: '@ # $ % & * !',
+    text: 'a2a s@s d#d f$f f%f j&j k*k aman@2026! sandi#kuat$ids lab*02',
   },
   {
     id: 'l2-2',
     level: 2,
     lessonNumber: 2,
-    title: 'Telunjuk Atas (T & Y)',
-    focusKeys: 'T Y E I R U',
-    text: 'ttt yyy ftf jyj try yet itu tuju raya kaya tiru; jari rata',
+    title: 'Korespondensi Gmail (To, Cc, Bcc, Subject)',
+    focusKeys: 'To: Cc: Bcc: @ .',
+    text: 'To: mentor@idslab.id; Cc: admin@idslab.id; Subject: Laporan Tugas Level 2.',
   },
   {
     id: 'l2-3',
     level: 2,
     lessonNumber: 3,
-    title: 'Manis & Kelingking Atas (W O Q P)',
-    focusKeys: 'W O Q P',
-    text: 'www ooo sws lol qqq ppp aqa ;p; kopi roti soto polo; waktu pagi',
+    title: 'Istilah Google Workspace (Drive, Docs, Forms)',
+    focusKeys: 'Google Workspace',
+    text: 'drive, docs, sheets, slides, forms, calendar, meet; akses viewer atau editor.',
   },
   {
     id: 'l2-4',
     level: 2,
     lessonNumber: 4,
-    title: 'Kata Baris Atas & Home Row',
-    focusKeys: 'Q W E R T Y U I O P',
-    text: 'tulis surat dari pagi; klik file rapi lalu lihat hasil kerja kita',
+    title: 'Keamanan 2FA & Kolaborasi (Target 20 WPM)',
+    focusKeys: '2FA & Cloud',
+    text: 'aktifkan verifikasi dua langkah agar akun belajar mandiri tetap aman.',
   },
 
-  // LEVEL 3: Baris Bawah, Huruf Tengah & Tanda Baca
+  // LEVEL 3: Administrasi Office & Rumus Spreadsheet
   {
     id: 'l3-1',
     level: 3,
     lessonNumber: 1,
-    title: 'Huruf Tengah & Bawah (G H B V N)',
-    focusKeys: 'G H B V N',
-    text: 'ggg hhh fgf jhj bbb nnn vvv fbf jnj fvf bagi hari; bahan baru',
+    title: 'Kop Surat Dinas & Nomor Surat Resmi',
+    focusKeys: 'Nomor Surat / . -',
+    text: 'Nomor: 014/IDS-LAB/XII/2026; Perihal: Undangan Presentasi Siswa.',
   },
   {
     id: 'l3-2',
     level: 3,
     lessonNumber: 2,
-    title: 'Baris Bawah Tengah (C M X , .)',
-    focusKeys: 'C M X , .',
-    text: 'ccc mmm dcd kmk xxx ... sxs l.l, baca kamu; masuk kelas, mulai.',
+    title: 'Sintaks Rumus Admin Spreadsheet (=SUM, =IF)',
+    focusKeys: '= ( ) : ; " > <',
+    text: '=SUM(B2:B20) =AVERAGE(C2:C20) =IF(D2>=90,"Lulus","Perbaikan")',
   },
   {
     id: 'l3-3',
     level: 3,
     lessonNumber: 3,
-    title: 'Kelingking Bawah & Angka Dasar (Z / 0-9)',
-    focusKeys: 'Z / 0 8 9',
-    text: 'zzz /// aza ;/; zona, izin/data, jam 08.00/09.00, cek folder kerja.',
+    title: 'Fungsi Logika Bersyarat (=COUNTIF, =SUMIF)',
+    focusKeys: 'COUNTIF SUMIF $',
+    text: '=COUNTIF($D$2:$D$50,"Hadir") =SUMIF(B2:B50,"Lunas",C2:C50)',
   },
   {
     id: 'l3-4',
     level: 3,
     lessonNumber: 4,
-    title: 'Kombinasi Lengkap 10 Jari',
-    focusKeys: 'Semua Baris Huruf',
-    text: 'baca buku, ketik pelan dan tepat, simpan dokumen ke folder kelas.',
+    title: 'Paket Administrasi Kantor (Target 20–25 WPM)',
+    focusKeys: 'Kombinasi Kantor',
+    text: 'periksa tabel database, pasang kop surat e-sign, dan daftar isi laporan resmi.',
   },
 ];
 
@@ -501,16 +536,17 @@ export const TYPING_PASSAGES: TypingPassage[] = [
 
 export function getTargetWpmForLevel(level: number): number {
   const map: Record<number, number> = {
-    1: 20,
-    2: 22,
-    3: 25,
-    4: 28,
-    5: 30,
-    6: 33,
-    7: 36,
-    8: 40,
-    9: 42,
-    10: 45,
+    0: 10,
+    1: 15,
+    2: 20,
+    3: 22,
+    4: 25,
+    5: 25,
+    6: 28,
+    7: 28,
+    8: 30,
+    9: 32,
+    10: 35,
   };
   return map[level] ?? 25;
 }

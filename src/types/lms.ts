@@ -1,10 +1,26 @@
 export type ThemeMode = 'light' | 'dark';
 
-export type AppPage = 'general' | 'parents' | 'lab';
+export type AppPage = 'public' | 'lab';
+
+export type PublicSectionKey =
+  | 'kurikulum'
+  | 'daftar-siswa'
+  | 'fasilitas'
+  | 'mentor'
+  | 'detail-progress-level';
 
 export type UserRole = 'student' | 'mentor';
 
-export type LabMenu = 'practice' | 'schedule' | 'mentor' | 'add-student';
+export type LabMenu =
+  | 'owner-dashboard'
+  | 'practice'
+  | 'library'
+  | 'english'
+  | 'schedule'
+  | 'certificates'
+  | 'chat'
+  | 'mentor'
+  | 'applicants';
 
 export type BatchNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
@@ -18,6 +34,7 @@ export interface AuthUser {
   batch: LabBatchSelection;
   authProvider: 'google' | 'email-code';
   studentRecordId?: string;
+  canUseMentorTools?: boolean;
 }
 
 export type TaskSubmissionType = 'text' | 'url' | 'both';
@@ -38,6 +55,9 @@ export interface StudentTaskSubmission {
   submittedAt?: string;
   answerText?: string;
   workUrl?: string;
+  captureDataUrl?: string;
+  driveFileUrl?: string;
+  driveFolderUrl?: string;
 }
 
 export type StudentLiveActivity =
@@ -64,7 +84,20 @@ export type StudentLiveActivity =
       stepIndex: number;
       label: string;
       updatedAt: string;
+    }
+  | {
+      kind: 'help';
+      level: number;
+      label: string;
+      updatedAt: string;
     };
+
+export interface StudentHelpRequest {
+  code: string;
+  taskTitle: string;
+  note?: string;
+  requestedAt: string;
+}
 
 export interface PracticeTaskGuide {
   title: string;
@@ -74,13 +107,213 @@ export interface PracticeTaskGuide {
   appLabel?: string;
 }
 
+export interface SyllabusSessionItem {
+  code: string;
+  meetingNumber: number;
+  level: number;
+  meetingLabel: string;
+  title: string;
+  typingDrill: string;
+  practiceGuide: string;
+  outputTarget: string;
+}
+
+export type DigitalLibraryCategory =
+  | 'Materi Lab'
+  | 'Modul Bacaan'
+  | 'Template Latihan'
+  | 'Bank Prompt AI & Vibe Coding';
+
+export interface DigitalLibraryItem {
+  id: string;
+  level: number;
+  category: DigitalLibraryCategory;
+  title: string;
+  description: string;
+  toolName: string;
+  contentOrPrompt: string;
+  externalUrl?: string;
+}
+
+export type FormulaTier = 'Dasar' | 'Menengah' | 'Mahir';
+
+export interface SpreadsheetFormulaItem {
+  id: string;
+  name: string;
+  tier: FormulaTier;
+  group: string;
+  description: string;
+  syntax: string;
+  exampleFormula: string;
+  useCase: string;
+}
+
+export type MediaPromptKind = 'Create Image' | 'Short Video';
+
+export interface MediaPromptItem {
+  id: string;
+  kind: MediaPromptKind;
+  targetTool: 'Gemini' | 'Flow' | 'Gemini & Flow';
+  aspectRatio: string;
+  title: string;
+  description: string;
+  promptText: string;
+}
+
+export type GlossaryDomain =
+  | 'Informatika & Sistem'
+  | 'Keamanan & Jaringan'
+  | 'AI & Aplikasi Web'
+  | 'Dunia Kerja Profesional';
+
+export interface GlossaryTermItem {
+  id: string;
+  term: string;
+  fullName?: string;
+  domain: GlossaryDomain;
+  meaning: string;
+  workplaceExample: string;
+}
+
+export interface WorkspaceAppItem {
+  id: string;
+  name: string;
+  category: string;
+  tagline: string;
+  benefits: string[];
+  practicalUse: string;
+  appUrl: string;
+}
+
+export type DigitalBookMenu = 'smp' | 'sma' | 'umum';
+
+export interface DigitalBookItem {
+  id: string;
+  menu: DigitalBookMenu;
+  title: string;
+  subjectOrCategory: string;
+  gradeOrTag: string;
+  publisherOrSource: string;
+  description: string;
+  pageCountLabel?: string;
+  fileSizeLabel?: string;
+  fileName: string;
+  pdfUrl?: string;
+  coverUrl?: string;
+  addedAt?: string;
+}
+
+export interface StructuredAddress {
+  province: string;
+  regency: string;
+  district: string;
+  village: string;
+  detail: string;
+}
+
+export type ReadingVisualKind =
+  | 'ecosystem'
+  | 'informatics-vs-skill'
+  | 'ipo-architecture'
+  | 'four-pillars-overview'
+  | 'decomposition'
+  | 'pattern'
+  | 'abstraction'
+  | 'algorithm';
+
+export interface ReadingParagraphItem {
+  id: string;
+  heading: string;
+  body: string;
+  keyTakeaway?: string;
+  visualKind?: ReadingVisualKind;
+}
+
+export interface ReadingMaterialSpec {
+  title: string;
+  subtitle: string;
+  visualCaption: string;
+  paragraphs: ReadingParagraphItem[];
+  quickCheckQuestion?: {
+    question: string;
+    options: [string, string, string];
+    correctIndex: 0 | 1 | 2;
+  };
+  reflectionPrompt?: string;
+}
+
+export type Level1ModuleKind =
+  | 'p5-window'
+  | 'p6-shortcut'
+  | 'p7-folder'
+  | 'p8-naming'
+  | 'p9-extension'
+  | 'p10-zip'
+  | 'p11-pagesetup'
+  | 'p12-headerfooter'
+  | 'p13-pdf'
+  | 'p14-printdialog'
+  | 'p15-printerfix'
+  | 'p16-integrated';
+
+export type Level2ModuleKind =
+  | 'p17-security'
+  | 'p18-gmail-filter'
+  | 'p19-email-etiquette'
+  | 'p20-drive-cloud'
+  | 'p21-drive-share'
+  | 'p22-docs-collab'
+  | 'p23-docs-format'
+  | 'p24-sheets-basics'
+  | 'p25-sheets-formula'
+  | 'p26-slides-master'
+  | 'p27-forms-types'
+  | 'p28-forms-logic'
+  | 'p29-calendar'
+  | 'p30-meet'
+  | 'p31-event-flow'
+  | 'p32-final-audit';
+
+export type Level3ModuleKind =
+  | 'p33-official-letter'
+  | 'p35-formal-report'
+  | 'p36-print-form'
+  | 'p37-sheets-agg'
+  | 'p38-if-basic'
+  | 'p39-if-nested'
+  | 'p40-sumif-countif'
+  | 'p41-sumifs-countifs'
+  | 'p42-vlookup'
+  | 'p43-xlookup-iferror'
+  | 'p44-data-validation'
+  | 'p45-sort-filter'
+  | 'p46-cashbook'
+  | 'p47-inventory-archive'
+  | 'p48-admin-exam';
+
 export interface PracticeTaskItem {
+  code?: string;
+  meetingNumber?: number;
   text: string;
+  typingDrill?: string;
+  outputTarget?: string;
   mode: 'drive' | 'local';
   submissionType: TaskSubmissionType;
   submissionPlaceholder?: string;
   driveCopyUrl?: string | null;
   quickGuide?: PracticeTaskGuide;
+  readingMaterial?: ReadingMaterialSpec;
+  interactiveModule?: 'ipo-simulator' | 'thinking-lab' | 'algorithm-lab';
+  level1Module?: Level1ModuleKind;
+  level2Module?: Level2ModuleKind;
+  level3Module?: Level3ModuleKind;
+}
+
+export interface LevelContinuationProject {
+  title: string;
+  brief: string;
+  deliverables: string[];
+  estimatedMeetings: string;
 }
 
 export interface CurriculumLevel {
@@ -89,13 +322,18 @@ export interface CurriculumLevel {
   year: 1 | 2 | 3;
   semester: 1 | 2 | 3 | 4 | 5 | 6;
   semesterTag: string;
+  sessionCount?: number;
   title: string;
   summarySkill: string;
+  targetCheckpoint?: string;
+  badgeTitle?: string;
+  badgeSubtitle?: string;
   unlockedSkills: string[];
   toolName: string;
   practiceSteps: string[];
   practiceUrl: string | null; // null => "Segera Hadir"
   practiceTasks?: PracticeTaskItem[];
+  continuationProject?: LevelContinuationProject;
 }
 
 export interface GraduateProfileItem {
@@ -129,21 +367,43 @@ export interface TypingSessionResult {
   completedAt: string;
 }
 
+export interface QuizQuestion {
+  id: string;
+  relatedTask: string;
+  question: string;
+  options: [string, string, string, string];
+  correctIndex: 0 | 1 | 2 | 3;
+  explanation: string;
+}
+
+export interface LevelQuizResult {
+  level: number;
+  correctCount: number;
+  totalQuestions: number;
+  score: number; // 0..100
+  bonusPointsAwarded: number;
+  answers: number[];
+  completedAt: string;
+}
+
 export interface StudentRecord {
   id: string;
-  studentCode: string; // e.g. DEA-101
+  studentCode: string; // e.g. IDS-2026-0001
   name: string;
   birthPlace: string;
   birthDate: string;
+  parentName?: string;
+  parentPhoneNumber?: string;
   schoolOrigin: string;
   gradeClass: string;
   address: string;
+  structuredAddress?: StructuredAddress;
   email: string;
   phoneNumber: string;
   photoDataUrl?: string;
   batch: BatchNumber;
   pcNumber: number;
-  level: number; // 1..10
+  level: number; // 0..10
   score: number; // active level score 0..100
   levelScores: Record<number, number>;
   mentorNote: string;
@@ -153,19 +413,61 @@ export interface StudentRecord {
   bestTypingScore?: number;
   lastTypingSession?: TypingSessionResult;
   typingHistoryCount?: number;
+  typingCompletedKeys?: string[];
   liveActivity?: StudentLiveActivity;
+  helpRequest?: StudentHelpRequest;
   taskSubmissions?: Record<string, StudentTaskSubmission>;
+  quizResults?: Record<number, LevelQuizResult>;
   lastSessionDate?: string; // YYYY-MM-DD of the most recent active lab session
+  attendanceDates?: string[]; // Unique YYYY-MM-DD dates when student logged in
   createdAt: string;
 }
 
-export interface NewStudentInput {
+export interface ChatRoomMessage {
+  id: string;
+  roomId: string; // 'all' | 'batch-1' .. 'batch-10'
+  senderId: string;
+  senderName: string;
+  senderRole: UserRole;
+  senderBatch?: BatchNumber | 'test';
+  senderPc?: number;
+  senderLevel?: number;
+  senderPhotoUrl?: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface ApplicantRecord {
+  id: string;
+  studentCode?: string;
   name: string;
   birthPlace: string;
   birthDate: string;
+  parentName?: string;
+  parentPhoneNumber?: string;
   schoolOrigin: string;
   gradeClass: string;
   address: string;
+  structuredAddress?: StructuredAddress;
+  email: string;
+  phoneNumber: string;
+  photoDataUrl?: string;
+  submittedAt: string;
+  verificationStatus?: 'pending' | 'verified';
+  verifiedAt?: string;
+}
+
+export interface NewStudentInput {
+  studentCode?: string;
+  name: string;
+  birthPlace: string;
+  birthDate: string;
+  parentName?: string;
+  parentPhoneNumber?: string;
+  schoolOrigin: string;
+  gradeClass: string;
+  address: string;
+  structuredAddress?: StructuredAddress;
   email: string;
   phoneNumber: string;
   photoDataUrl?: string;

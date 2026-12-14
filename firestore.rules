@@ -1,0 +1,366 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Project: dea-aliif, Database: (default))
+// ===============================================================
+//
+// NOTE: This LMS web app currently performs client-side PIN, demo, and
+// prospective-student registration WITHOUT Firebase Authentication
+// (`request.auth == null` on live clients). Access is therefore gated via
+// explicit path allowlisting, default-deny for all other paths, strict
+// field allowlisting (`hasOnly`), required-field checks (`hasAll`),
+// enum/range constraints, and string/map/list size caps.
+//
+// Validation checks are kept inline inside each domain validator (without
+// nested helper chains) so Cloud Firestore's per-request function-call budget
+// is never exceeded even when all optional fields are populated at once.
+//
+// 1. Collection: applicants
+//    Document ID: {applicantId}
+//    Fields:
+//      - id: string (required, 1..128 chars, immutable on update)
+//      - studentCode: string | null (optional, <= 40 chars)
+//      - name: string (required, 1..120 chars)
+//      - birthPlace: string (required, <= 120 chars)
+//      - birthDate: string (required, <= 64 chars)
+//      - parentName: string | null (optional, <= 120 chars)
+//      - schoolOrigin: string (required, <= 160 chars)
+//      - gradeClass: string (required, <= 60 chars)
+//      - address: string (required, <= 600 chars)
+//      - structuredAddress: map | null (optional, allowed keys, <= 5 entries)
+//      - email: string (required, 3..160 chars)
+//      - phoneNumber: string (required, 4..40 chars)
+//      - photoDataUrl: string | null (optional, <= 400000 chars)
+//      - submittedAt: string (required, 1..64 chars, immutable on update)
+//      - verificationStatus: string | null (optional, 'pending' | 'verified')
+//      - verifiedAt: string | null (optional, <= 64 chars)
+//
+// 2. Collection: students
+//    Document ID: {studentId}
+//    Fields:
+//      - id: string (required, 1..128 chars, immutable on update)
+//      - studentCode: string (required, 1..40 chars)
+//      - name: string (required, 1..120 chars)
+//      - email: string (required, 3..160 chars)
+//      - batch: int (required, 1..10)
+//      - pcNumber: int (required, 1..20)
+//      - level: int (required, 0..10)
+//      - score: number (required, 0..100)
+//      - levelScores: map (required, <= 20 entries)
+//      - mentorNote: string (required, <= 2000 chars)
+//      - createdAt: string (required, 1..64 chars, immutable on update)
+//      - birthPlace: string | null (optional, <= 120 chars)
+//      - birthDate: string | null (optional, <= 64 chars)
+//      - parentName: string | null (optional, <= 120 chars)
+//      - parentPhoneNumber: string | null (optional, <= 40 chars)
+//      - schoolOrigin: string | null (optional, <= 160 chars)
+//      - gradeClass: string | null (optional, <= 60 chars)
+//      - address: string | null (optional, <= 600 chars)
+//      - structuredAddress: map | null (optional, allowed keys, <= 5 entries)
+//      - phoneNumber: string | null (optional, <= 40 chars)
+//      - photoDataUrl: string | null (optional, <= 400000 chars)
+//      - graduated: bool | null (optional)
+//      - lastVerifiedAt: string | null (optional, <= 64 chars)
+//      - bestTypingWpm: number | null (optional, 0..500)
+//      - bestTypingScore: number | null (optional, 0..100)
+//      - lastTypingSession: map | null (optional, <= 15 entries)
+//      - typingHistoryCount: int | null (optional, 0..100000)
+//      - typingCompletedKeys: list | null (optional, <= 300 entries)
+//      - liveActivity: map | null (optional, <= 10 entries)
+//      - helpRequest: map | null (optional, <= 10 entries)
+//      - taskSubmissions: map | null (optional, <= 250 entries)
+//      - quizResults: map | null (optional, <= 20 entries)
+//      - lastSessionDate: string | null (optional, <= 32 chars)
+//      - attendanceDates: list | null (optional, <= 500 entries)
+//
+// 3. Collection: chatMessages
+//    Document ID: {messageId} (create/read/delete only; updates denied)
+//    Fields:
+//      - id: string (required, 1..128 chars)
+//      - roomId: string (required, 1..64 chars)
+//      - senderId: string (required, 1..128 chars)
+//      - senderName: string (required, 1..120 chars)
+//      - senderRole: string (required, 'student' | 'mentor')
+//      - senderBatch: int (1..10) | 'test' | null (optional)
+//      - senderPc: int | null (optional, 1..20)
+//      - senderLevel: int | null (optional, 0..10)
+//      - senderPhotoUrl: string | null (optional, <= 400000 chars)
+//      - text: string (required, 1..2000 chars)
+//      - createdAt: string (required, 1..64 chars)
+//
+// 4. Document: settings/registration
+//    Fields:
+//      - mode: string (required, 'auto' | 'open' | 'locked')
+//      - updatedAt: string (required, 1..64 chars)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Domain Validators (Single-depth, inline checks)
+    // ===============================================================
+
+    function isValidApplicant(data) {
+      return data.keys().hasOnly([
+               'id',
+               'studentCode',
+               'name',
+               'birthPlace',
+               'birthDate',
+               'parentName',
+               'parentPhoneNumber',
+               'schoolOrigin',
+               'gradeClass',
+               'address',
+               'structuredAddress',
+               'email',
+               'phoneNumber',
+               'photoDataUrl',
+               'submittedAt',
+               'verificationStatus',
+               'verifiedAt'
+             ]) &&
+             data.keys().hasAll([
+               'id',
+               'name',
+               'birthPlace',
+               'birthDate',
+               'schoolOrigin',
+               'gradeClass',
+               'address',
+               'email',
+               'phoneNumber',
+               'submittedAt'
+             ]) &&
+             data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+             (!('studentCode' in data) || data.studentCode == null || (data.studentCode is string && data.studentCode.size() <= 40)) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.birthPlace is string && data.birthPlace.size() <= 120 &&
+             data.birthDate is string && data.birthDate.size() <= 64 &&
+             (!('parentName' in data) || data.parentName == null || (data.parentName is string && data.parentName.size() <= 120)) &&
+             (!('parentPhoneNumber' in data) || data.parentPhoneNumber == null || (data.parentPhoneNumber is string && data.parentPhoneNumber.size() <= 40)) &&
+             data.schoolOrigin is string && data.schoolOrigin.size() <= 160 &&
+             data.gradeClass is string && data.gradeClass.size() <= 60 &&
+             data.address is string && data.address.size() <= 600 &&
+             (!('structuredAddress' in data) ||
+              data.structuredAddress == null ||
+              (data.structuredAddress is map &&
+               data.structuredAddress.keys().hasOnly(['province', 'regency', 'district', 'village', 'detail']) &&
+               data.structuredAddress.size() <= 5)) &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.phoneNumber is string && data.phoneNumber.size() >= 4 && data.phoneNumber.size() <= 40 &&
+             (!('photoDataUrl' in data) || data.photoDataUrl == null || (data.photoDataUrl is string && data.photoDataUrl.size() <= 400000)) &&
+             data.submittedAt is string && data.submittedAt.size() >= 1 && data.submittedAt.size() <= 64 &&
+             (!('verificationStatus' in data) ||
+              data.verificationStatus == null ||
+              (data.verificationStatus is string &&
+               data.verificationStatus in ['pending', 'verified'])) &&
+             (!('verifiedAt' in data) || data.verifiedAt == null || (data.verifiedAt is string && data.verifiedAt.size() <= 64));
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasOnly([
+               'id',
+               'studentCode',
+               'name',
+               'birthPlace',
+               'birthDate',
+               'parentName',
+               'parentPhoneNumber',
+               'schoolOrigin',
+               'gradeClass',
+               'address',
+               'structuredAddress',
+               'email',
+               'phoneNumber',
+               'photoDataUrl',
+               'batch',
+               'pcNumber',
+               'level',
+               'score',
+               'levelScores',
+               'mentorNote',
+               'graduated',
+               'lastVerifiedAt',
+               'bestTypingWpm',
+               'bestTypingScore',
+               'lastTypingSession',
+               'typingHistoryCount',
+               'typingCompletedKeys',
+               'liveActivity',
+               'helpRequest',
+               'taskSubmissions',
+               'quizResults',
+               'lastSessionDate',
+               'attendanceDates',
+               'createdAt'
+             ]) &&
+             data.keys().hasAll([
+               'id',
+               'studentCode',
+               'name',
+               'email',
+               'batch',
+               'pcNumber',
+               'level',
+               'score',
+               'levelScores',
+               'mentorNote',
+               'createdAt'
+             ]) &&
+             data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+             data.studentCode is string && data.studentCode.size() >= 1 && data.studentCode.size() <= 40 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.batch is int && data.batch >= 1 && data.batch <= 10 &&
+             data.pcNumber is int && data.pcNumber >= 1 && data.pcNumber <= 20 &&
+             data.level is int && data.level >= 0 && data.level <= 10 &&
+             data.score is number && data.score >= 0 && data.score <= 100 &&
+             data.levelScores is map && data.levelScores.size() <= 20 &&
+             data.mentorNote is string && data.mentorNote.size() <= 2000 &&
+             data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+             (!('birthPlace' in data) || data.birthPlace == null || (data.birthPlace is string && data.birthPlace.size() <= 120)) &&
+             (!('birthDate' in data) || data.birthDate == null || (data.birthDate is string && data.birthDate.size() <= 64)) &&
+             (!('parentName' in data) || data.parentName == null || (data.parentName is string && data.parentName.size() <= 120)) &&
+             (!('parentPhoneNumber' in data) || data.parentPhoneNumber == null || (data.parentPhoneNumber is string && data.parentPhoneNumber.size() <= 40)) &&
+             (!('schoolOrigin' in data) || data.schoolOrigin == null || (data.schoolOrigin is string && data.schoolOrigin.size() <= 160)) &&
+             (!('gradeClass' in data) || data.gradeClass == null || (data.gradeClass is string && data.gradeClass.size() <= 60)) &&
+             (!('address' in data) || data.address == null || (data.address is string && data.address.size() <= 600)) &&
+             (!('structuredAddress' in data) ||
+              data.structuredAddress == null ||
+              (data.structuredAddress is map &&
+               data.structuredAddress.keys().hasOnly(['province', 'regency', 'district', 'village', 'detail']) &&
+               data.structuredAddress.size() <= 5)) &&
+             (!('phoneNumber' in data) || data.phoneNumber == null || (data.phoneNumber is string && data.phoneNumber.size() <= 40)) &&
+             (!('photoDataUrl' in data) || data.photoDataUrl == null || (data.photoDataUrl is string && data.photoDataUrl.size() <= 400000)) &&
+             (!('graduated' in data) || data.graduated == null || data.graduated is bool) &&
+             (!('lastVerifiedAt' in data) || data.lastVerifiedAt == null || (data.lastVerifiedAt is string && data.lastVerifiedAt.size() <= 64)) &&
+             (!('bestTypingWpm' in data) ||
+              data.bestTypingWpm == null ||
+              (data.bestTypingWpm is number && data.bestTypingWpm >= 0 && data.bestTypingWpm <= 500)) &&
+             (!('bestTypingScore' in data) ||
+              data.bestTypingScore == null ||
+              (data.bestTypingScore is number && data.bestTypingScore >= 0 && data.bestTypingScore <= 100)) &&
+             (!('lastTypingSession' in data) ||
+              data.lastTypingSession == null ||
+              (data.lastTypingSession is map && data.lastTypingSession.size() <= 15)) &&
+             (!('typingHistoryCount' in data) ||
+              data.typingHistoryCount == null ||
+              (data.typingHistoryCount is int && data.typingHistoryCount >= 0 && data.typingHistoryCount <= 100000)) &&
+             (!('typingCompletedKeys' in data) ||
+              data.typingCompletedKeys == null ||
+              (data.typingCompletedKeys is list && data.typingCompletedKeys.size() <= 300)) &&
+             (!('liveActivity' in data) ||
+              data.liveActivity == null ||
+              (data.liveActivity is map && data.liveActivity.size() <= 10)) &&
+             (!('helpRequest' in data) ||
+              data.helpRequest == null ||
+              (data.helpRequest is map && data.helpRequest.size() <= 10)) &&
+             (!('taskSubmissions' in data) ||
+              data.taskSubmissions == null ||
+              (data.taskSubmissions is map && data.taskSubmissions.size() <= 250)) &&
+             (!('quizResults' in data) ||
+              data.quizResults == null ||
+              (data.quizResults is map && data.quizResults.size() <= 20)) &&
+             (!('lastSessionDate' in data) || data.lastSessionDate == null || (data.lastSessionDate is string && data.lastSessionDate.size() <= 32)) &&
+             (!('attendanceDates' in data) ||
+              data.attendanceDates == null ||
+              (data.attendanceDates is list && data.attendanceDates.size() <= 500));
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasOnly([
+               'id',
+               'roomId',
+               'senderId',
+               'senderName',
+               'senderRole',
+               'senderBatch',
+               'senderPc',
+               'senderLevel',
+               'senderPhotoUrl',
+               'text',
+               'createdAt'
+             ]) &&
+             data.keys().hasAll([
+               'id',
+               'roomId',
+               'senderId',
+               'senderName',
+               'senderRole',
+               'text',
+               'createdAt'
+             ]) &&
+             data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+             data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 64 &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+             data.senderRole is string && data.senderRole in ['student', 'mentor'] &&
+             (!('senderBatch' in data) ||
+              data.senderBatch == null ||
+              (data.senderBatch is int && data.senderBatch >= 1 && data.senderBatch <= 10) ||
+              data.senderBatch == 'test') &&
+             (!('senderPc' in data) ||
+              data.senderPc == null ||
+              (data.senderPc is int && data.senderPc >= 1 && data.senderPc <= 20)) &&
+             (!('senderLevel' in data) ||
+              data.senderLevel == null ||
+              (data.senderLevel is int && data.senderLevel >= 0 && data.senderLevel <= 10)) &&
+             (!('senderPhotoUrl' in data) || data.senderPhotoUrl == null || (data.senderPhotoUrl is string && data.senderPhotoUrl.size() <= 400000)) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 2000 &&
+             data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    function isValidRegistrationSettings(data) {
+      return data.keys().hasOnly(['mode', 'updatedAt']) &&
+             data.keys().hasAll(['mode', 'updatedAt']) &&
+             data.mode is string && data.mode in ['auto', 'open', 'locked'] &&
+             data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    // ===============================================================
+    // Allowed Collection & Document Paths
+    // ===============================================================
+
+    match /applicants/{applicantId} {
+      allow read: if true;
+      allow create: if isValidApplicant(request.resource.data);
+      allow update: if isValidApplicant(request.resource.data) &&
+                       request.resource.data.id == resource.data.id &&
+                       request.resource.data.submittedAt == resource.data.submittedAt;
+      allow delete: if true;
+    }
+
+    match /students/{studentId} {
+      allow read: if true;
+      allow create: if isValidStudent(request.resource.data);
+      allow update: if isValidStudent(request.resource.data) &&
+                       request.resource.data.id == resource.data.id &&
+                       request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if true;
+    }
+
+    match /chatMessages/{messageId} {
+      allow read: if true;
+      allow create: if isValidChatMessage(request.resource.data);
+      allow update: if false;
+      allow delete: if true;
+    }
+
+    match /settings/registration {
+      allow read: if true;
+      allow create, update: if isValidRegistrationSettings(request.resource.data);
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

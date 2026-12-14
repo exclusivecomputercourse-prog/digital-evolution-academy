@@ -1,22 +1,27 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Camera,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
   Clock,
+  Copy,
   ExternalLink,
   Eye,
   FileText,
+  FolderOpen,
+  HardDrive,
   Keyboard,
   Link2,
-  Minus,
-  Plus,
+  Lock,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
-  UserPlus,
+  Unlock,
   X,
 } from 'lucide-react';
 import {
@@ -26,12 +31,20 @@ import {
 } from '../data/mockData';
 import { isTypingScoredLevel } from '../data/typingData';
 import {
+  EXCLUSIVE_DRIVE_ACCOUNT,
+  EXCLUSIVE_DRIVE_APPS_SCRIPT,
+  loadExclusiveDriveConfig,
+  saveExclusiveDriveConfig,
+} from '../services/driveStorage';
+import {
   BatchNumber,
   StudentRecord,
   StudentTaskSubmission,
   UserRole,
 } from '../types/lms';
 import {
+  computeStudentAttendance,
+  getStudentLevelTaskSummary,
   getStudentPendingTasks,
   getStudentTaskSubmissionsList,
 } from '../utils/taskStatus';
@@ -40,12 +53,21 @@ interface StudentsViewProps {
   userRole: UserRole;
   students: StudentRecord[];
   initialBatchFilter: BatchNumber | 'all';
+  allowNewRegistration: boolean;
+  onToggleAllowRegistration: () => void;
   onVerifyGraduation: (studentId: string) => void;
-  onAdjustScore: (studentId: string, delta: number) => void;
+  onVerifyStudentTask?: (
+    studentId: string,
+    level: number,
+    stepIndex: number
+  ) => void;
+  onVerifyAllReadyTasks?: (studentId: string) => void;
+  onSetScore: (studentId: string, nextScore: number) => void;
   onMarkSessionPending: (studentId: string) => void;
+  onResolveMentorHelp?: (studentId: string) => void;
   onDeleteStudent: (studentId: string) => void;
   onSwitchToMentor: () => void;
-  onOpenAddStudent: () => void;
+  onOpenApplicants: () => void;
   onViewPublicReport: (studentId: string) => void;
 }
 
@@ -103,16 +125,113 @@ function toGoogleEmbedPreviewUrl(rawUrl: string): string | null {
   }
 }
 
+interface MentorScoreInputProps {
+  value: number;
+  studentName: string;
+  disabled?: boolean;
+  onCommit: (nextScore: number) => void;
+}
+
+/** Direct numeric score entry (0–100) for mentors instead of +/- steppers. */
+const MentorScoreInput: React.FC<MentorScoreInputProps> = ({
+  value,
+  studentName,
+  disabled,
+  onCommit,
+}) => {
+  const [draft, setDraft] = useState<string>(String(value));
+  const [isEditing, setIsEditing] = useState(false);
+
+  useEffect(() => {
+    if (!isEditing) {
+      setDraft(String(value));
+    }
+  }, [value, isEditing]);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digits = e.target.value.replace(/[^0-9]/g, '');
+    if (digits === '') {
+      setDraft('');
+      return;
+    }
+    const clamped = Math.min(100, Number(digits));
+    setDraft(String(clamped));
+    onCommit(clamped);
+  };
+
+  const handleBlur = () => {
+    setIsEditing(false);
+    if (draft.trim() === '') {
+      setDraft(String(value));
+      return;
+    }
+    const parsed = Number(draft);
+    const clamped = Number.isFinite(parsed)
+      ? Math.max(0, Math.min(100, Math.round(parsed)))
+      : value;
+    setDraft(String(clamped));
+    if (clamped !== value) {
+      onCommit(clamped);
+    }
+  };
+
+  const numericDisplay =
+    draft === '' ? value : Math.min(100, Math.max(0, Number(draft)));
+  const isPassing = numericDisplay >= PASSING_SCORE_THRESHOLD;
+
+  return (
+    <div className="inline-flex items-center gap-1">
+      <input
+        type="text"
+        inputMode="numeric"
+        maxLength={3}
+        disabled={disabled}
+        value={draft}
+        onFocus={(e) => {
+          setIsEditing(true);
+          e.currentTarget.select();
+        }}
+        onChange={handleChange}
+        onBlur={handleBlur}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.currentTarget.blur();
+          } else if (e.key === 'Escape') {
+            setDraft(String(value));
+            setIsEditing(false);
+            e.currentTarget.blur();
+          }
+        }}
+        aria-label={`Skor ${studentName}`}
+        title="Ketik angka skor 0–100"
+        className={`w-14 h-8 px-2 rounded-lg border text-center font-mono text-sm font-semibold tabular-nums bg-white dark:bg-[#1E1F20] focus:outline-none focus:ring-2 focus:ring-[#D99B26]/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+          isPassing
+            ? 'border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-400'
+            : 'border-slate-200 dark:border-white/15 text-[#B45309] dark:text-[#E5B94C]'
+        }`}
+      />
+      <span className="text-xs font-mono font-semibold text-slate-400 dark:text-neutral-500">
+        %
+      </span>
+    </div>
+  );
+};
+
 export const StudentsView: React.FC<StudentsViewProps> = ({
   userRole,
   students,
   initialBatchFilter,
+  allowNewRegistration,
+  onToggleAllowRegistration,
   onVerifyGraduation,
-  onAdjustScore,
+  onVerifyStudentTask,
+  onVerifyAllReadyTasks,
+  onSetScore,
   onMarkSessionPending,
+  onResolveMentorHelp,
   onDeleteStudent,
   onSwitchToMentor,
-  onOpenAddStudent,
+  onOpenApplicants,
   onViewPublicReport,
 }) => {
   const [selectedBatch, setSelectedBatch] = useState<BatchNumber | 'all'>(
@@ -131,6 +250,18 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     studentId: string;
     message: string;
   } | null>(null);
+  const [drivePanelOpen, setDrivePanelOpen] = useState(false);
+  const [driveScriptOpen, setDriveScriptOpen] = useState(false);
+  const [driveWebhookInput, setDriveWebhookInput] = useState(
+    () => loadExclusiveDriveConfig().webhookUrl
+  );
+  const [driveFolderInput, setDriveFolderInput] = useState(
+    () => loadExclusiveDriveConfig().rootFolderId
+  );
+  const [driveSavedNotice, setDriveSavedNotice] = useState<string | null>(null);
+  const [copiedScript, setCopiedScript] = useState(false);
+
+  const isDriveConnected = Boolean(driveWebhookInput.trim());
 
   const reviewingStudent = useMemo(
     () =>
@@ -152,6 +283,11 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   const pendingStudentCount = useMemo(
     () =>
       students.filter((s) => getStudentPendingTasks(s).length > 0).length,
+    [students]
+  );
+
+  const helpRequestStudents = useMemo(
+    () => students.filter((s) => Boolean(s.helpRequest)),
     [students]
   );
 
@@ -182,7 +318,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   const readyCount = useMemo(
     () =>
       filteredStudents.filter(
-        (s) => s.score >= PASSING_SCORE_THRESHOLD && !s.graduated
+        (s) => getStudentLevelTaskSummary(s).canGraduateLevel
       ).length,
     [filteredStudents]
   );
@@ -250,13 +386,225 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 
           <button
             type="button"
-            onClick={onOpenAddStudent}
+            onClick={onOpenApplicants}
             className="h-10 px-4 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <UserPlus className="w-4 h-4" />
-            <span>+ Input Siswa</span>
+            <ClipboardList className="w-4 h-4" />
+            <span>Data Base</span>
           </button>
         </div>
+      </section>
+
+      {/* Kontrol Keamanan Whitelist Email Login Lab Praktik */}
+      <section
+        aria-label="Kontrol Whitelist Login Lab Praktik"
+        className={`rounded-2xl border p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          !allowNewRegistration
+            ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50'
+            : 'bg-amber-50/80 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/50'
+        }`}
+      >
+        <div className="flex items-start sm:items-center gap-3">
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+              !allowNewRegistration
+                ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300'
+                : 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300'
+            }`}
+          >
+            {!allowNewRegistration ? (
+              <ShieldCheck className="w-4 h-4" />
+            ) : (
+              <Unlock className="w-4 h-4" />
+            )}
+          </div>
+          <div>
+            <p className="text-xs sm:text-sm font-bold text-[#1E293B] dark:text-white">
+              {!allowNewRegistration
+                ? `Whitelist Aktif (${students.length} Email Siswa Terdaftar)`
+                : 'Mode Pendaftaran Siswa Baru Terbuka'}
+            </p>
+            <p className="text-xs text-slate-600 dark:text-neutral-300 mt-0.5">
+              {!allowNewRegistration
+                ? 'Login email di luar daftar siswa (termasuk uji coba akun orang tua) otomatis ditolak sebelum masuk Lab Praktik.'
+                : 'Email baru saat ini diizinkan mendaftar mandiri dan langsung masuk ke Whitelist setelah mengisi data siswa.'}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleAllowRegistration}
+          className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            !allowNewRegistration
+              ? 'bg-white dark:bg-[#1E1F20] text-[#1E293B] dark:text-[#E3E3E3] border border-slate-200 dark:border-white/10 hover:border-amber-400'
+              : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+          }`}
+        >
+          {!allowNewRegistration ? (
+            <>
+              <Unlock className="w-3.5 h-3.5" />
+              <span>Buka Pendaftaran Siswa Baru</span>
+            </>
+          ) : (
+            <>
+              <Lock className="w-3.5 h-3.5" />
+              <span>Kunci Mode Whitelist</span>
+            </>
+          )}
+        </button>
+      </section>
+
+      {/* Pengaturan Drive Inti Penyimpanan Capture (Akun Exclusive) */}
+      <section
+        aria-label="Pengaturan Drive Inti Exclusive"
+        className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#1E1F20] p-4 sm:px-5 space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3">
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                isDriveConnected
+                  ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-slate-100 dark:bg-[#131314] text-slate-500 dark:text-neutral-400'
+              }`}
+            >
+              <HardDrive className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-xs sm:text-sm font-bold text-[#1E293B] dark:text-white">
+                Drive Inti Capture Tugas ({EXCLUSIVE_DRIVE_ACCOUNT})
+              </p>
+              <p className="text-xs text-slate-600 dark:text-neutral-300 mt-0.5">
+                {isDriveConnected
+                  ? 'Terhubung — setiap tombol "Kirim" siswa otomatis menyimpan gambar capture ke folder anak di Google Drive Exclusive.'
+                  : 'Belum dihubungkan — saat ini capture tersimpan di LMS. Pasang URL Web App Google Apps Script untuk simpan otomatis ke folder masing-masing anak di Drive Exclusive.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setDrivePanelOpen((o) => !o)}
+            className="h-9 px-3.5 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] text-xs font-semibold text-[#1E293B] dark:text-[#E3E3E3] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <span>{drivePanelOpen ? 'Tutup Pengaturan' : 'Atur Drive Inti'}</span>
+            {drivePanelOpen ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+
+        {drivePanelOpen && (
+          <div className="pt-4 border-t border-slate-100 dark:border-white/[0.07] space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="drive-webapp-url"
+                  className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1"
+                >
+                  URL Web App Google Apps Script (Akun {EXCLUSIVE_DRIVE_ACCOUNT})
+                </label>
+                <input
+                  id="drive-webapp-url"
+                  type="url"
+                  value={driveWebhookInput}
+                  onChange={(e) => {
+                    setDriveWebhookInput(e.target.value);
+                    setDriveSavedNotice(null);
+                  }}
+                  placeholder="https://script.google.com/macros/s/.../exec"
+                  className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-xs font-mono text-[#1E293B] dark:text-[#E3E3E3] focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="drive-root-folder-id"
+                  className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1"
+                >
+                  ID Folder Drive Inti (Opsional — kosongkan untuk auto buat &ldquo;DEA Drive Inti Siswa&rdquo;)
+                </label>
+                <input
+                  id="drive-root-folder-id"
+                  type="text"
+                  value={driveFolderInput}
+                  onChange={(e) => {
+                    setDriveFolderInput(e.target.value);
+                    setDriveSavedNotice(null);
+                  }}
+                  placeholder="Contoh: 1AbCdEfGhIjKlMnOpQrStUvWxYz"
+                  className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-xs font-mono text-[#1E293B] dark:text-[#E3E3E3] focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveExclusiveDriveConfig({
+                      webhookUrl: driveWebhookInput,
+                      rootFolderId: driveFolderInput,
+                    });
+                    setDriveSavedNotice(
+                      driveWebhookInput.trim()
+                        ? 'Konfigurasi Drive Inti berhasil disimpan.'
+                        : 'URL Drive Inti dikosongkan (mode simpan LMS lokal).'
+                    );
+                  }}
+                  className="h-9 px-4 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold cursor-pointer"
+                >
+                  Simpan Koneksi Drive Inti
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDriveScriptOpen((prev) => !prev)}
+                  className="h-9 px-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#131314] text-xs font-semibold text-[#1E293B] dark:text-neutral-200 cursor-pointer"
+                >
+                  {driveScriptOpen
+                    ? 'Sembunyikan Kode Apps Script'
+                    : 'Lihat & Salin Kode Apps Script'}
+                </button>
+              </div>
+
+              {driveSavedNotice && (
+                <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  {driveSavedNotice}
+                </span>
+              )}
+            </div>
+
+            {driveScriptOpen && (
+              <div className="rounded-xl bg-slate-900 text-slate-100 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-amber-300">
+                    Kode Google Apps Script (Deploy sebagai Web App di akun {EXCLUSIVE_DRIVE_ACCOUNT})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(EXCLUSIVE_DRIVE_APPS_SCRIPT);
+                      setCopiedScript(true);
+                      window.setTimeout(() => setCopiedScript(false), 2000);
+                    }}
+                    className="h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>{copiedScript ? 'Tersalin!' : 'Salin Kode'}</span>
+                  </button>
+                </div>
+                <pre className="text-[11px] font-mono overflow-x-auto max-h-60 leading-relaxed text-slate-200">
+                  {EXCLUSIVE_DRIVE_APPS_SCRIPT}
+                </pre>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Filter Per Batch (1–10) + Filter Cepat "Tugas Pending" */}
@@ -348,6 +696,59 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         </div>
       )}
 
+      {/* Panggilan Tanya Mentor Langsung dari Siswa */}
+      {helpRequestStudents.length > 0 && (
+        <section className="rounded-2xl border border-[#C81E1E]/40 dark:border-[#E5B94C]/45 bg-red-50/75 dark:bg-[#C81E1E]/[0.1] p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#C81E1E] dark:text-[#E5B94C]">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>
+                Panggilan Tanya Mentor ({helpRequestStudents.length} Siswa Meminta Bantuan)
+              </span>
+            </div>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-neutral-400">
+              Dikirim langsung dari tombol &ldquo;Tanya Mentor&rdquo; pada modul belajar siswa
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            {helpRequestStudents.map((stu) => (
+              <div
+                key={stu.id}
+                className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#1E1F20] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-xs sm:text-sm font-bold text-[#1E293B] dark:text-white">
+                    {stu.name}{' '}
+                    <span className="font-mono text-xs text-[#C81E1E] dark:text-[#E5B94C]">
+                      (PC-{String(stu.pcNumber).padStart(2, '0')} · Batch {stu.batch})
+                    </span>{' '}
+                    · {stu.helpRequest?.code}
+                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-neutral-300">
+                    {stu.helpRequest?.taskTitle}
+                    {stu.helpRequest?.note
+                      ? ` — Pertanyaan: "${stu.helpRequest.note}"`
+                      : ' — Membutuhkan penjelasan langsung di meja PC.'}
+                  </p>
+                </div>
+
+                {onResolveMentorHelp && (
+                  <button
+                    type="button"
+                    onClick={() => onResolveMentorHelp(stu.id)}
+                    className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer self-start sm:self-center"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Tandai Sudah Dibantu</span>
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Students Table or Clean Empty State */}
       <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
         {students.length === 0 ? (
@@ -356,16 +757,16 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               Belum ada data siswa terdaftar
             </p>
             <p className="text-sm text-slate-500 dark:text-neutral-400 max-w-md mx-auto">
-              Mulai tambahkan daftar siswa lengkap dengan biodata, kontak, dan passfoto melalui menu Input Data Siswa.
+              Verifikasi pendaftar baru melalui menu Data Base untuk memasukkan siswa ke Batch &amp; PC Lab.
             </p>
             <div className="pt-2">
               <button
                 type="button"
-                onClick={onOpenAddStudent}
+                onClick={onOpenApplicants}
                 className="h-11 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
-                <UserPlus className="w-4 h-4" />
-                <span>Input Siswa Pertama</span>
+                <ClipboardList className="w-4 h-4" />
+                <span>Buka Data Base</span>
               </button>
             </div>
           </div>
@@ -409,14 +810,20 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06] text-sm">
                 {filteredStudents.map((student) => {
                   const isGraduated = Boolean(student.graduated);
-                  const canVerify =
-                    student.score >= PASSING_SCORE_THRESHOLD && !isGraduated;
+                  const levelSummary = getStudentLevelTaskSummary(student);
+                  const canVerify = levelSummary.canGraduateLevel;
                   const isExpanded = expandedStudentId === student.id;
                   const pendingTasks = getStudentPendingTasks(student);
                   const allSubmissions = getStudentTaskSubmissionsList(student);
+                  const readyTasks = allSubmissions.filter(
+                    (t) => t.status === 'siap_dinilai' && t.level === student.level
+                  );
                   const readyCountTasks = allSubmissions.filter(
                     (t) => t.status === 'siap_dinilai'
                   ).length;
+                  const nextReadyTask =
+                    [...readyTasks].sort((a, b) => a.stepIndex - b.stepIndex)[0] ??
+                    null;
 
                   const activity = student.liveActivity;
                   const activityTime = formatActivityClock(activity?.updatedAt);
@@ -425,10 +832,18 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     'bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-neutral-400 border-slate-200/80 dark:border-white/10';
                   let badgeText = 'Belum Mulai';
 
-                  if (pendingTasks.length > 0) {
+                  if (student.helpRequest) {
+                    badgeStyle =
+                      'bg-red-100 dark:bg-red-950/50 text-[#C81E1E] dark:text-[#FCA5A5] border-[#C81E1E]/40';
+                    badgeText = `Tanya Mentor · ${student.helpRequest.code}`;
+                  } else if (pendingTasks.length > 0) {
                     badgeStyle =
                       'bg-amber-100 dark:bg-amber-950/50 text-[#B45309] dark:text-[#FCD34D] border-amber-300/90 dark:border-amber-500/40';
                     badgeText = `Pending Minggu Lalu (${pendingTasks.length})`;
+                  } else if (activity?.kind === 'help') {
+                    badgeStyle =
+                      'bg-red-100 dark:bg-red-950/50 text-[#C81E1E] dark:text-[#FCA5A5] border-[#C81E1E]/40';
+                    badgeText = activity.label;
                   } else if (activity?.kind === 'ready') {
                     badgeStyle =
                       'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30';
@@ -504,7 +919,12 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                         </td>
 
                         <td className="py-3.5 px-4 font-mono font-semibold tabular-nums text-[#1E293B] dark:text-white whitespace-nowrap">
-                          {isGraduated ? 'Lulus (10/10)' : `Level ${student.level}`}
+                          <div>
+                            {isGraduated ? 'Lulus (10/10)' : `Level ${student.level}`}
+                          </div>
+                          <div className="text-[11px] font-normal text-slate-500 dark:text-neutral-400">
+                            Absensi {computeStudentAttendance(student).percentage}% ({computeStudentAttendance(student).attendedSessions}× login)
+                          </div>
                         </td>
 
                         <td className="py-3.5 px-4 whitespace-nowrap">
@@ -554,59 +974,58 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                               </span>
                             </div>
 
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPreviewKey(null);
-                                setReviewingStudentId(student.id);
-                              }}
-                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C81E1E] dark:text-[#E5B94C] hover:underline cursor-pointer"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>
-                                Lihat Jawaban / Buka Karya
-                                {readyCountTasks > 0
-                                  ? ` (${readyCountTasks})`
-                                  : allSubmissions.length > 0
-                                    ? ` (${allSubmissions.length})`
-                                    : ''}
-                              </span>
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPreviewKey(null);
+                                  setReviewingStudentId(student.id);
+                                }}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C81E1E] dark:text-[#E5B94C] hover:underline cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>
+                                  Lihat Jawaban / Buka Karya
+                                  {readyCountTasks > 0
+                                    ? ` (${readyCountTasks})`
+                                    : allSubmissions.length > 0
+                                      ? ` (${allSubmissions.length})`
+                                      : ''}
+                                </span>
+                              </button>
+
+                              {onVerifyStudentTask && nextReadyTask && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onVerifyStudentTask(
+                                      student.id,
+                                      nextReadyTask.level,
+                                      nextReadyTask.stepIndex
+                                    )
+                                  }
+                                  title={`Verifikasi Tugas ${nextReadyTask.stepIndex + 1} agar siswa bisa lanjut ke tugas berikutnya di sesi yang sama`}
+                                  className="h-6 px-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                >
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  <span>
+                                    Verifikasi Tugas {nextReadyTask.stepIndex + 1} ✓
+                                  </span>
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </td>
 
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={isGraduated}
-                              onClick={() => onAdjustScore(student.id, -2)}
-                              aria-label={`Kurangi skor ${student.name}`}
-                              className="w-7 h-7 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 dark:text-neutral-400 hover:bg-slate-100 dark:hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40"
-                            >
-                              <Minus className="w-3.5 h-3.5" />
-                            </button>
-
-                            <span
-                              className={`w-12 text-center font-mono font-semibold tabular-nums ${
-                                student.score >= PASSING_SCORE_THRESHOLD
-                                  ? 'text-emerald-700 dark:text-emerald-400'
-                                  : 'text-[#B45309] dark:text-[#E5B94C]'
-                              }`}
-                            >
-                              {student.score}%
-                            </span>
-
-                            <button
-                              type="button"
-                              disabled={isGraduated}
-                              onClick={() => onAdjustScore(student.id, 2)}
-                              aria-label={`Tambah skor ${student.name}`}
-                              className="w-7 h-7 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 dark:text-neutral-400 hover:bg-slate-100 dark:hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          <MentorScoreInput
+                            value={student.score}
+                            studentName={student.name}
+                            disabled={isGraduated}
+                            onCommit={(nextScore) =>
+                              onSetScore(student.id, nextScore)
+                            }
+                          />
                         </td>
 
                         <td className="py-3.5 pl-4 pr-6 text-right whitespace-nowrap">
@@ -624,6 +1043,13 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                                 type="button"
                                 disabled={!canVerify}
                                 onClick={() => handleVerifyClick(student)}
+                                title={
+                                  canVerify
+                                    ? `Verifikasi kelulusan Level ${student.level}`
+                                    : `Syarat naik level: Tugas Level ${student.level} (${levelSummary.submittedOrVerifiedCount}/${levelSummary.totalTasks}), ${
+                                        levelSummary.quizPassed ? 'Kuis Lulus' : 'Kuis belum lulus'
+                                      }, Skor ≥ ${PASSING_SCORE_THRESHOLD}%`
+                                }
                                 className={`h-9 px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
                                   canVerify
                                     ? 'bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] cursor-pointer'
@@ -632,7 +1058,11 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                               >
                                 {canVerify
                                   ? 'Verifikasi Lulus (≥90%)'
-                                  : 'Belum ≥90%'}
+                                  : !levelSummary.allTasksReadyOrVerified
+                                    ? `Tugas ${levelSummary.submittedOrVerifiedCount}/${levelSummary.totalTasks}`
+                                    : !levelSummary.quizPassed
+                                      ? 'Kuis Belum Lulus'
+                                      : 'Belum ≥90%'}
                               </button>
                             )}
 
@@ -764,14 +1194,30 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setReviewingStudentId(null)}
-                aria-label="Tutup log siswa"
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:text-neutral-500 dark:hover:text-neutral-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {onVerifyAllReadyTasks &&
+                  reviewingSubmissions.some(
+                    (s) => s.status === 'siap_dinilai' || s.status === 'pending_minggu_lalu'
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={() => onVerifyAllReadyTasks(reviewingStudent.id)}
+                      className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Verifikasi Semua Tugas</span>
+                    </button>
+                  )}
+
+                <button
+                  type="button"
+                  onClick={() => setReviewingStudentId(null)}
+                  aria-label="Tutup log siswa"
+                  className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:text-neutral-500 dark:hover:text-neutral-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {/* Modal Body */}
@@ -788,6 +1234,28 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   </span>
                 </div>
               )}
+
+              {/* End-of-Level Quiz Results Summary inside Review Modal */}
+              {reviewingStudent.quizResults &&
+                Object.values(reviewingStudent.quizResults).length > 0 && (
+                  <div className="rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06] p-4 space-y-2 text-xs">
+                    <p className="font-semibold text-[#1E293B] dark:text-white">
+                      Evaluasi Kuis Pemahaman Materi (Pilihan Ganda):
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {Object.values(reviewingStudent.quizResults)
+                        .sort((a, b) => a.level - b.level)
+                        .map((qr) => (
+                          <span
+                            key={`mentor-quiz-L${qr.level}`}
+                            className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/10 font-mono tabular-nums text-[#1E293B] dark:text-neutral-200"
+                          >
+                            Level {qr.level}: <strong className="text-[#C81E1E] dark:text-[#E5B94C]">{qr.score}%</strong> ({qr.correctCount}/{qr.totalQuestions} · +{qr.bonusPointsAwarded} poin)
+                          </span>
+                        ))}
+                    </div>
+                  </div>
+                )}
 
               {/* Submitted / In-Progress / Pending Tasks List */}
               {reviewingSubmissions.length === 0 ? (
@@ -844,7 +1312,9 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums">
                               <span className="font-bold text-[#C81E1E] dark:text-[#E5B94C]">
-                                Level {sub.level} · Tugas {sub.stepIndex + 1}
+                                {sub.stepIndex >= 4
+                                  ? `Level ${sub.level} · Project Lanjutan`
+                                  : `Level ${sub.level} · Tugas ${sub.stepIndex + 1}`}
                               </span>
                               {sub.startedAt && (
                                 <span className="text-slate-400 dark:text-neutral-500">
@@ -862,14 +1332,79 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                             </p>
                           </div>
 
-                          <span
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border shrink-0 ${subStatusBadge.cls}`}
-                          >
-                            {subStatusBadge.label}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <span
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border shrink-0 ${subStatusBadge.cls}`}
+                            >
+                              {subStatusBadge.label}
+                            </span>
+
+                            {onVerifyStudentTask && sub.status !== 'lulus' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onVerifyStudentTask(
+                                    reviewingStudent.id,
+                                    sub.level,
+                                    sub.stepIndex
+                                  )
+                                }
+                                title="Verifikasi tugas ini agar siswa langsung dapat melanjutkan ke tugas/pertemuan berikutnya di sesi yang sama"
+                                className="h-7 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Verifikasi Tugas ✓</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
 
-                        {/* Text Answer / Reflection / Prompt */}
+                        {/* Capture Screenshot Bukti Tugas (Paste / Drive Exclusive) */}
+                        {sub.captureDataUrl && (
+                          <div className="rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-3.5 space-y-3">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <p className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400 inline-flex items-center gap-1.5">
+                                <Camera className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
+                                <span>Bukti Capture Tugas Siswa</span>
+                              </p>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                {sub.driveFolderUrl && (
+                                  <a
+                                    href={sub.driveFolderUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-white/15 text-[11px] font-semibold text-[#1E293B] dark:text-neutral-200 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] inline-flex items-center gap-1"
+                                  >
+                                    <FolderOpen className="w-3 h-3" />
+                                    <span>Folder Anak</span>
+                                  </a>
+                                )}
+                                {sub.driveFileUrl && (
+                                  <a
+                                    href={sub.driveFileUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="h-7 px-2.5 rounded-lg bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-[11px] font-semibold inline-flex items-center gap-1"
+                                  >
+                                    <span>Buka di Drive Exclusive</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#131314]">
+                              <img
+                                src={sub.captureDataUrl}
+                                alt={`Capture bukti tugas ${sub.stepIndex + 1} oleh ${reviewingStudent.name}`}
+                                className="w-full max-h-80 object-contain mx-auto"
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Legacy Text Answer (if present from older sessions) */}
                         {sub.answerText && (
                           <div className="rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-3.5 space-y-1">
                             <p className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400 inline-flex items-center gap-1.5">
@@ -950,25 +1485,14 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 <span className="text-slate-500 dark:text-neutral-400">
                   Penilaian Mentor:
                 </span>
-                <button
-                  type="button"
+                <MentorScoreInput
+                  value={reviewingStudent.score}
+                  studentName={reviewingStudent.name}
                   disabled={Boolean(reviewingStudent.graduated)}
-                  onClick={() => onAdjustScore(reviewingStudent.id, -2)}
-                  className="w-7 h-7 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 flex items-center justify-center cursor-pointer disabled:opacity-40"
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <span className="font-mono text-sm font-bold tabular-nums text-[#1E293B] dark:text-white w-12 text-center">
-                  {reviewingStudent.score}%
-                </span>
-                <button
-                  type="button"
-                  disabled={Boolean(reviewingStudent.graduated)}
-                  onClick={() => onAdjustScore(reviewingStudent.id, 2)}
-                  className="w-7 h-7 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 flex items-center justify-center cursor-pointer disabled:opacity-40"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
+                  onCommit={(nextScore) =>
+                    onSetScore(reviewingStudent.id, nextScore)
+                  }
+                />
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -983,23 +1507,37 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   </button>
                 )}
 
-                {!reviewingStudent.graduated && (
-                  <button
-                    type="button"
-                    disabled={reviewingStudent.score < PASSING_SCORE_THRESHOLD}
-                    onClick={() => {
-                      handleVerifyClick(reviewingStudent);
-                      setReviewingStudentId(null);
-                    }}
-                    className={`h-9 px-4 rounded-xl text-xs font-semibold transition-colors ${
-                      reviewingStudent.score >= PASSING_SCORE_THRESHOLD
-                        ? 'bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] cursor-pointer'
-                        : 'bg-slate-200 dark:bg-white/[0.06] text-slate-400 dark:text-neutral-500 cursor-not-allowed'
-                    }`}
-                  >
-                    Verifikasi Lulus (≥{PASSING_SCORE_THRESHOLD}%)
-                  </button>
-                )}
+                {!reviewingStudent.graduated && (() => {
+                  const modalSummary = getStudentLevelTaskSummary(reviewingStudent);
+                  return (
+                    <button
+                      type="button"
+                      disabled={!modalSummary.canGraduateLevel}
+                      onClick={() => {
+                        handleVerifyClick(reviewingStudent);
+                        setReviewingStudentId(null);
+                      }}
+                      title={
+                        modalSummary.canGraduateLevel
+                          ? `Luluskan Level ${reviewingStudent.level}`
+                          : `Lengkapi Tugas (${modalSummary.submittedOrVerifiedCount}/${modalSummary.totalTasks}), Kuis, dan Skor ≥ ${PASSING_SCORE_THRESHOLD}% sebelum naik level`
+                      }
+                      className={`h-9 px-4 rounded-xl text-xs font-semibold transition-colors ${
+                        modalSummary.canGraduateLevel
+                          ? 'bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] cursor-pointer'
+                          : 'bg-slate-200 dark:bg-white/[0.06] text-slate-400 dark:text-neutral-500 cursor-not-allowed'
+                      }`}
+                    >
+                      {modalSummary.canGraduateLevel
+                        ? `Verifikasi Lulus (≥${PASSING_SCORE_THRESHOLD}%)`
+                        : !modalSummary.allTasksReadyOrVerified
+                          ? `Tugas Baru ${modalSummary.submittedOrVerifiedCount}/${modalSummary.totalTasks}`
+                          : !modalSummary.quizPassed
+                            ? 'Kuis Level Belum Lulus'
+                            : `Verifikasi Lulus (≥${PASSING_SCORE_THRESHOLD}%)`}
+                    </button>
+                  );
+                })()}
 
                 <button
                   type="button"

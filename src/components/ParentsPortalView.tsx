@@ -9,7 +9,6 @@ import {
   MessageCircle,
   Phone,
   Search,
-  UserPlus,
 } from 'lucide-react';
 import {
   ACADEMY_CONTACT,
@@ -21,6 +20,7 @@ import {
 import { isTypingScoredLevel } from '../data/typingData';
 import { StudentRecord } from '../types/lms';
 import {
+  computeStudentAttendance,
   getStudentPendingTasks,
   getStudentTaskSubmissionsList,
 } from '../utils/taskStatus';
@@ -29,7 +29,7 @@ interface ParentsPortalViewProps {
   students: StudentRecord[];
   trackedStudentId: string | null;
   onSelectTrackedStudent: (studentId: string) => void;
-  onGoToLab: () => void;
+  embedded?: boolean;
 }
 
 function getInitials(name: string): string {
@@ -45,7 +45,7 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
   students,
   trackedStudentId,
   onSelectTrackedStudent,
-  onGoToLab,
+  embedded = false,
 }) => {
   const [searchInput, setSearchInput] = useState('');
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -125,24 +125,51 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
     ? trackedStudent.score >= PASSING_SCORE_THRESHOLD
     : false;
 
+  const trackedAttendance = useMemo(
+    () => computeStudentAttendance(trackedStudent),
+    [trackedStudent]
+  );
+
   return (
-    <div className="w-full max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14 space-y-10">
-      {/* Page Heading */}
-      <section className="max-w-3xl">
-        <p className="text-xs font-semibold text-[#B45309] dark:text-[#E5B94C] mb-2">
-          Akses Orang Tua · Tanpa Login Khusus
-        </p>
-        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#1E293B] dark:text-white leading-tight text-balance">
-          Cek Progres & Perkembangan Anak
-        </h1>
-        <p className="mt-2.5 text-sm sm:text-base text-slate-500 dark:text-neutral-400 leading-relaxed">
-          Pantau level berjalan, skor evaluasi per level (ambang batas lulus ≥ {PASSING_SCORE_THRESHOLD}%), catatan mentor, dan kemampuan yang telah dikuasai anak.
-        </p>
-      </section>
+    <div
+      className={
+        embedded
+          ? 'space-y-6'
+          : 'w-full max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14 space-y-10'
+      }
+    >
+      {!embedded && (
+        <section className="max-w-3xl">
+          <p className="text-xs font-semibold text-[#B45309] dark:text-[#E5B94C] mb-2">
+            Info Publik · Tanpa Login Khusus
+          </p>
+          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#1E293B] dark:text-white leading-tight text-balance">
+            Cek Progres &amp; Perkembangan Anak
+          </h1>
+          <p className="mt-2.5 text-sm sm:text-base text-slate-500 dark:text-neutral-400 leading-relaxed">
+            Pantau level berjalan, skor evaluasi per level (ambang batas lulus ≥ {PASSING_SCORE_THRESHOLD}%), catatan mentor, dan kemampuan yang telah dikuasai anak.
+          </p>
+        </section>
+      )}
 
       {/* Main Search + Student Report Card */}
       <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 sm:p-8 space-y-7">
-        {/* Search Form & Quick Simulation Pickers */}
+        {embedded && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
+            <div>
+              <p className="text-xs font-semibold text-[#B45309] dark:text-[#E5B94C]">
+                Akses Info Publik · Tanpa Login Khusus
+              </p>
+              <h3 className="text-lg sm:text-xl font-bold tracking-tight text-[#1E293B] dark:text-white mt-0.5">
+                Rapor Progress Level &amp; Evaluasi Siswa
+              </h3>
+            </div>
+            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-neutral-400">
+              Standar Lulus Level ≥ {PASSING_SCORE_THRESHOLD}%
+            </span>
+          </div>
+        )}
+        {/* Search Form & Quick Pickers */}
         <div className="space-y-3.5">
           <form
             onSubmit={handleSearchSubmit}
@@ -210,16 +237,8 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
               Belum ada data siswa terdaftar
             </p>
             <p className="text-sm text-slate-500 dark:text-neutral-400 max-w-md mx-auto">
-              Tambahkan data siswa melalui Panel Mentor di halaman Lab Praktik agar rapor perkembangan tampil di sini.
+              Rapor perkembangan akan tampil otomatis setelah siswa mendaftar dan mulai mengerjakan modul praktik bersama mentor.
             </p>
-            <button
-              type="button"
-              onClick={onGoToLab}
-              className="h-11 px-5 rounded-xl bg-slate-900 dark:bg-white/10 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
-            >
-              <UserPlus className="w-4 h-4" />
-              <span>Buka Lab Praktik</span>
-            </button>
           </div>
         ) : (
           <div className="space-y-8">
@@ -255,7 +274,7 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
                     {trackedStudent.name}
                   </h2>
                   <p className="mt-1 text-xs text-slate-500 dark:text-neutral-400">
-                    {trackedStudent.schoolOrigin} · Kelas {trackedStudent.gradeClass} · {trackedStudent.email}
+                    {trackedStudent.schoolOrigin} · Kelas {trackedStudent.gradeClass}
                   </p>
                   <p className="mt-1.5 text-sm text-slate-600 dark:text-neutral-300">
                     {trackedStudent.graduated
@@ -265,7 +284,7 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-baseline gap-6 shrink-0">
+              <div className="flex flex-wrap items-baseline gap-6 shrink-0">
                 <div>
                   <p className="text-xs text-slate-400 dark:text-neutral-500">
                     Level Berjalan
@@ -290,6 +309,17 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
                     {trackedStudent.score}%
                   </p>
                 </div>
+                <div>
+                  <p className="text-xs text-slate-400 dark:text-neutral-500">
+                    Persentase Absensi
+                  </p>
+                  <p className="text-2xl font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
+                    {trackedAttendance.percentage}%
+                  </p>
+                  <p className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-neutral-500">
+                    {trackedAttendance.attendedSessions}× hadir login
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -303,6 +333,32 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
                   'Siswa aktif mengikuti praktik mingguan dan terus meningkatkan ketelitian pengerjaan.'}
               </p>
             </div>
+
+            {/* Evaluasi Kuis Pemahaman Akhir Level */}
+            {trackedStudent.quizResults &&
+              Object.values(trackedStudent.quizResults).length > 0 && (
+                <div className="rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06] px-5 py-4 space-y-2.5">
+                  <p className="text-xs font-semibold text-slate-500 dark:text-neutral-400">
+                    Hasil Kuis Evaluasi Pemahaman Materi
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {Object.values(trackedStudent.quizResults)
+                      .sort((a, b) => a.level - b.level)
+                      .map((qr) => (
+                        <span
+                          key={`public-quiz-L${qr.level}`}
+                          className="px-3 py-1 rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/10 text-xs font-mono tabular-nums text-[#1E293B] dark:text-neutral-200"
+                        >
+                          Level {qr.level}:{' '}
+                          <strong className="text-[#C81E1E] dark:text-[#E5B94C]">
+                            {qr.score}%
+                          </strong>{' '}
+                          ({qr.correctCount}/{qr.totalQuestions} benar · +{qr.bonusPointsAwarded} poin)
+                        </span>
+                      ))}
+                  </div>
+                </div>
+              )}
 
             {/* Status Tugas Mingguan (Transparansi Tugas Pending / Siap Dinilai) */}
             {(() => {
@@ -458,7 +514,7 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-[#1E293B] dark:text-white">
-                  Persentase Skor Tiap Level (Level 1–10)
+                  Persentase Skor Tiap Level (Level 0–10)
                 </span>
                 <span className="font-medium text-[#B45309] dark:text-[#E5B94C] tabular-nums">
                   Ambang Batas Lulus ≥ {PASSING_SCORE_THRESHOLD}%
@@ -475,7 +531,7 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-5 sm:grid-cols-10 gap-2.5 sm:gap-3 items-end">
+                <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-11 gap-2.5 sm:gap-3 items-end">
                   {CURRICULUM_LEVELS.map((lvl) => {
                     const isCompleted = trackedStudent.graduated
                       ? true
@@ -603,32 +659,33 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
         )}
       </section>
 
-      {/* Kontak Konsultasi Orang Tua */}
-      <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-        <div className="space-y-1">
-          <h2 className="text-base font-bold text-[#1E293B] dark:text-white">
-            Kontak Konsultasi Perkembangan Siswa
-          </h2>
-          <p className="text-sm text-slate-500 dark:text-neutral-400 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>{ACADEMY_CONTACT.name}</span>
-            <span aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[#1E293B] dark:text-neutral-200">
-              <Phone className="w-3.5 h-3.5 text-slate-400" />
-              {ACADEMY_CONTACT.phoneDisplay}
-            </span>
-          </p>
-        </div>
+      {!embedded && (
+        <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-[#1E293B] dark:text-white">
+              Kontak Konsultasi Perkembangan Siswa
+            </h2>
+            <p className="text-sm text-slate-500 dark:text-neutral-400 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>{ACADEMY_CONTACT.name}</span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[#1E293B] dark:text-neutral-200">
+                <Phone className="w-3.5 h-3.5 text-slate-400" />
+                {ACADEMY_CONTACT.phoneDisplay}
+              </span>
+            </p>
+          </div>
 
-        <a
-          href={ACADEMY_CONTACT.whatsappUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="h-11 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white/[0.1] dark:hover:bg-white/[0.16] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
-        >
-          <MessageCircle className="w-4 h-4" />
-          <span>Konsultasi via WhatsApp</span>
-        </a>
-      </section>
+          <a
+            href={ACADEMY_CONTACT.whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h-11 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white/[0.1] dark:hover:bg-white/[0.16] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span>Konsultasi via WhatsApp</span>
+          </a>
+        </section>
+      )}
     </div>
   );
 };

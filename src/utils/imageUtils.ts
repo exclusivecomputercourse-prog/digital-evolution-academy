@@ -47,6 +47,48 @@ export function compressPassfoto(file: File): Promise<string> {
 }
 
 /**
+ * Compresses a pasted/uploaded screenshot capture proportionally (max width 1280px)
+ * so it uploads fast to Google Drive and remains light inside browser storage.
+ */
+export function compressTaskCapture(fileOrBlob: File | Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca gambar capture.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Format gambar capture tidak valid.'));
+      img.onload = () => {
+        const maxWidth = 1280;
+        const maxHeight = 960;
+        const scale = Math.min(
+          1,
+          maxWidth / Math.max(1, img.width),
+          maxHeight / Math.max(1, img.height)
+        );
+        const targetW = Math.max(1, Math.round(img.width * scale));
+        const targetH = Math.max(1, Math.round(img.height * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(fileOrBlob);
+  });
+}
+
+/**
  * Extracts a Google Drive file ID from common Drive sharing/view URLs or a raw file ID.
  */
 export function extractGoogleDriveFileId(input: string): string | null {

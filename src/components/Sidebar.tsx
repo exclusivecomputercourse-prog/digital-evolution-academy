@@ -1,11 +1,15 @@
 import React from 'react';
 import {
+  Award,
+  BookMarked,
   CalendarClock,
+  Database,
+  Languages,
+  LayoutDashboard,
   LayoutGrid,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
-  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -16,6 +20,7 @@ interface SidebarProps {
   activeMenu: LabMenu;
   collapsed: boolean;
   mobileOpen: boolean;
+  pendingApplicantsCount?: number;
   onSelectMenu: (menu: LabMenu) => void;
   onToggleCollapse: () => void;
   onCloseMobile: () => void;
@@ -23,15 +28,30 @@ interface SidebarProps {
   onLogout: () => void;
 }
 
-const MENU_ITEMS: {
+const OWNER_MENU_ITEMS: {
   id: LabMenu;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'practice', label: 'Ruang Praktik Anak', icon: LayoutGrid },
-  { id: 'schedule', label: 'Jadwal Batch', icon: CalendarClock },
+  { id: 'owner-dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'applicants', label: 'Data Base', icon: Database },
   { id: 'mentor', label: 'Panel Mentor', icon: Users },
-  { id: 'add-student', label: 'Input Data Siswa', icon: UserPlus },
+  { id: 'schedule', label: 'Jadwal Batch', icon: CalendarClock },
+  { id: 'certificates', label: 'Badge & Sertifikat', icon: Award },
+  { id: 'library', label: 'Digital Library', icon: BookMarked },
+  { id: 'english', label: 'English', icon: Languages },
+];
+
+const STUDENT_MENU_ITEMS: {
+  id: LabMenu;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'practice', label: 'Ruang Belajar', icon: LayoutGrid },
+  { id: 'library', label: 'Digital Library', icon: BookMarked },
+  { id: 'english', label: 'English', icon: Languages },
+  { id: 'schedule', label: 'Jadwal Batch', icon: CalendarClock },
+  { id: 'certificates', label: 'Badge & Sertifikat', icon: Award },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -39,12 +59,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeMenu,
   collapsed,
   mobileOpen,
+  pendingApplicantsCount = 0,
   onSelectMenu,
   onToggleCollapse,
   onCloseMobile,
   onSwitchRole,
   onLogout,
 }) => {
+  const visibleItems =
+    user.role === 'mentor' ? OWNER_MENU_ITEMS : STUDENT_MENU_ITEMS;
+
   const renderNavContent = (isCompact: boolean) => (
     <div className="flex flex-col h-full">
       {/* Sidebar Header / Collapse Row */}
@@ -59,7 +83,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {user.name}
             </p>
             <p className="text-[11px] text-slate-400 dark:text-neutral-500 tabular-nums truncate">
-              {user.role === 'mentor' ? 'Mentor' : 'Siswa'} · Batch {user.batch}
+              {user.role === 'mentor'
+                ? 'Owner / Mentor · Semua Batch'
+                : `Siswa · Batch ${user.batch}`}
             </p>
           </div>
         )}
@@ -88,12 +114,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </button>
       </div>
 
-      {/* 4 Primary Lab Menus */}
+      {/* Menu Navigasi: Terpisah antara Mode Owner/Mentor dan Mode Siswa */}
       <nav
-        aria-label="Menu Lab Tugas"
+        aria-label={
+          user.role === 'mentor' ? 'Menu Dashboard Owner' : 'Menu Ruang Belajar'
+        }
         className={`flex-1 py-4 space-y-1.5 ${isCompact ? 'px-3' : 'px-3.5'}`}
       >
-        {MENU_ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeMenu === item.id;
           return (
@@ -115,67 +143,75 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <Icon className="w-[18px] h-[18px] shrink-0" />
               {!isCompact && (
-                <span className="text-sm whitespace-nowrap truncate">
+                <span className="text-sm whitespace-nowrap truncate flex-1 text-left">
                   {item.label}
                 </span>
               )}
+              {!isCompact &&
+                item.id === 'applicants' &&
+                pendingApplicantsCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold tabular-nums bg-[#C81E1E] text-white dark:bg-[#E5B94C] dark:text-[#131314] shrink-0">
+                    {pendingApplicantsCount}
+                  </span>
+                )}
             </button>
           );
         })}
       </nav>
 
-      {/* Bottom Controls: Quick Siswa/Mentor Switch & Logout */}
+      {/* Bottom Controls: Simulasi Peran (Owner/Test only) & Keluar Lab */}
       <div
         className={`border-t border-slate-200/70 dark:border-white/[0.07] py-4 space-y-3 ${
           isCompact ? 'px-3' : 'px-3.5'
         }`}
       >
-        {!isCompact ? (
-          <div>
-            <p className="text-[11px] font-medium text-slate-400 dark:text-neutral-500 mb-1.5 px-1">
-              Simulasi Peran
-            </p>
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#131314]">
-              <button
-                type="button"
-                onClick={() => onSwitchRole('student')}
-                className={`h-8 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                  user.role === 'student'
-                    ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
-                }`}
-              >
-                Siswa
-              </button>
-              <button
-                type="button"
-                onClick={() => onSwitchRole('mentor')}
-                className={`h-8 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                  user.role === 'mentor'
-                    ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
-                }`}
-              >
-                Mentor
-              </button>
+        {user.canUseMentorTools &&
+          (!isCompact ? (
+            <div>
+              <p className="text-[11px] font-medium text-slate-400 dark:text-neutral-500 mb-1.5 px-1">
+                Simulasi Peran
+              </p>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#131314]">
+                <button
+                  type="button"
+                  onClick={() => onSwitchRole('student')}
+                  className={`h-8 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                    user.role === 'student'
+                      ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
+                  }`}
+                >
+                  Siswa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchRole('mentor')}
+                  className={`h-8 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                    user.role === 'mentor'
+                      ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
+                  }`}
+                >
+                  Owner
+                </button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() =>
-              onSwitchRole(user.role === 'student' ? 'mentor' : 'student')
-            }
-            title={
-              user.role === 'student'
-                ? 'Mode Siswa — klik ganti ke Mentor'
-                : 'Mode Mentor — klik ganti ke Siswa'
-            }
-            className="w-full h-10 rounded-xl bg-slate-100 dark:bg-[#131314] text-xs font-semibold text-slate-700 dark:text-neutral-300 hover:text-[#C81E1E] dark:hover:text-[#E5B94C] transition-colors cursor-pointer"
-          >
-            {user.role === 'student' ? 'S' : 'M'}
-          </button>
-        )}
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                onSwitchRole(user.role === 'student' ? 'mentor' : 'student')
+              }
+              title={
+                user.role === 'student'
+                  ? 'Mode Siswa — klik ganti ke Owner'
+                  : 'Mode Owner — klik ganti ke Siswa'
+              }
+              className="w-full h-10 rounded-xl bg-slate-100 dark:bg-[#131314] text-xs font-semibold text-slate-700 dark:text-neutral-300 hover:text-[#C81E1E] dark:hover:text-[#E5B94C] transition-colors cursor-pointer"
+            >
+              {user.role === 'student' ? 'S' : 'O'}
+            </button>
+          ))}
 
         <button
           type="button"
@@ -209,7 +245,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-[264px] max-w-[82vw] bg-white dark:bg-[#1E1F20] h-full border-r border-slate-200/80 dark:border-white/[0.07]">
+          <aside className="relative w-72 max-w-[85vw] bg-white dark:bg-[#1E1F20] h-full shadow-2xl border-r border-slate-200 dark:border-white/10">
             {renderNavContent(false)}
           </aside>
         </div>

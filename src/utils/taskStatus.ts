@@ -1,4 +1,5 @@
 import { PASSING_SCORE_THRESHOLD, getLevelMeta } from '../data/mockData';
+import { QUIZ_PASSING_SCORE } from '../data/quizData';
 import {
   StudentRecord,
   StudentTaskSubmission,
@@ -73,8 +74,14 @@ export function markUnpassedTasksAsPending(
   }
 
   const levelMeta = getLevelMeta(student.level);
-  const taskTexts =
+  const coreTaskTexts =
     levelMeta.practiceTasks?.map((t) => t.text) ?? levelMeta.practiceSteps;
+  const taskTexts = levelMeta.continuationProject
+    ? [
+        ...coreTaskTexts,
+        `Project Lanjutan: ${levelMeta.continuationProject.title}`,
+      ]
+    : coreTaskTexts;
   const nextSubmissions: Record<string, StudentTaskSubmission> = {
     ...(student.taskSubmissions ?? {}),
   };
@@ -103,6 +110,9 @@ export function markUnpassedTasksAsPending(
         submittedAt: existing?.submittedAt,
         answerText: existing?.answerText,
         workUrl: existing?.workUrl,
+        captureDataUrl: existing?.captureDataUrl,
+        driveFileUrl: existing?.driveFileUrl,
+        driveFolderUrl: existing?.driveFolderUrl,
       };
       nextSubmissions[key] = updatedTask;
       pendingCount += 1;
@@ -153,4 +163,137 @@ export function applySessionRolloverPendingCheck(
   return student.lastSessionDate === todayKey
     ? student
     : { ...student, lastSessionDate: todayKey };
+}
+
+/**
+ * Records a unique local date ('YYYY-MM-DD') into `attendanceDates` whenever a student logs in.
+ */
+export function recordStudentLoginAttendance(
+  student: StudentRecord,
+  todayKey: string = getLocalDateKey()
+): StudentRecord {
+  const existing = new Set<string>(student.attendanceDates ?? []);
+  if (existing.size === 0) {
+    const startKey = student.createdAt?.slice(0, 10);
+    if (startKey) existing.add(startKey);
+    if (student.lastSessionDate) existing.add(student.lastSessionDate);
+  }
+  existing.add(todayKey);
+
+  return {
+    ...student,
+    lastSessionDate: todayKey,
+    attendanceDates: Array.from(existing).sort(),
+  };
+}
+
+/**
+ * Computes student attendance percentage strictly from recorded login dates
+ * relative to weekly scheduled sessions (1 session/week since registration).
+ */
+export function computeStudentAttendance(
+  student: StudentRecord | null | undefined,
+  now: Date = new Date()
+): {
+  attendedSessions: number;
+  expectedSessions: number;
+  percentage: number;
+} {
+  if (!student) {
+    return { attendedSessions: 0, expectedSessions: 0, percentage: 0 };
+  }
+
+  const dates = new Set<string>(student.attendanceDates ?? []);
+  if (dates.size === 0) {
+    const createdKey = student.createdAt?.slice(0, 10);
+    if (createdKey) dates.add(createdKey);
+    if (student.lastSessionDate) dates.add(student.lastSessionDate);
+  }
+
+  const attendedSessions = Math.max(1, dates.size);
+  const startKey = student.createdAt?.slice(0, 10) ?? getLocalDateKey(now);
+  const startDate = new Date(`${startKey}T00:00:00`);
+  const todayMidnight = new Date(`${getLocalDateKey(now)}T00:00:00`);
+
+  const diffDays = Number.isNaN(startDate.getTime())
+    ? 0
+    : Math.max(
+        0,
+        Math.floor((todayMidnight.getTime() - startDate.getTime()) / 86400000)
+      );
+
+  const expectedSessions = Math.floor(diffDays / 7) + 1;
+  const percentage = Math.min(
+    100,
+    Math.round((attendedSessions / Math.max(1, expectedSessions)) * 100)
+  );
+
+  return {
+    attendedSessions,
+    expectedSessions,
+    percentage,
+  };
+}
+
+export interface StudentLevelTaskSummary {
+  totalTasks: number;
+  submittedOrVerifiedCount: number;
+  verifiedCount: number;
+  readyCount: number;
+  allTasksReadyOrVerified: boolean;
+  allTasksVerified: boolean;
+  quizPassed: boolean;
+  canGraduateLevel: boolean;
+}
+
+export function getStudentLevelTaskSummary(
+  student: StudentRecord
+): StudentLevelTaskSummary {
+  const meta = getLevelMeta(student.level);
+  const coreCount = meta.practiceTasks?.length ?? meta.practiceSteps.length;
+  const totalTasks = meta.continuationProject ? coreCount + 1 : coreCount;
+
+  let submittedOrVerifiedCount = 0;
+  let verifiedCount = 0;
+  let readyCount = 0;
+
+  for (let idx = 0; idx < totalTasks; idx++) {
+    const key = `L${student.level}-S${idx}`;
+    const st = normalizeTaskStatus(student.taskSubmissions?.[key]?.status);
+    if (st === 'lulus') {
+      verifiedCount += 1;
+      submittedOrVerifiedCount += 1;
+    } else if (st === 'siap_dinilai') {
+      readyCount += 1;
+      submittedOrVerifiedCount += 1;
+    }
+  }
+
+  const allTasksReadyOrVerified =
+    totalTasks > 0 && submittedOrVerifiedCount >= totalTasks;
+  const allTasksVerified = totalTasks > 0 && verifiedCount >= totalTasks;
+  const quizPassed =
+    student.level === 3
+      ? true
+      : Boolean(
+          student.quizResults?.[student.level] &&
+            student.quizResults[student.level].score >= QUIZ_PASSING_SCORE
+        );
+
+  const canGraduateLevel =
+    !student.graduated &&
+    student.score >= PASSING_SCORE_THRESHOLD &&
+    allTasksReadyOrVerified &&
+    quizPassed;
+
+  return {
+    totalTasks,
+    submittedOrVerifiedCount,
+    verifiedCount,
+    readyCount,
+    allTasksReadyOrVerified,
+    allTasksVerified,
+    quizPassed,
+    canGraduateLevel,
+  };
 }

@@ -1,92 +1,474 @@
-import React from 'react';
-import { Menu } from 'lucide-react';
-import { AppPage, AuthUser, ThemeMode } from '../types/lms';
-import { BrandMark } from './BrandMark';
+import React, { useEffect, useState } from 'react';
+import {
+  Award,
+  BookMarked,
+  Calendar,
+  CalendarClock,
+  Clock,
+  Database,
+  Download,
+  Home,
+  Languages,
+  LayoutDashboard,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  AppPage,
+  AuthUser,
+  LabMenu,
+  PublicSectionKey,
+  ThemeMode,
+  UserRole,
+} from '../types/lms';
 import { ThemeToggle } from './ThemeToggle';
 
 interface TopBarProps {
   activePage: AppPage;
+  activeSection: PublicSectionKey | null;
   user: AuthUser | null;
+  activeLabMenu?: LabMenu;
+  pendingApplicantsCount?: number;
   theme: ThemeMode;
-  onSelectPage: (page: AppPage) => void;
+  onGoToPublic: () => void;
+  onSelectPublicSection: (section: PublicSectionKey | null) => void;
+  onSelectLabMenu?: (menu: LabMenu) => void;
+  onSwitchRole?: (role: UserRole) => void;
+  onLogout?: () => void;
   onToggleTheme: () => void;
-  onOpenMobileSidebar?: () => void;
 }
 
-const TOP_TABS: { id: AppPage; label: string }[] = [
-  { id: 'general', label: 'Umum' },
-  { id: 'parents', label: 'Orang Tua' },
-  { id: 'lab', label: 'Lab Praktik' },
+const OWNER_LAB_ITEMS: {
+  id: LabMenu;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'owner-dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'applicants', label: 'Data Base', icon: Database },
+  { id: 'mentor', label: 'Panel Mentor', icon: Users },
+  { id: 'schedule', label: 'Jadwal Batch', icon: CalendarClock },
+  { id: 'certificates', label: 'Badge & Sertifikat', icon: Award },
+  { id: 'library', label: 'Digital Library', icon: BookMarked },
+  { id: 'english', label: 'English', icon: Languages },
+  { id: 'chat', label: 'Chat Room', icon: MessageSquare },
 ];
+
+const STUDENT_LAB_ITEMS: {
+  id: LabMenu;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'practice', label: 'Ruang Belajar', icon: LayoutGrid },
+  { id: 'library', label: 'Digital Library', icon: BookMarked },
+  { id: 'english', label: 'English', icon: Languages },
+  { id: 'schedule', label: 'Jadwal Batch', icon: CalendarClock },
+  { id: 'certificates', label: 'Badge & Sertifikat', icon: Award },
+  { id: 'chat', label: 'Chat Room', icon: MessageSquare },
+];
+
+function formatIndonesianDate(date: Date): string {
+  return new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(date);
+}
+
+function formatCompactDate(date: Date): string {
+  return new Intl.DateTimeFormat('id-ID', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(date);
+}
+
+function formatActiveTime(date: Date): string {
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  const ss = String(date.getSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
 
 export const TopBar: React.FC<TopBarProps> = ({
   activePage,
+  activeSection,
   user,
+  activeLabMenu = 'owner-dashboard',
+  pendingApplicantsCount = 0,
   theme,
-  onSelectPage,
+  onGoToPublic,
+  onSelectPublicSection,
+  onSelectLabMenu,
+  onSwitchRole,
+  onLogout,
   onToggleTheme,
-  onOpenMobileSidebar,
 }) => {
+  const [now, setNow] = useState<Date>(() => new Date());
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [installPromptEvent, setInstallPromptEvent] = useState<
+    (Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }) | null
+  >(null);
+  const [isStandalone, setIsStandalone] = useState<boolean>(() =>
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true)
+  );
+
+  useEffect(() => {
+    const onBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPromptEvent(
+        event as Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+      );
+    };
+    const onAppInstalled = () => {
+      setInstallPromptEvent(null);
+      setIsStandalone(true);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPromptEvent) return;
+    await installPromptEvent.prompt();
+    const choice = await installPromptEvent.userChoice.catch(() => null);
+    if (choice?.outcome === 'accepted') {
+      setInstallPromptEvent(null);
+    }
+  };
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(new Date());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setIsScrolled(window.scrollY > 36);
+    };
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  const publicLinks: Array<{ label: string; sectionKey: PublicSectionKey | null }> = [
+    { label: 'Home', sectionKey: null },
+    { label: 'Curriculum', sectionKey: 'kurikulum' },
+    { label: 'Students', sectionKey: 'daftar-siswa' },
+    { label: 'Facilities', sectionKey: 'fasilitas' },
+    { label: 'Mentors', sectionKey: 'mentor' },
+    { label: 'Progress', sectionKey: 'detail-progress-level' },
+  ];
+
+  const isPublic = activePage === 'public';
+  const isLabAuthenticated = activePage === 'lab' && Boolean(user);
+  const labItems =
+    user?.role === 'mentor' ? OWNER_LAB_ITEMS : STUDENT_LAB_ITEMS;
+  const isTransparentHeroBar = isPublic && !isScrolled;
+
   return (
-    <header className="sticky top-0 z-40 h-20 bg-[#F8FAFC]/90 dark:bg-[#131314]/90 backdrop-blur-md border-b border-slate-200/80 dark:border-white/[0.07]">
-      <div className="h-full max-w-7xl mx-auto px-4 sm:px-8 flex items-center justify-between gap-4 sm:gap-8">
-        {/* Zone 1: Brand Wordmark */}
-        <div className="flex items-center gap-3 min-w-0">
-          {activePage === 'lab' && user && onOpenMobileSidebar && (
+    <header
+      className={`${
+        isPublic ? 'fixed top-0 inset-x-0' : 'sticky top-0'
+      } z-40 h-20 transition-colors duration-200 ${
+        isTransparentHeroBar
+          ? 'bg-transparent border-b border-transparent'
+          : !isScrolled
+            ? 'bg-[#F8FAFC] dark:bg-[#131314] border-b border-transparent'
+            : 'bg-[#F8FAFC]/95 dark:bg-[#131314]/95 backdrop-blur-md border-b border-slate-200/70 dark:border-white/[0.06]'
+      }`}
+    >
+      <div className="h-full w-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        {/* Zone 1: Left-Aligned Navigation (Public Menus OR Home + Horizontal Lab Menus) */}
+        <div className="flex items-center gap-3 lg:gap-4 min-w-0 flex-1">
+          {isLabAuthenticated && (
             <button
               type="button"
-              onClick={onOpenMobileSidebar}
-              aria-label="Buka menu lab"
-              className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1E1F20] text-slate-700 dark:text-neutral-200 shrink-0 cursor-pointer"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label="Buka menu dashboard"
+              className="xl:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-neutral-200 shrink-0 cursor-pointer"
             >
-              <Menu className="w-4 h-4" />
+              {mobileMenuOpen ? (
+                <X className="w-4 h-4" />
+              ) : (
+                <Menu className="w-4 h-4" />
+              )}
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => onSelectPage('general')}
-            className="flex items-center gap-3 text-left min-w-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C81E1E] dark:focus-visible:outline-[#E5B94C] rounded-lg"
-          >
-            <BrandMark size={34} className="shrink-0" />
-            <span className="hidden md:inline text-sm sm:text-[15px] font-bold tracking-tight text-[#1E293B] dark:text-white whitespace-nowrap truncate">
-              DIGITAL EVOLUTION ACADEMY
-            </span>
-          </button>
+          {isPublic ? (
+            <nav
+              aria-label="Navigasi Landing Page"
+              className="flex items-center gap-5 sm:gap-7 overflow-x-auto"
+            >
+              {publicLinks.map((item) => {
+                const isActive = activeSection === item.sectionKey;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => onSelectPublicSection(item.sectionKey)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`relative py-2 text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap ${
+                      isActive
+                        ? 'font-bold text-[#C81E1E] dark:text-[#F59E0B]'
+                        : 'font-medium text-slate-700 hover:text-[#0F172A] dark:text-neutral-300 dark:hover:text-white'
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#C81E1E] dark:bg-[#F59E0B]"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          ) : (
+            <div className="flex items-center gap-3 lg:gap-4 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onGoToPublic();
+                }}
+                className="inline-flex items-center gap-1.5 text-xs sm:text-[13px] 2xl:text-sm font-semibold text-slate-700 hover:text-[#0F172A] dark:text-neutral-200 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Home className="w-4 h-4" />
+                <span>Home</span>
+              </button>
+
+              {isLabAuthenticated && onSelectLabMenu && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="hidden xl:block h-4 w-px bg-slate-300/60 dark:bg-white/15 shrink-0"
+                  />
+                  <nav
+                    aria-label="Menu Dashboard Lab"
+                    className="hidden xl:flex items-center gap-3.5 2xl:gap-5 min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  >
+                    {labItems.map((item) => {
+                      const isActive = activeLabMenu === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => onSelectLabMenu(item.id)}
+                          aria-current={isActive ? 'page' : undefined}
+                          className={`relative py-2 text-[13px] 2xl:text-sm inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                            isActive
+                              ? 'font-bold text-[#C81E1E] dark:text-[#F59E0B]'
+                              : 'font-medium text-slate-600 hover:text-[#0F172A] dark:text-neutral-300 dark:hover:text-white'
+                          }`}
+                        >
+                          <span>{item.label}</span>
+                          {item.id === 'applicants' &&
+                            pendingApplicantsCount > 0 && (
+                              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold tabular-nums bg-[#C81E1E] text-white dark:bg-[#E5B94C] dark:text-[#131314]">
+                                {pendingApplicantsCount}
+                              </span>
+                            )}
+                          {isActive && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#C81E1E] dark:bg-[#F59E0B]"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </nav>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Zone 2: 3 Main Tabs (Umum, Orang Tua, Lab Praktik) */}
-        <nav
-          aria-label="Navigasi Utama"
-          className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] shrink-0"
-        >
-          {TOP_TABS.map((tab) => {
-            const isActive = activePage === tab.id;
-            const isLabActive = isActive && tab.id === 'lab';
-            return (
+        {/* Zone 2: Right-Aligned Controls (Role Switch, Logout when in Lab + Date/Clock + Icon Mode) */}
+        <div className="flex items-center gap-2 sm:gap-2.5 2xl:gap-3.5 shrink-0">
+          {isLabAuthenticated && user?.canUseMentorTools && onSwitchRole && (
+            <div
+              aria-label="Simulasi Peran"
+              className="hidden sm:inline-flex items-center p-0.5 rounded-full bg-slate-200/75 dark:bg-white/[0.06]"
+            >
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => onSelectPage(tab.id)}
-                className={`h-9 px-3 sm:px-4 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
-                  isLabActive
-                    ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314]'
-                    : isActive
-                      ? 'bg-white dark:bg-[#2C2D30] text-[#1E293B] dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-neutral-400 hover:text-[#1E293B] dark:hover:text-neutral-200'
+                onClick={() => onSwitchRole('student')}
+                className={`h-7 px-3 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                  user.role === 'student'
+                    ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white shadow-2xs'
+                    : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
                 }`}
               >
-                {tab.label}
+                Siswa
               </button>
-            );
-          })}
-        </nav>
+              <button
+                type="button"
+                onClick={() => onSwitchRole('mentor')}
+                className={`h-7 px-3 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                  user.role === 'mentor'
+                    ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white shadow-2xs'
+                    : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
+                }`}
+              >
+                Owner
+              </button>
+            </div>
+          )}
 
-        {/* Zone 3: Instant Day / Night Switch */}
-        <div className="shrink-0">
+          {isLabAuthenticated && onLogout && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onLogout();
+              }}
+              title="Keluar Lab"
+              className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-slate-500 hover:text-[#C81E1E] dark:text-neutral-400 dark:hover:text-[#EF5350] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Keluar</span>
+            </button>
+          )}
+
+          <div
+            aria-label="Hari, tanggal, dan jam aktif"
+            className="h-9 px-2 inline-flex items-center gap-2 text-xs font-medium text-[#1E293B] dark:text-neutral-200"
+          >
+            <Calendar className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C] shrink-0" />
+            <span className="hidden 2xl:inline whitespace-nowrap">
+              {formatIndonesianDate(now)}
+            </span>
+            <span className="2xl:hidden whitespace-nowrap">
+              {formatCompactDate(now)}
+            </span>
+            <span
+              aria-hidden="true"
+              className="h-3.5 w-px bg-slate-300/60 dark:bg-white/20 shrink-0"
+            />
+            <span className="inline-flex items-center gap-1.5 font-mono font-semibold tabular-nums text-[#C81E1E] dark:text-[#E5B94C] whitespace-nowrap">
+              <Clock className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
+              <span>{formatActiveTime(now)}</span>
+            </span>
+          </div>
+
+          {!isStandalone && installPromptEvent && (
+            <button
+              type="button"
+              onClick={handleInstallApp}
+              title="Install IDS World sebagai aplikasi desktop/HP"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-semibold bg-[#DC1E25] hover:bg-[#B91C1C] text-white shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Install App</span>
+              <span className="sm:hidden">Install</span>
+            </button>
+          )}
+
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         </div>
       </div>
+
+      {/* Responsive Mobile/Tablet Dropdown Menu for Lab Navigation */}
+      {isLabAuthenticated && mobileMenuOpen && onSelectLabMenu && (
+        <div className="xl:hidden bg-[#F8FAFC] dark:bg-[#131314] border-b border-slate-200/80 dark:border-white/[0.08] px-5 py-4 space-y-3 shadow-lg">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            {labItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeLabMenu === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectLabMenu(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`h-10 px-3 rounded-xl flex items-center gap-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[#C81E1E]/[0.1] dark:bg-[#E5B94C]/[0.15] text-[#C81E1E] dark:text-[#F59E0B]'
+                      : 'text-slate-600 dark:text-neutral-300 hover:bg-slate-200/60 dark:hover:bg-white/[0.05]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="flex-1 text-left">{item.label}</span>
+                  {item.id === 'applicants' && pendingApplicantsCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#C81E1E] text-white dark:bg-[#E5B94C] dark:text-[#131314]">
+                      {pendingApplicantsCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="pt-2 border-t border-slate-200/70 dark:border-white/[0.07] flex items-center justify-between gap-3">
+            {user?.canUseMentorTools && onSwitchRole && (
+              <div className="inline-flex items-center p-0.5 rounded-full bg-slate-200/75 dark:bg-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSwitchRole('student');
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`h-7 px-3 rounded-full text-[11px] font-semibold cursor-pointer ${
+                    user.role === 'student'
+                      ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white'
+                      : 'text-slate-500 dark:text-neutral-400'
+                  }`}
+                >
+                  Siswa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSwitchRole('mentor');
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`h-7 px-3 rounded-full text-[11px] font-semibold cursor-pointer ${
+                    user.role === 'mentor'
+                      ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white'
+                      : 'text-slate-500 dark:text-neutral-400'
+                  }`}
+                >
+                  Owner
+                </button>
+              </div>
+            )}
+
+            {onLogout && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onLogout();
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C81E1E] dark:text-[#EF5350] cursor-pointer ml-auto"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Keluar Lab</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 };

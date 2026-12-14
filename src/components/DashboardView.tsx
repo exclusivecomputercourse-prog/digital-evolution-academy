@@ -2,41 +2,103 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
+  ArrowRight,
   Award,
   BookOpen,
+  CalendarCheck,
+  Camera,
   CheckCircle2,
+  Clipboard,
   Clock,
+  Cpu,
   ExternalLink,
+  FolderKanban,
+  ImagePlus,
   Keyboard,
-  Link2,
+  Layers,
   Lock,
-  MessageSquareText,
-  Monitor,
+  PlayCircle,
   Send,
   ShieldCheck,
-  UserPlus,
-  Users,
+  Terminal,
   X,
 } from 'lucide-react';
 import {
   BATCH_TIME_MAP,
   CURRICULUM_LEVELS,
-  MAX_LAB_PC,
   MAX_LEVEL,
   PASSING_SCORE_THRESHOLD,
-  SUNDAY_SCHEDULE,
   getLevelMeta,
 } from '../data/mockData';
-import { isTypingScoredLevel } from '../data/typingData';
+import { QUIZ_PASSING_SCORE } from '../data/quizData';
+import {
+  TYPING_SESSION_DURATION_SECONDS,
+  TYPING_TRANSITION_DURATION_SECONDS,
+  isTypingScoredLevel,
+} from '../data/typingData';
+import { uploadTaskCaptureToExclusiveDrive } from '../services/driveStorage';
 import {
   AuthUser,
+  LevelQuizResult,
   PracticeTaskGuide,
   PracticeTaskItem,
   StudentRecord,
   StudentTaskSubmission,
   TypingSessionResult,
 } from '../types/lms';
-import { getStudentPendingTasks, normalizeTaskStatus } from '../utils/taskStatus';
+import { compressTaskCapture } from '../utils/imageUtils';
+import {
+  computeStudentAttendance,
+  getStudentPendingTasks,
+  normalizeTaskStatus,
+} from '../utils/taskStatus';
+import { L0P2ArchitectureModal } from './L0P2ArchitectureModal';
+import {
+  L0P3ProgressState,
+  L0P3ThinkingModal,
+  computeL0P3Progress,
+} from './L0P3ThinkingModal';
+import {
+  L0P4AlgorithmModal,
+  L0P4ProgressState,
+  computeL0P4Progress,
+} from './L0P4AlgorithmModal';
+import {
+  L0ProjectModal,
+  L0ProjectProgressState,
+  computeL0ProjectProgress,
+} from './L0ProjectModal';
+import {
+  L1ProjectModal,
+  L1ProjectProgressState,
+  computeL1ProjectProgress,
+} from './L1ProjectModal';
+import {
+  EMPTY_LEVEL1_TASK_STATE,
+  Level1PracticeModal,
+  Level1TaskProgressState,
+  computeLevel1TaskProgress,
+} from './Level1PracticeModal';
+import {
+  L2ProjectModal,
+  L2ProjectProgressState,
+  computeL2ProjectProgress,
+} from './L2ProjectModal';
+import {
+  EMPTY_LEVEL2_TASK_STATE,
+  Level2PracticeModal,
+  Level2TaskProgressState,
+  computeLevel2TaskProgress,
+} from './Level2PracticeModal';
+import {
+  EMPTY_L3_PROJECT_STATE,
+  L3ProjectModal,
+  L3ProjectProgressState,
+  computeL3ProjectProgress,
+} from './L3ProjectModal';
+import { Level3FormatModal } from './Level3FormatModal';
+import { LevelQuizPanel } from './LevelQuizPanel';
+import { ReadingTaskModal } from './ReadingTaskModal';
 import { TypingWarmupSection } from './TypingWarmupSection';
 
 interface DashboardViewProps {
@@ -56,12 +118,31 @@ interface DashboardViewProps {
       taskText: string;
       answerText?: string;
       workUrl?: string;
+      captureDataUrl?: string;
+      driveFileUrl?: string;
+      driveFolderUrl?: string;
     }
   ) => void;
   onSaveTypingScore: (studentId: string, result: TypingSessionResult) => void;
+  onCompleteTypingGate?: (studentId: string, taskKey: string) => void;
+  onSaveQuizResult: (studentId: string, result: LevelQuizResult) => void;
+  onAdvanceNextLevel?: (studentId: string) => void;
+  onRequestMentorHelp?: (
+    studentId: string,
+    params: { code: string; taskTitle: string; note?: string }
+  ) => void;
   onOpenMentorPanel: () => void;
-  onOpenAddStudent: () => void;
   onOpenSchedule: () => void;
+  onOpenLibrary?: () => void;
+}
+
+function getInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('');
 }
 
 function formatClockTime(iso?: string): string {
@@ -84,13 +165,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onStartTask,
   onSubmitTaskWork,
   onSaveTypingScore,
+  onCompleteTypingGate,
+  onSaveQuizResult,
+  onAdvanceNextLevel,
+  onRequestMentorHelp,
   onOpenMentorPanel,
-  onOpenAddStudent,
   onOpenSchedule,
+  onOpenLibrary,
 }) => {
   const isMentor = user.role === 'mentor';
-  const studentActiveLevel = currentStudent?.level ?? 1;
-  const activeScore = currentStudent?.score ?? 0;
+  const isExclusiveTester =
+    user.batch === 'test' ||
+    user.batch === 10 ||
+    user.email.toLowerCase() === 'exclusivecomputercourse@gmail.com';
+  const hasFullTestAccess = isMentor || isExclusiveTester;
+  const studentActiveLevel = currentStudent?.level ?? 0;
 
   const [viewingLevel, setViewingLevel] = useState<number>(studentActiveLevel);
   const [localTypingBest, setLocalTypingBest] = useState<{
@@ -100,8 +189,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [localSubmissions, setLocalSubmissions] = useState<
     Record<string, StudentTaskSubmission>
   >({});
-  const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
-  const [urlDrafts, setUrlDrafts] = useState<Record<string, string>>({});
+  const [localQuizResults, setLocalQuizResults] = useState<
+    Record<number, LevelQuizResult>
+  >({});
+  const [localGraduatedLevels, setLocalGraduatedLevels] = useState<number[]>(
+    []
+  );
+  const [captureDrafts, setCaptureDrafts] = useState<Record<string, string>>(
+    {}
+  );
+  const [uploadingTaskKeys, setUploadingTaskKeys] = useState<
+    Record<string, boolean>
+  >({});
+  const [submissionNotices, setSubmissionNotices] = useState<
+    Record<string, string>
+  >({});
   const [submissionErrors, setSubmissionErrors] = useState<
     Record<string, string>
   >({});
@@ -110,8 +212,183 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   );
   const [activeQuickGuide, setActiveQuickGuide] =
     useState<PracticeTaskGuide | null>(null);
+  const [activeReadingTask, setActiveReadingTask] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    task: PracticeTaskItem;
+  } | null>(null);
+  const [readingCheckedIds, setReadingCheckedIds] = useState<
+    Record<string, string[]>
+  >({});
+  const [readingQuickChecks, setReadingQuickChecks] = useState<
+    Record<string, number | null>
+  >({});
+  const [readingTypingTargets, setReadingTypingTargets] = useState<
+    Record<string, string>
+  >({});
+  const [activeIpoTask, setActiveIpoTask] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    task: PracticeTaskItem;
+  } | null>(null);
+  const [ipoSimCompletedIds, setIpoSimCompletedIds] = useState<
+    Record<string, string[]>
+  >({});
+  const [ipoDeviceAnswers, setIpoDeviceAnswers] = useState<
+    Record<string, Record<string, 'input' | 'process' | 'output' | 'storage'>>
+  >({});
+  const [activeThinkingTask, setActiveThinkingTask] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    task: PracticeTaskItem;
+  } | null>(null);
+  const [thinkingProgressByTask, setThinkingProgressByTask] = useState<
+    Record<string, L0P3ProgressState>
+  >({});
+  const [activeAlgoTask, setActiveAlgoTask] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    task: PracticeTaskItem;
+  } | null>(null);
+  const [algoProgressByTask, setAlgoProgressByTask] = useState<
+    Record<string, L0P4ProgressState>
+  >({});
+  const [activeL0ProjectTask, setActiveL0ProjectTask] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    taskText: string;
+  } | null>(null);
+  const [l0ProjectProgressByTask, setL0ProjectProgressByTask] = useState<
+    Record<string, L0ProjectProgressState>
+  >({});
+  const [activeLevel1Task, setActiveLevel1Task] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    task: PracticeTaskItem;
+  } | null>(null);
+  const [level1ProgressByTask, setLevel1ProgressByTask] = useState<
+    Record<string, Level1TaskProgressState>
+  >({});
+  const [activeL1ProjectTask, setActiveL1ProjectTask] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    taskText: string;
+  } | null>(null);
+  const [l1ProjectProgressByTask, setL1ProjectProgressByTask] = useState<
+    Record<string, L1ProjectProgressState>
+  >({});
+  const [activeLevel2Task, setActiveLevel2Task] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    task: PracticeTaskItem;
+  } | null>(null);
+  const [level2ProgressByTask, setLevel2ProgressByTask] = useState<
+    Record<string, Level2TaskProgressState>
+  >({});
+  const [activeL2ProjectTask, setActiveL2ProjectTask] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    taskText: string;
+  } | null>(null);
+  const [l2ProjectProgressByTask, setL2ProjectProgressByTask] = useState<
+    Record<string, L2ProjectProgressState>
+  >({});
+  const [activeLevel3Task, setActiveLevel3Task] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    task: PracticeTaskItem;
+  } | null>(null);
+  const [activeL3ProjectTask, setActiveL3ProjectTask] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    taskText: string;
+  } | null>(null);
+  const [l3ProjectProgressByTask, setL3ProjectProgressByTask] = useState<
+    Record<string, L3ProjectProgressState>
+  >({});
+
+  const submitReadingCompletion = (params: {
+    taskKey: string;
+    stepIndex: number;
+    taskText: string;
+    summaryText: string;
+    captureDataUrl?: string;
+  }) => {
+    if (currentStudent) {
+      onSubmitTaskWork(currentStudent.id, {
+        level: displayedLevel.level,
+        stepIndex: params.stepIndex,
+        taskText: params.taskText,
+        answerText: params.summaryText,
+        captureDataUrl: params.captureDataUrl,
+      });
+    } else {
+      const now = new Date().toISOString();
+      setLocalSubmissions((prev) => ({
+        ...prev,
+        [params.taskKey]: {
+          level: displayedLevel.level,
+          stepIndex: params.stepIndex,
+          taskText: params.taskText,
+          status: 'siap_dinilai',
+          startedAt: prev[params.taskKey]?.startedAt ?? now,
+          submittedAt: now,
+          answerText: params.summaryText,
+          captureDataUrl: params.captureDataUrl,
+        },
+      }));
+    }
+    setSubmissionNotices((prev) => ({
+      ...prev,
+      [params.taskKey]: 'Tugas berhasil diselesaikan & terkirim ke Mentor.',
+    }));
+    setActiveReadingTask(null);
+    setActiveIpoTask(null);
+    setActiveThinkingTask(null);
+    setActiveAlgoTask(null);
+    setActiveL0ProjectTask(null);
+    setActiveLevel1Task(null);
+    setActiveL1ProjectTask(null);
+    setActiveLevel2Task(null);
+    setActiveL2ProjectTask(null);
+    setActiveLevel3Task(null);
+    setActiveL3ProjectTask(null);
+    setActiveCaptureModal(null);
+  };
 
   const practiceSectionRef = useRef<HTMLElement | null>(null);
+  const [localTypingDoneKeys, setLocalTypingDoneKeys] = useState<string[]>([]);
+  const [activeTypingModal, setActiveTypingModal] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    stepNumber: number;
+    taskTitle: string;
+    durationSeconds: number;
+    durationMinutes: number;
+    level: number;
+    openTaskAfter: () => void;
+  } | null>(null);
+  const [activeCaptureModal, setActiveCaptureModal] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    taskText: string;
+    code?: string;
+    driveCopyUrl?: string | null;
+    quickGuide?: PracticeTaskGuide;
+    taskRef?: PracticeTaskItem;
+    isProject?: boolean;
+    deliverables?: string[];
+  } | null>(null);
+
+  const handleCompleteTypingKey = (taskKey: string) => {
+    if (currentStudent && onCompleteTypingGate) {
+      onCompleteTypingGate(currentStudent.id, taskKey);
+    } else {
+      setLocalTypingDoneKeys((prev) =>
+        prev.includes(taskKey) ? prev : [...prev, taskKey]
+      );
+    }
+  };
 
   const pendingTasks = useMemo(
     () => getStudentPendingTasks(currentStudent),
@@ -138,29 +415,52 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     window.setTimeout(() => setHighlightedTaskKey(null), 2400);
   };
 
-  // Sync viewing level when student's active level changes (e.g. after mentor verification)
+  // Sync viewing level when student's active level changes and clamp higher levels for regular students
   useEffect(() => {
     setViewingLevel(studentActiveLevel);
   }, [studentActiveLevel]);
 
-  const displayedLevel = getLevelMeta(viewingLevel);
+  const effectiveViewingLevel =
+    !hasFullTestAccess &&
+    !currentStudent?.graduated &&
+    viewingLevel > studentActiveLevel
+      ? studentActiveLevel
+      : viewingLevel;
+
+  const displayedLevel = getLevelMeta(effectiveViewingLevel);
   const activeLevelMeta = getLevelMeta(studentActiveLevel);
-  const batchSlot = SUNDAY_SCHEDULE.find((slot) =>
-    user.batch !== 'test' ? slot.batches.includes(user.batch) : false
-  );
+
+  const activeScore = useMemo(() => {
+    if (currentStudent) return currentStudent.score;
+    const coreCount =
+      displayedLevel.practiceTasks?.length ??
+      displayedLevel.practiceSteps.length;
+    const totalSteps = displayedLevel.continuationProject
+      ? coreCount + 1
+      : coreCount;
+    let doneCount = 0;
+    for (let i = 0; i < totalSteps; i++) {
+      const st = normalizeTaskStatus(
+        localSubmissions[`L${displayedLevel.level}-S${i}`]?.status
+      );
+      if (st === 'siap_dinilai' || st === 'lulus') doneCount += 1;
+    }
+    const maxTaskWeight = displayedLevel.level === 3 ? 100 : 75;
+    const baseScore =
+      totalSteps > 0 ? Math.round((doneCount / totalSteps) * maxTaskWeight) : 0;
+    const quizBonus =
+      displayedLevel.level === 3
+        ? 0
+        : (localQuizResults[displayedLevel.level]?.bonusPointsAwarded ?? 0);
+    return Math.min(100, baseScore + quizBonus);
+  }, [currentStudent, displayedLevel, localQuizResults, localSubmissions]);
 
   const isPassing = activeScore >= PASSING_SCORE_THRESHOLD;
   const scoreGap = Math.max(0, PASSING_SCORE_THRESHOLD - activeScore);
-
-  const occupiedInBatch = allStudents.filter((s) =>
-    batchSlot
-      ? batchSlot.batches.includes(s.batch)
-      : user.batch !== 'test' && s.batch === user.batch
-  ).length;
-
-  const readyToVerifyAll = allStudents.filter(
-    (s) => s.score >= PASSING_SCORE_THRESHOLD && !s.graduated
-  ).length;
+  const attendanceStats = useMemo(
+    () => computeStudentAttendance(currentStudent),
+    [currentStudent]
+  );
 
   const displayName = currentStudent?.name ?? user.name;
   const displayBatch =
@@ -181,7 +481,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     currentStudent?.bestTypingScore ?? localTypingBest?.score ?? null;
 
   const typingModeLevel =
-    isMentor || !currentStudent ? viewingLevel : studentActiveLevel;
+    hasFullTestAccess || !currentStudent ? viewingLevel : studentActiveLevel;
   const isTypingScored = isTypingScoredLevel(typingModeLevel);
 
   const handleSaveTypingSession = (result: TypingSessionResult) => {
@@ -200,6 +500,301 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       behavior: 'smooth',
       block: 'start',
     });
+  };
+
+  const renderCaptureBox = (params: {
+    taskKey: string;
+    taskText: string;
+    stepIndex: number;
+    submission?: StudentTaskSubmission;
+    isLocked: boolean;
+    lockMessage: string;
+    isCompletedInactive?: boolean;
+  }) => {
+    const {
+      taskKey,
+      taskText,
+      stepIndex,
+      submission,
+      isLocked,
+      lockMessage,
+      isCompletedInactive = false,
+    } = params;
+    const captureValue =
+      captureDrafts[taskKey] ?? submission?.captureDataUrl ?? '';
+    const isUploading = Boolean(uploadingTaskKeys[taskKey]);
+    const taskNotice = submissionNotices[taskKey];
+    const taskError = submissionErrors[taskKey];
+
+    const attachBlob = async (fileOrBlob: File | Blob) => {
+      if (isLocked) return;
+      setSubmissionErrors((prev) => {
+        const next = { ...prev };
+        delete next[taskKey];
+        return next;
+      });
+      try {
+        const compressed = await compressTaskCapture(fileOrBlob);
+        setCaptureDrafts((prev) => ({ ...prev, [taskKey]: compressed }));
+      } catch (err) {
+        setSubmissionErrors((prev) => ({
+          ...prev,
+          [taskKey]:
+            err instanceof Error
+              ? err.message
+              : 'Gagal memproses gambar capture.',
+        }));
+      }
+    };
+
+    const handlePaste = async (e: React.ClipboardEvent<HTMLDivElement>) => {
+      const items = Array.from(e.clipboardData?.items ?? []);
+      const imageItem = items.find((it) => it.type.startsWith('image/'));
+      if (!imageItem) {
+        setSubmissionErrors((prev) => ({
+          ...prev,
+          [taskKey]:
+            'Clipboard tidak berisi gambar. Ambil screenshot dulu (Win+Shift+S / PrintScreen), lalu klik kotak ini & tekan Ctrl+V.',
+        }));
+        return;
+      }
+      e.preventDefault();
+      const blob = imageItem.getAsFile();
+      if (blob) {
+        await attachBlob(blob);
+      }
+    };
+
+    const handleSend = async () => {
+      if (isLocked) return;
+      if (!captureValue) {
+        setSubmissionErrors((prev) => ({
+          ...prev,
+          [taskKey]:
+            'Tempel (Ctrl+V) atau pilih gambar capture bukti terlebih dahulu.',
+        }));
+        return;
+      }
+
+      setSubmissionErrors((prev) => {
+        const next = { ...prev };
+        delete next[taskKey];
+        return next;
+      });
+      setUploadingTaskKeys((prev) => ({ ...prev, [taskKey]: true }));
+
+      const uploadRes = await uploadTaskCaptureToExclusiveDrive({
+        studentCode: currentStudent?.studentCode ?? 'DEA-TEST',
+        studentName: displayName,
+        batch:
+          currentStudent?.batch ??
+          (typeof user.batch === 'number' ? user.batch : 1),
+        level: displayedLevel.level,
+        stepIndex,
+        taskText,
+        imageDataUrl: captureValue,
+      });
+
+      setUploadingTaskKeys((prev) => ({ ...prev, [taskKey]: false }));
+
+      if (uploadRes.errorMessage) {
+        setSubmissionNotices((prev) => ({
+          ...prev,
+          [taskKey]: uploadRes.errorMessage!,
+        }));
+      } else if (uploadRes.syncedToDrive) {
+        setSubmissionNotices((prev) => ({
+          ...prev,
+          [taskKey]:
+            'Capture tersimpan otomatis di folder Drive Exclusive anak & dikirim ke Mentor.',
+        }));
+      } else {
+        setSubmissionNotices((prev) => ({
+          ...prev,
+          [taskKey]: 'Bukti capture terkirim ke Mentor.',
+        }));
+      }
+
+      if (currentStudent) {
+        onSubmitTaskWork(currentStudent.id, {
+          level: displayedLevel.level,
+          stepIndex,
+          taskText,
+          captureDataUrl: captureValue,
+          driveFileUrl: uploadRes.fileUrl,
+          driveFolderUrl: uploadRes.folderUrl,
+        });
+      } else {
+        const now = new Date().toISOString();
+        setLocalSubmissions((prev) => ({
+          ...prev,
+          [taskKey]: {
+            level: displayedLevel.level,
+            stepIndex,
+            taskText,
+            status: 'siap_dinilai',
+            startedAt: prev[taskKey]?.startedAt ?? now,
+            submittedAt: now,
+            captureDataUrl: captureValue,
+            driveFileUrl: uploadRes.fileUrl,
+            driveFolderUrl: uploadRes.folderUrl,
+          },
+        }));
+      }
+    };
+
+    if (isCompletedInactive) {
+      return (
+        <div className="pt-2.5 border-t border-slate-200/60 dark:border-white/[0.06]">
+          <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-500/25 bg-emerald-50/60 dark:bg-emerald-950/20 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-emerald-800 dark:text-emerald-300 font-medium inline-flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>
+                Tugas selesai &amp; terverifikasi Mentor — pengumpulan dinonaktifkan.
+              </span>
+            </span>
+            {submission?.driveFileUrl && (
+              <a
+                href={submission.driveFileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:underline"
+              >
+                <span>Lihat Arsip Drive</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    if (isLocked) {
+      return (
+        <div className="pt-2.5 border-t border-slate-200/60 dark:border-white/[0.06]">
+          <p className="text-xs text-slate-500 dark:text-neutral-400 flex items-center gap-2 py-1">
+            <Lock className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+            <span>{lockMessage}</span>
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="pt-2.5 border-t border-slate-200/60 dark:border-white/[0.06] space-y-2.5">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2.5">
+          <div
+            tabIndex={0}
+            onPaste={handlePaste}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const file = e.dataTransfer?.files?.[0];
+              if (file && file.type.startsWith('image/')) {
+                attachBlob(file);
+              }
+            }}
+            className="flex-1 rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-white dark:bg-[#1E1F20] p-3 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C] transition-colors"
+          >
+            {captureValue ? (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={captureValue}
+                    alt={`Capture bukti ${taskKey}`}
+                    className="w-24 h-16 rounded-lg object-cover border border-slate-200 dark:border-white/10 shrink-0 bg-slate-100 dark:bg-[#131314]"
+                  />
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-xs font-semibold text-[#1E293B] dark:text-white flex items-center gap-1.5">
+                      <Camera className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span>Bukti Capture Siap</span>
+                    </p>
+                    <p className="text-[11px] text-slate-400 dark:text-neutral-500">
+                      Klik di sini &amp; tekan Ctrl+V untuk mengganti gambar.
+                    </p>
+                    {submission?.driveFileUrl && (
+                      <a
+                        href={submission.driveFileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C81E1E] dark:text-[#E5B94C] hover:underline"
+                      >
+                        <span>Tersimpan di Drive Exclusive</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                <label className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-white/15 text-[11px] font-medium text-slate-600 dark:text-neutral-300 hover:bg-slate-50 dark:hover:bg-white/[0.05] inline-flex items-center gap-1 cursor-pointer shrink-0 self-start sm:self-center">
+                  <ImagePlus className="w-3 h-3" />
+                  <span>Ganti</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) attachBlob(file);
+                      e.currentTarget.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+            ) : (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-neutral-400">
+                  <Clipboard className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C] shrink-0" />
+                  <span>
+                    Klik kotak ini lalu tekan <strong className="font-mono text-[#1E293B] dark:text-white">Ctrl+V</strong> untuk tempel capture bukti
+                  </span>
+                </div>
+
+                <label className="h-8 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#131314] hover:border-slate-300 text-[11px] font-semibold text-slate-600 dark:text-neutral-300 inline-flex items-center gap-1.5 cursor-pointer shrink-0 self-start sm:self-auto">
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  <span>Pilih Gambar</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) attachBlob(file);
+                      e.currentTarget.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={isUploading}
+            onClick={handleSend}
+            className="h-10 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white/[0.14] dark:hover:bg-white/[0.22] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>{isUploading ? 'Mengirim...' : 'Kirim'}</span>
+          </button>
+        </div>
+
+        {taskNotice && !taskError && (
+          <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+            {taskNotice}
+          </p>
+        )}
+
+        {taskError && (
+          <p
+            role="alert"
+            className="text-[11px] font-medium text-[#C81E1E] dark:text-[#FCA5A5]"
+          >
+            {taskError}
+          </p>
+        )}
+      </div>
+    );
   };
 
   // Read-only Mentor Verification Status Badge text & styling
@@ -231,7 +826,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         aria-label="Banner Progress Level Siswa"
         className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 sm:p-8 space-y-6"
       >
-        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="space-y-2 min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
               <span className="px-2.5 py-1 rounded-lg font-semibold bg-[#C81E1E]/[0.09] dark:bg-[#E5B94C]/[0.15] text-[#B91C1C] dark:text-[#E5B94C]">
@@ -250,76 +845,113 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </span>
             </div>
 
+            <p className="pt-1 text-xs sm:text-sm font-semibold tracking-wide text-[#B45309] dark:text-[#E5B94C]">
+              Welcome,
+            </p>
+
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white text-balance">
               {displayName}
             </h1>
 
             <p className="text-sm text-slate-500 dark:text-neutral-400">
               {currentStudent?.graduated
-                ? 'Selamat! Seluruh 10 Level Program Digital Evolution Academy telah lulus terverifikasi.'
+                ? 'Selamat! Seluruh 11 Level Program IDS Lab (Level 0–10) telah lulus terverifikasi.'
                 : `Level Saat Ini: Level ${studentActiveLevel} dari ${MAX_LEVEL} — ${activeLevelMeta.title}`}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            {/* Level Saat Ini Pill */}
-            <div className="px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.08]">
-              <p className="text-[11px] font-medium text-slate-500 dark:text-neutral-400">
-                Level Aktif
-              </p>
-              <p className="text-lg font-bold font-mono tabular-nums text-[#C81E1E] dark:text-[#E5B94C]">
-                {currentStudent?.graduated
-                  ? 'Lulus 10/10'
-                  : `Level ${studentActiveLevel} / ${MAX_LEVEL}`}
-              </p>
-            </div>
-
-            {/* Rekap Singkat Skor Mengetik Tertinggi (WPM & Skor %) */}
-            <div className="px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.08]">
-              <p className="text-[11px] font-medium text-slate-500 dark:text-neutral-400 flex items-center gap-1">
-                <Keyboard className="w-3 h-3" />
-                <span>
-                  {isTypingScored
-                    ? 'Skor Mengetik Tertinggi'
-                    : 'Pemanasan Mengetik'}
-                </span>
-              </p>
-              <p className="text-lg font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
-                {!isTypingScored ? (
-                  <span className="text-sm font-semibold text-slate-600 dark:text-neutral-300">
-                    Tutor Dasar (Tanpa Skor)
-                  </span>
-                ) : bestTypingWpm !== null && bestTypingScore !== null ? (
-                  <>
-                    {bestTypingWpm}{' '}
-                    <span className="text-xs font-semibold text-slate-400">
-                      WPM
-                    </span>{' '}
-                    <span className="text-slate-300 dark:text-neutral-600">
-                      ·
-                    </span>{' '}
-                    <span className="text-[#C81E1E] dark:text-[#E5B94C]">
-                      {bestTypingScore}%
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-sm font-medium text-slate-400 dark:text-neutral-500">
-                    Belum ada sesi
-                  </span>
-                )}
-              </p>
-            </div>
-
-            {isMentor && (
-              <button
-                type="button"
-                onClick={onOpenAddStudent}
-                className="h-11 px-4 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+          {/* Foto Profil Siswa di Sebelah Kanan */}
+          <div className="shrink-0 self-start sm:self-center">
+            {currentStudent?.photoDataUrl ? (
+              <img
+                src={currentStudent.photoDataUrl}
+                alt={`Foto ${displayName}`}
+                referrerPolicy="no-referrer"
+                className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-slate-200/80 dark:border-white/15 shadow-xs"
+              />
+            ) : (
+              <div
+                aria-label={`Avatar ${displayName}`}
+                className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-[#C81E1E]/[0.09] dark:bg-[#E5B94C]/[0.15] border-2 border-[#C81E1E]/25 dark:border-[#E5B94C]/35 flex items-center justify-center text-xl font-bold text-[#B91C1C] dark:text-[#E5B94C]"
               >
-                <UserPlus className="w-4 h-4" />
-                <span>Input Data Siswa</span>
-              </button>
+                {getInitials(displayName)}
+              </div>
             )}
+          </div>
+        </div>
+
+        {/* 3 Kartu Ringkasan (Tersimpan di Bawah Foto & Profil) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Level Saat Ini Pill */}
+          <div className="px-4 py-3 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.08]">
+            <p className="text-[11px] font-medium text-slate-500 dark:text-neutral-400">
+              Level Aktif
+            </p>
+            <p className="mt-0.5 text-lg font-bold font-mono tabular-nums text-[#C81E1E] dark:text-[#E5B94C]">
+              {currentStudent?.graduated
+                ? 'Lulus 10/10'
+                : `Level ${studentActiveLevel} / ${MAX_LEVEL}`}
+            </p>
+          </div>
+
+          {/* Persentase Absensi dari Data Login Siswa */}
+          <div className="px-4 py-3 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.08]">
+            <p className="text-[11px] font-medium text-slate-500 dark:text-neutral-400 flex items-center gap-1">
+              <CalendarCheck className="w-3 h-3" />
+              <span>Absensi Login</span>
+            </p>
+            <p className="mt-0.5 text-lg font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
+              {currentStudent ? (
+                <>
+                  <span className="text-emerald-700 dark:text-emerald-400">
+                    {attendanceStats.percentage}%
+                  </span>{' '}
+                  <span className="text-xs font-medium text-slate-400 dark:text-neutral-500">
+                    ({attendanceStats.attendedSessions}×)
+                  </span>
+                </>
+              ) : (
+                <span className="text-sm font-semibold text-slate-500 dark:text-neutral-400">
+                  Mode Uji
+                </span>
+              )}
+            </p>
+          </div>
+
+          {/* Rekap Singkat Skor Mengetik Tertinggi (WPM & Skor %) */}
+          <div className="px-4 py-3 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.08]">
+            <p className="text-[11px] font-medium text-slate-500 dark:text-neutral-400 flex items-center gap-1">
+              <Keyboard className="w-3 h-3" />
+              <span>
+                {isTypingScored
+                  ? 'Skor Mengetik Tertinggi'
+                  : 'Pemanasan Mengetik'}
+              </span>
+            </p>
+            <p className="mt-0.5 text-lg font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
+              {!isTypingScored ? (
+                <span className="text-sm font-semibold text-slate-600 dark:text-neutral-300">
+                  Tutor Dasar (Tanpa Skor)
+                </span>
+              ) : bestTypingWpm !== null && bestTypingScore !== null ? (
+                <>
+                  {bestTypingWpm}{' '}
+                  <span className="text-xs font-semibold text-slate-400">
+                    WPM
+                  </span>{' '}
+                  <span className="text-slate-300 dark:text-neutral-600">
+                    ·
+                  </span>{' '}
+                  <span className="text-[#C81E1E] dark:text-[#E5B94C]">
+                    {bestTypingScore}%
+                  </span>
+                </>
+              ) : (
+                <span className="text-sm font-medium text-slate-400 dark:text-neutral-500">
+                  Belum ada sesi
+                </span>
+              )}
+            </p>
           </div>
         </div>
 
@@ -365,7 +997,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             ) : currentStudent.graduated ? (
               <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                Seluruh 10 Level telah terverifikasi lulus oleh Mentor.
+                Seluruh 11 Level (Level 0–10 · 144 Pertemuan) telah terverifikasi lulus oleh Mentor.
               </span>
             ) : isPassing ? (
               <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
@@ -432,23 +1064,82 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       )}
 
       {/* ===================================================================== */}
-      {/* 2. BAGIAN KEDUA: SESI PEMANASAN MENGETIK 10 JARI (10 MENIT PERTAMA)    */}
+      {/* LEVEL SELECTOR STRIP (Di Atas Latihan Mengetik)                       */}
       {/* ===================================================================== */}
-      <TypingWarmupSection
-        studentLevel={typingModeLevel}
-        studentName={displayName}
-        isStudentLinked={Boolean(currentStudent)}
-        onTypingStart={() => {
-          if (currentStudent) {
-            onTypingStart(currentStudent.id);
-          }
-        }}
-        onSaveSession={handleSaveTypingSession}
-        onProceedToPractice={handleScrollToPractice}
-      />
+      <section
+        aria-label="Pilih Level Materi dan Latihan"
+        className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 sm:p-6 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-slate-500 dark:text-neutral-400">
+            Ruang Materi &amp; Latihan Praktik (Level 0–10 · 144 Pertemuan)
+          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            {onOpenLibrary && (
+              <button
+                type="button"
+                onClick={onOpenLibrary}
+                className="text-xs font-semibold text-[#C81E1E] dark:text-[#E5B94C] hover:underline cursor-pointer"
+              >
+                Buka Digital Library &amp; Bank Prompt →
+              </button>
+            )}
+            <span className="text-slate-400 dark:text-neutral-500 tabular-nums">
+              Ritme Sesi 60 Menit · Kode L0-P1 s.d. L10-P144
+            </span>
+          </div>
+        </div>
+
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="tablist"
+          aria-label="Pilih Level Praktik"
+        >
+          {CURRICULUM_LEVELS.map((lvl) => {
+            const selected = lvl.level === effectiveViewingLevel;
+            const isStudentCurrent = lvl.level === studentActiveLevel;
+            const isFutureLocked =
+              !hasFullTestAccess &&
+              !currentStudent?.graduated &&
+              lvl.level > studentActiveLevel;
+            return (
+              <button
+                key={lvl.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                disabled={isFutureLocked}
+                title={
+                  isFutureLocked
+                    ? `Level ${lvl.level} terkunci — selesaikan Level ${studentActiveLevel} terlebih dahulu`
+                    : `Buka Level ${lvl.level}`
+                }
+                onClick={() => {
+                  if (!isFutureLocked) setViewingLevel(lvl.level);
+                }}
+                className={`h-9 px-3.5 rounded-xl text-xs font-semibold font-mono tabular-nums border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+                  isFutureLocked
+                    ? 'bg-slate-100 dark:bg-[#131314]/60 text-slate-400 dark:text-neutral-600 border-slate-200/70 dark:border-white/[0.05] cursor-not-allowed opacity-70'
+                    : selected
+                      ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] border-[#C81E1E] dark:border-[#E5B94C] cursor-pointer'
+                      : isStudentCurrent
+                        ? 'bg-white dark:bg-[#1E1F20] text-[#C81E1E] dark:text-[#E5B94C] border-[#C81E1E]/40 dark:border-[#E5B94C]/45 cursor-pointer'
+                        : 'bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20 cursor-pointer'
+                }`}
+              >
+                {isFutureLocked && <Lock className="w-3 h-3" />}
+                <span>
+                  L{lvl.level}
+                  {isStudentCurrent ? ' · Aktif' : ''}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {/* ===================================================================== */}
-      {/* 3. BAGIAN KETIGA: RUANG MATERI & LATIHAN PRAKTIK (TANPA CHECKLIST)    */}
+      {/* 2. RUANG KARTU ALUR KETIK & TUGAS PRAKTIK (GRID 2 KOLOM RINGAN)      */}
       {/* ===================================================================== */}
       <section
         id="materi-praktik-section"
@@ -456,50 +1147,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         aria-labelledby="materi-praktik-heading"
         className="scroll-mt-24 bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 sm:p-8 space-y-7"
       >
-        {/* Level 1–10 Quick Selector Strip */}
-        <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-500 dark:text-neutral-400">
-              Ruang Materi & Latihan Praktik (Level 1–10)
-            </span>
-            <span className="text-slate-400 dark:text-neutral-500 tabular-nums">
-              Level 1–5: Link Salinan Drive (/copy) · Level 6–10: Segera Hadir
-            </span>
-          </div>
-
-          <div
-            className="flex flex-wrap items-center gap-2"
-            role="tablist"
-            aria-label="Pilih Level Praktik"
-          >
-            {CURRICULUM_LEVELS.map((lvl) => {
-              const selected = lvl.level === viewingLevel;
-              const isStudentCurrent = lvl.level === studentActiveLevel;
-              return (
-                <button
-                  key={lvl.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => setViewingLevel(lvl.level)}
-                  className={`h-9 px-3.5 rounded-xl text-xs font-semibold font-mono tabular-nums border transition-colors cursor-pointer whitespace-nowrap ${
-                    selected
-                      ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] border-[#C81E1E] dark:border-[#E5B94C]'
-                      : isStudentCurrent
-                        ? 'bg-white dark:bg-[#1E1F20] text-[#C81E1E] dark:text-[#E5B94C] border-[#C81E1E]/40 dark:border-[#E5B94C]/45'
-                        : 'bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20'
-                  }`}
-                >
-                  L{lvl.level}
-                  {isStudentCurrent ? ' · Aktif' : ''}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
         {/* Active/Selected Level Header (Tanpa Tombol Buka Lembar Praktik) */}
-        <div className="pt-2 border-t border-slate-100 dark:border-white/[0.07]">
+        <div>
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-slate-500 dark:text-neutral-400">
               <span className="font-semibold text-[#C81E1E] dark:text-[#E5B94C]">
@@ -522,52 +1171,104 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        {/* Panduan Langkah Praktik per Tugas + Tombol "Kerjakan" (Tanpa Centang Siswa) */}
-        <div className="space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-[#1E293B] dark:text-white">
-              Panduan Langkah Praktik (Level {displayedLevel.level})
-            </h3>
-            <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-neutral-500">
-              {(displayedLevel.practiceTasks ?? displayedLevel.practiceSteps).length} tugas praktik
-            </span>
+        {/* Alur Kartu 2 Kolom per Tahap: Kiri (TYPE 10M / 5M) -> Kanan (TASK / PROJECT) */}
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <h3 className="text-sm font-semibold text-[#1E293B] dark:text-white">
+                Alur Kartu Latihan Level {displayedLevel.level}
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                Klik kartu <strong className="text-[#B45309] dark:text-[#E5B94C]">kuning</strong> untuk mulai mengetik atau mengerjakan tugas. Kartu berubah <strong className="text-emerald-700 dark:text-emerald-400">hijau</strong> otomatis setelah selesai.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30">
+                <CheckCircle2 className="w-3 h-3" />
+                Hijau · Selesai
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/35 text-[#B45309] dark:text-[#E5B94C] border border-amber-300/80 dark:border-[#E5B94C]/35">
+                <Clock className="w-3 h-3" />
+                Kuning · Aktif / Belum Selesai
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#131314] text-slate-500 dark:text-neutral-400 border border-slate-200/80 dark:border-white/10">
+                <Lock className="w-3 h-3" />
+                Abu-abu · Terkunci
+              </span>
+            </div>
           </div>
 
-          <ol className="space-y-3.5">
-            {(
-              displayedLevel.practiceTasks ??
-              displayedLevel.practiceSteps.map<PracticeTaskItem>((step) => ({
-                text: step,
-                mode: displayedLevel.practiceUrl ? 'drive' : 'local',
-                submissionType: 'url',
-                driveCopyUrl: displayedLevel.practiceUrl,
-              }))
-            ).map((task, idx) => {
-              const hasDriveCopyUrl =
-                task.mode === 'drive' && Boolean(task.driveCopyUrl);
-              const taskKey = `L${displayedLevel.level}-S${idx}`;
-              const submission =
-                currentStudent?.taskSubmissions?.[taskKey] ??
-                localSubmissions[taskKey];
-              const normalizedStatus = normalizeTaskStatus(submission?.status);
+          <div className="space-y-3">
+            {(() => {
+              const coreTasks: PracticeTaskItem[] =
+                displayedLevel.practiceTasks ??
+                displayedLevel.practiceSteps.map<PracticeTaskItem>((step) => ({
+                  text: step,
+                  mode: displayedLevel.practiceUrl ? 'drive' : 'local',
+                  submissionType: 'url',
+                  driveCopyUrl: displayedLevel.practiceUrl,
+                }));
 
-              const answerValue =
-                answerDrafts[taskKey] ?? submission?.answerText ?? '';
-              const urlValue = urlDrafts[taskKey] ?? submission?.workUrl ?? '';
-              const taskError = submissionErrors[taskKey];
-              const isHighlighted = highlightedTaskKey === taskKey;
+              interface LevelCardRow {
+                stepIndex: number;
+                taskKey: string;
+                isProject: boolean;
+                shortTitle: string;
+                badgeCode: string;
+                description: string;
+                typingMinutes: number;
+                task?: PracticeTaskItem;
+                deliverables?: string[];
+              }
 
-              const handleRecordStart = () => {
+              const levelRows: LevelCardRow[] = coreTasks.map((task, idx) => ({
+                stepIndex: idx,
+                taskKey: `L${displayedLevel.level}-S${idx}`,
+                isProject: false,
+                shortTitle: `CARD TASK ${idx + 1} · LEVEL ${displayedLevel.level}`,
+                badgeCode: task.code ?? `L${displayedLevel.level}-P${idx + 1}`,
+                description: task.text,
+                typingMinutes: idx === 0 ? 10 : 5,
+                task,
+              }));
+
+              if (displayedLevel.continuationProject) {
+                const projIdx = coreTasks.length;
+                levelRows.push({
+                  stepIndex: projIdx,
+                  taskKey: `L${displayedLevel.level}-S${projIdx}`,
+                  isProject: true,
+                  shortTitle: `CARD PROJECT · LEVEL ${displayedLevel.level}`,
+                  badgeCode:
+                    displayedLevel.level === 3
+                      ? 'Ujian Tahun 1'
+                      : `Project L${displayedLevel.level}`,
+                  description: `${displayedLevel.continuationProject.title} — ${displayedLevel.continuationProject.brief}`,
+                  typingMinutes: 5,
+                  deliverables: displayedLevel.continuationProject.deliverables,
+                });
+              }
+
+              const levelAlreadyPassed =
+                Boolean(currentStudent?.graduated) ||
+                displayedLevel.level < studentActiveLevel;
+
+              const openTaskForRow = (row: LevelCardRow) => {
+                const taskTitle = row.isProject
+                  ? `Project Lanjutan: ${displayedLevel.continuationProject?.title ?? ''}`
+                  : (row.task?.text ?? row.shortTitle);
+
                 if (currentStudent) {
                   onStartTask(currentStudent.id, {
                     level: displayedLevel.level,
-                    stepIndex: idx,
-                    taskText: task.text,
+                    stepIndex: row.stepIndex,
+                    taskText: taskTitle,
                   });
                 } else {
                   const now = new Date().toISOString();
                   setLocalSubmissions((prev) => {
-                    const cur = normalizeTaskStatus(prev[taskKey]?.status);
+                    const cur = normalizeTaskStatus(prev[row.taskKey]?.status);
                     const nextStatus =
                       cur === 'siap_dinilai' ||
                       cur === 'lulus' ||
@@ -576,289 +1277,669 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         : 'sedang_dikerjakan';
                     return {
                       ...prev,
-                      [taskKey]: {
+                      [row.taskKey]: {
                         level: displayedLevel.level,
-                        stepIndex: idx,
-                        taskText: task.text,
+                        stepIndex: row.stepIndex,
+                        taskText: taskTitle,
                         status: nextStatus,
-                        startedAt: prev[taskKey]?.startedAt ?? now,
-                        submittedAt: prev[taskKey]?.submittedAt,
-                        answerText: prev[taskKey]?.answerText,
-                        workUrl: prev[taskKey]?.workUrl,
+                        startedAt: prev[row.taskKey]?.startedAt ?? now,
+                        submittedAt: prev[row.taskKey]?.submittedAt,
+                        captureDataUrl: prev[row.taskKey]?.captureDataUrl,
+                        driveFileUrl: prev[row.taskKey]?.driveFileUrl,
+                        driveFolderUrl: prev[row.taskKey]?.driveFolderUrl,
                       },
                     };
                   });
                 }
-              };
 
-              const handleSaveAnswerText = () => {
-                const trimmed = answerValue.trim();
-                if (!trimmed) {
-                  setSubmissionErrors((prev) => ({
-                    ...prev,
-                    [taskKey]: 'Tulis jawaban atau refleksi terlebih dahulu.',
-                  }));
+                if (row.isProject) {
+                  const payload = {
+                    taskKey: row.taskKey,
+                    stepIndex: row.stepIndex,
+                    taskText: taskTitle,
+                  };
+                  if (displayedLevel.level === 0) {
+                    setActiveL0ProjectTask(payload);
+                  } else if (displayedLevel.level === 1) {
+                    setActiveL1ProjectTask(payload);
+                  } else if (displayedLevel.level === 2) {
+                    setActiveL2ProjectTask(payload);
+                  } else if (displayedLevel.level === 3) {
+                    setActiveL3ProjectTask(payload);
+                  } else {
+                    setActiveCaptureModal({
+                      taskKey: row.taskKey,
+                      stepIndex: row.stepIndex,
+                      taskText: taskTitle,
+                      code: row.badgeCode,
+                      isProject: true,
+                      deliverables: row.deliverables,
+                    });
+                  }
                   return;
                 }
-                setSubmissionErrors((prev) => {
-                  const next = { ...prev };
-                  delete next[taskKey];
-                  return next;
-                });
 
-                if (currentStudent) {
-                  onSubmitTaskWork(currentStudent.id, {
-                    level: displayedLevel.level,
-                    stepIndex: idx,
-                    taskText: task.text,
-                    answerText: trimmed,
+                const task = row.task!;
+                if (task.interactiveModule === 'ipo-simulator') {
+                  setActiveIpoTask({
+                    taskKey: row.taskKey,
+                    stepIndex: row.stepIndex,
+                    task,
+                  });
+                } else if (task.interactiveModule === 'thinking-lab') {
+                  setActiveThinkingTask({
+                    taskKey: row.taskKey,
+                    stepIndex: row.stepIndex,
+                    task,
+                  });
+                } else if (task.interactiveModule === 'algorithm-lab') {
+                  setActiveAlgoTask({
+                    taskKey: row.taskKey,
+                    stepIndex: row.stepIndex,
+                    task,
+                  });
+                } else if (task.level1Module) {
+                  setActiveLevel1Task({
+                    taskKey: row.taskKey,
+                    stepIndex: row.stepIndex,
+                    task,
+                  });
+                } else if (task.level2Module) {
+                  setActiveLevel2Task({
+                    taskKey: row.taskKey,
+                    stepIndex: row.stepIndex,
+                    task,
+                  });
+                } else if (task.readingMaterial) {
+                  setActiveReadingTask({
+                    taskKey: row.taskKey,
+                    stepIndex: row.stepIndex,
+                    task,
                   });
                 } else {
-                  const now = new Date().toISOString();
-                  setLocalSubmissions((prev) => ({
-                    ...prev,
-                    [taskKey]: {
-                      level: displayedLevel.level,
-                      stepIndex: idx,
-                      taskText: task.text,
-                      status: 'siap_dinilai',
-                      startedAt: prev[taskKey]?.startedAt ?? now,
-                      submittedAt: now,
-                      answerText: trimmed,
-                      workUrl: prev[taskKey]?.workUrl,
-                    },
-                  }));
+                  setActiveCaptureModal({
+                    taskKey: row.taskKey,
+                    stepIndex: row.stepIndex,
+                    taskText: task.text,
+                    code: task.code ?? row.badgeCode,
+                    driveCopyUrl: task.driveCopyUrl,
+                    quickGuide: task.quickGuide,
+                    taskRef: task,
+                  });
                 }
               };
 
-              const handleSendWorkUrl = () => {
-                const trimmedUrl = urlValue.trim();
-                if (!trimmedUrl || !/^https?:\/\/\S+/i.test(trimmedUrl)) {
-                  setSubmissionErrors((prev) => ({
-                    ...prev,
-                    [taskKey]:
-                      'Masukkan tautan hasil karya yang valid (diawali https:// atau http://).',
-                  }));
-                  return;
-                }
-                setSubmissionErrors((prev) => {
-                  const next = { ...prev };
-                  delete next[taskKey];
-                  return next;
-                });
+              return levelRows.map((row, idx) => {
+                const submission =
+                  currentStudent?.taskSubmissions?.[row.taskKey] ??
+                  localSubmissions[row.taskKey];
+                const normalizedStatus = normalizeTaskStatus(submission?.status);
 
-                if (currentStudent) {
-                  onSubmitTaskWork(currentStudent.id, {
-                    level: displayedLevel.level,
-                    stepIndex: idx,
-                    taskText: task.text,
-                    workUrl: trimmedUrl,
-                  });
-                } else {
-                  const now = new Date().toISOString();
-                  setLocalSubmissions((prev) => ({
-                    ...prev,
-                    [taskKey]: {
-                      level: displayedLevel.level,
-                      stepIndex: idx,
-                      taskText: task.text,
-                      status: 'siap_dinilai',
-                      startedAt: prev[taskKey]?.startedAt ?? now,
-                      submittedAt: now,
-                      answerText: prev[taskKey]?.answerText,
-                      workUrl: trimmedUrl,
-                    },
-                  }));
+                let firstBlockedNumber: number | null = null;
+                if (!levelAlreadyPassed && idx > 0) {
+                  for (let prevIdx = 0; prevIdx < idx; prevIdx++) {
+                    const prevKey = `L${displayedLevel.level}-S${prevIdx}`;
+                    const prevSub =
+                      currentStudent?.taskSubmissions?.[prevKey] ??
+                      localSubmissions[prevKey];
+                    if (normalizeTaskStatus(prevSub?.status) !== 'lulus') {
+                      firstBlockedNumber = prevIdx + 1;
+                      break;
+                    }
+                  }
                 }
-              };
 
-              return (
-                <li
-                  id={`task-card-${taskKey}`}
-                  key={`${displayedLevel.id}-step-${idx}`}
-                  className={`p-4 rounded-xl border space-y-3 transition-all duration-200 ${
-                    isHighlighted
-                      ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-400 dark:border-[#E5B94C] ring-2 ring-amber-400/40 dark:ring-[#E5B94C]/40'
-                      : normalizedStatus === 'pending_minggu_lalu'
-                        ? 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-300/80 dark:border-amber-500/35'
-                        : 'bg-slate-50/80 dark:bg-[#131314]/80 border-slate-200/70 dark:border-white/[0.06]'
-                  }`}
-                >
-                  {/* Top Row: Step Number, Task Instruction, Status Pill & "Kerjakan" Button */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-                    <div className="flex items-start gap-3.5 min-w-0">
-                      <span className="mt-0.5 w-6 h-6 rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 text-xs font-mono font-bold tabular-nums text-[#C81E1E] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
-                        {idx + 1}
-                      </span>
-                      <div className="space-y-1.5 min-w-0">
-                        <p className="text-sm leading-relaxed text-[#1E293B] dark:text-[#E3E3E3]">
-                          {task.text}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium tabular-nums">
-                          {normalizedStatus === 'lulus' ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30">
-                              <CheckCircle2 className="w-3 h-3" />
-                              <span>Lulus Terverifikasi (≥90%)</span>
-                            </span>
-                          ) : normalizedStatus === 'pending_minggu_lalu' ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/50 text-[#B45309] dark:text-[#FCD34D] border border-amber-300/80 dark:border-amber-500/40 font-semibold">
-                              <AlertTriangle className="w-3 h-3" />
-                              <span>Pending Minggu Lalu — Segera Selesaikan</span>
-                            </span>
-                          ) : normalizedStatus === 'siap_dinilai' ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30">
-                              <CheckCircle2 className="w-3 h-3" />
-                              <span>
-                                Siap Dinilai · Selesai {formatClockTime(submission?.submittedAt)}
-                              </span>
-                            </span>
-                          ) : normalizedStatus === 'sedang_dikerjakan' ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/35 text-[#B45309] dark:text-[#E5B94C] border border-amber-200/80 dark:border-[#E5B94C]/30">
-                              <Clock className="w-3 h-3" />
-                              <span>
-                                Sedang Dikerjakan · Mulai {formatClockTime(submission?.startedAt)}
-                              </span>
-                            </span>
+                const isRowUnlocked = firstBlockedNumber === null;
+                const isTaskGreen = levelAlreadyPassed || normalizedStatus === 'lulus';
+                const isTaskInactive = !hasFullTestAccess && isTaskGreen;
+
+                const isTypeDone =
+                  isTaskGreen ||
+                  normalizedStatus === 'siap_dinilai' ||
+                  normalizedStatus === 'sedang_dikerjakan' ||
+                  Boolean(
+                    currentStudent?.typingCompletedKeys?.includes(row.taskKey)
+                  ) ||
+                  localTypingDoneKeys.includes(row.taskKey);
+                const isTypeInactive = !hasFullTestAccess && isTypeDone;
+                const isTypeUnlocked = isRowUnlocked;
+
+                const isTaskLockedByFlow =
+                  !levelAlreadyPassed && (!isRowUnlocked || !isTypeDone);
+                const isHighlighted = highlightedTaskKey === row.taskKey;
+
+                const typeCardStyle = isTypeDone
+                  ? 'bg-emerald-50/85 dark:bg-emerald-950/25 border-emerald-400/80 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-200'
+                  : !isTypeUnlocked
+                    ? 'bg-slate-200/75 dark:bg-[#161922] border-dashed border-slate-300 dark:border-slate-700/80 text-slate-500 dark:text-slate-500 cursor-not-allowed'
+                    : 'bg-amber-50/90 dark:bg-amber-950/35 border-amber-400 dark:border-[#E5B94C] hover:border-amber-500 dark:hover:border-[#FCD34D] ring-1 ring-amber-400/25 cursor-pointer shadow-xs';
+
+                const taskCardStyle = isTaskGreen
+                  ? 'bg-emerald-50/85 dark:bg-emerald-950/25 border-emerald-400/80 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-200'
+                  : isTaskLockedByFlow
+                    ? 'bg-slate-200/75 dark:bg-[#161922] border-dashed border-slate-300 dark:border-slate-700/80 text-slate-500 dark:text-slate-500 cursor-not-allowed'
+                    : isHighlighted
+                      ? 'bg-amber-100 dark:bg-amber-950/50 border-amber-500 dark:border-[#FCD34D] ring-2 ring-amber-400/45 cursor-pointer shadow-xs'
+                      : 'bg-amber-50/90 dark:bg-amber-950/35 border-amber-400 dark:border-[#E5B94C] hover:border-amber-500 dark:hover:border-[#FCD34D] ring-1 ring-amber-400/25 cursor-pointer shadow-xs';
+
+                return (
+                  <div
+                    key={row.taskKey}
+                    id={`task-card-${row.taskKey}`}
+                    className="grid grid-cols-1 md:grid-cols-2 gap-3"
+                  >
+                    {/* KIRI: CARD TYPE 10 M / 5 M */}
+                    <button
+                      type="button"
+                      disabled={isTypeInactive || !isTypeUnlocked}
+                      onClick={() => {
+                        if (isTypeInactive || !isTypeUnlocked) return;
+                        setActiveTypingModal({
+                          taskKey: row.taskKey,
+                          stepIndex: row.stepIndex,
+                          stepNumber: row.stepIndex + 1,
+                          taskTitle: row.isProject
+                            ? `Project Level ${displayedLevel.level}`
+                            : `Task ${row.stepIndex + 1} · Level ${displayedLevel.level}`,
+                          durationSeconds: row.typingMinutes * 60,
+                          durationMinutes: row.typingMinutes,
+                          level: displayedLevel.level,
+                          openTaskAfter: () => openTaskForRow(row),
+                        });
+                      }}
+                      className={`text-left rounded-2xl border p-4 sm:p-5 flex items-center justify-between gap-3 transition-all ${typeCardStyle} ${
+                        isTypeInactive ? 'cursor-not-allowed opacity-85' : ''
+                      }`}
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <span
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                            isTypeDone
+                              ? 'bg-emerald-100 dark:bg-emerald-950/50 border-emerald-300/80 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                              : !isTypeUnlocked
+                                ? 'bg-slate-300/70 dark:bg-slate-800/90 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                                : 'bg-white dark:bg-[#1E1F20] border-amber-300 dark:border-[#E5B94C]/50 text-[#B45309] dark:text-[#E5B94C]'
+                          }`}
+                        >
+                          {isTypeDone ? (
+                            <CheckCircle2 className="w-5 h-5" />
+                          ) : !isTypeUnlocked ? (
+                            <Lock className="w-4 h-4" />
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-[#1E1F20] text-slate-400 dark:text-neutral-500 border border-slate-200/80 dark:border-white/[0.07]">
-                              <span>Belum Mulai</span>
-                            </span>
+                            <Keyboard className="w-5 h-5" />
                           )}
+                        </span>
+
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`text-xs font-mono font-bold tracking-wide uppercase ${
+                                !isTypeDone && !isTypeUnlocked
+                                  ? 'text-slate-500 dark:text-slate-400'
+                                  : ''
+                              }`}
+                            >
+                              CARD TYPE {row.typingMinutes} M
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold ${
+                                !isTypeDone && !isTypeUnlocked
+                                  ? 'bg-slate-300/60 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                                  : 'bg-white/75 dark:bg-black/25'
+                              }`}
+                            >
+                              Level {displayedLevel.level}
+                            </span>
+                          </div>
+                          <p
+                            className={`text-xs ${
+                              !isTypeDone && !isTypeUnlocked
+                                ? 'text-slate-500 dark:text-slate-500'
+                                : 'opacity-90'
+                            }`}
+                          >
+                            {isTypeDone
+                              ? `Latihan ketik ${row.typingMinutes} menit tuntas · Nonaktif`
+                              : !isTypeUnlocked
+                                ? `Selesaikan Task ${firstBlockedNumber} dulu untuk membuka`
+                                : `Berlatih mengetik ${row.typingMinutes} menit sebelum membuka ${row.isProject ? 'Project' : `Task ${idx + 1}`}`}
+                          </p>
                         </div>
+                      </div>
+
+                      <span
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
+                          isTypeDone
+                            ? 'bg-emerald-600 text-white'
+                            : !isTypeUnlocked
+                              ? 'bg-slate-300/80 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                              : 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314]'
+                        }`}
+                      >
+                        {isTypeDone ? (
+                          'Selesai ✓'
+                        ) : !isTypeUnlocked ? (
+                          <>
+                            <Lock className="w-3 h-3" />
+                            <span>Terkunci</span>
+                          </>
+                        ) : (
+                          'Mulai Ketik →'
+                        )}
+                      </span>
+                    </button>
+
+                    {/* KANAN: CARD TASK / PROJECT */}
+                    <button
+                      type="button"
+                      disabled={isTaskInactive || isTaskLockedByFlow}
+                      onClick={() => {
+                        if (isTaskInactive || isTaskLockedByFlow) return;
+                        openTaskForRow(row);
+                      }}
+                      className={`text-left rounded-2xl border p-4 sm:p-5 flex items-center justify-between gap-3 transition-all ${taskCardStyle} ${
+                        isTaskInactive ? 'cursor-not-allowed opacity-85' : ''
+                      }`}
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <span
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                            isTaskGreen
+                              ? 'bg-emerald-100 dark:bg-emerald-950/50 border-emerald-300/80 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                              : isTaskLockedByFlow
+                                ? 'bg-slate-300/70 dark:bg-slate-800/90 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                                : 'bg-white dark:bg-[#1E1F20] border-amber-300 dark:border-[#E5B94C]/50 text-[#C81E1E] dark:text-[#E5B94C]'
+                          }`}
+                        >
+                          {isTaskGreen ? (
+                            <CheckCircle2 className="w-5 h-5" />
+                          ) : isTaskLockedByFlow ? (
+                            <Lock className="w-4 h-4" />
+                          ) : row.isProject ? (
+                            <FolderKanban className="w-5 h-5" />
+                          ) : (
+                            <BookOpen className="w-5 h-5" />
+                          )}
+                        </span>
+
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`text-xs font-mono font-bold tracking-wide uppercase ${
+                                isTaskLockedByFlow
+                                  ? 'text-slate-500 dark:text-slate-400'
+                                  : ''
+                              }`}
+                            >
+                              {row.shortTitle}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold ${
+                                isTaskLockedByFlow
+                                  ? 'bg-slate-300/60 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                                  : 'bg-white/75 dark:bg-black/25'
+                              }`}
+                            >
+                              {row.badgeCode}
+                            </span>
+                          </div>
+                          <p
+                            className={`text-xs font-medium line-clamp-2 ${
+                              isTaskLockedByFlow
+                                ? 'text-slate-500 dark:text-slate-500'
+                                : 'text-[#1E293B] dark:text-[#E3E3E3]'
+                            }`}
+                          >
+                            {row.description}
+                          </p>
+                          <p
+                            className={`text-[11px] ${
+                              isTaskLockedByFlow
+                                ? 'text-slate-500/90 dark:text-slate-500'
+                                : 'opacity-85'
+                            }`}
+                          >
+                            {isTaskGreen
+                              ? 'Lulus Terverifikasi (≥90%) · Nonaktif'
+                              : !isRowUnlocked
+                                ? `Menunggu Task ${firstBlockedNumber} selesai & terverifikasi Mentor`
+                                : isTaskLockedByFlow
+                                  ? `Selesaikan Type ${row.typingMinutes} M di kiri untuk membuka tugas ini`
+                                  : normalizedStatus === 'siap_dinilai'
+                                    ? `Sudah dikirim (${formatClockTime(submission?.submittedAt)}) · Menunggu Verifikasi Mentor`
+                                    : normalizedStatus === 'pending_minggu_lalu'
+                                      ? 'Pending Minggu Lalu · Klik untuk segera lanjutkan'
+                                      : normalizedStatus === 'sedang_dikerjakan'
+                                        ? 'Sedang dikerjakan · Klik untuk lanjutkan'
+                                        : 'Terbuka · Klik untuk mengerjakan'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
+                          isTaskGreen
+                            ? 'bg-emerald-600 text-white'
+                            : isTaskLockedByFlow
+                              ? 'bg-slate-300/80 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                              : 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314]'
+                        }`}
+                      >
+                        {isTaskGreen ? (
+                          'Lulus ✓'
+                        ) : isTaskLockedByFlow ? (
+                          <>
+                            <Lock className="w-3 h-3" />
+                            <span>Terkunci</span>
+                          </>
+                        ) : normalizedStatus === 'siap_dinilai' ? (
+                          'Lihat / Ubah'
+                        ) : (
+                          'Kerjakan →'
+                        )}
+                      </span>
+                    </button>
+                  </div>
+                );
+              });
+            })()}
+          </div>
+
+          {Object.keys(submissionNotices).length > 0 && (
+            <div className="space-y-1 pt-1">
+              {Object.entries(submissionNotices).map(([k, msg]) => (
+                <p
+                  key={k}
+                  className="text-xs font-medium text-emerald-700 dark:text-emerald-400"
+                >
+                  {k}: {msg}
+                </p>
+              ))}
+            </div>
+          )}
+
+          {/* Video Tutorial YouTube Mencetak Dokumen (Level 1 — Pengganti Tugas 11 & 12) */}
+          {displayedLevel.level === 1 && (
+            <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#131314] p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-semibold bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 text-[#C81E1E] dark:text-[#E5B94C]">
+                    <PlayCircle className="w-3.5 h-3.5" />
+                    <span>Video Tutorial YouTube · Mencetak Dokumen</span>
+                  </div>
+                  <h4 className="text-sm sm:text-base font-bold text-[#1E293B] dark:text-white">
+                    Panduan Cara Print / Mencetak Dokumen Word &amp; PDF Agar Rapi dan Tidak Terpotong
+                  </h4>
+                  <p className="text-xs text-slate-600 dark:text-neutral-300">
+                    Tonton video panduan berikut untuk memahami langkah cetak dokumen dari komputer ke printer fisik.
+                  </p>
+                </div>
+
+                <a
+                  href="https://www.youtube.com/watch?v=Wc3GpV0AMfk"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-8 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] hover:border-[#C81E1E] dark:hover:border-[#E5B94C] text-[11px] font-semibold text-[#1E293B] dark:text-white inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
+                  <span>Buka di YouTube</span>
+                </a>
+              </div>
+
+              <div className="aspect-video w-full overflow-hidden rounded-xl border border-slate-200/80 dark:border-white/10 bg-black">
+                <iframe
+                  loading="lazy"
+                  className="w-full h-full"
+                  src="https://www.youtube.com/embed/Wc3GpV0AMfk"
+                  title="Tutorial Cara Print atau Cetak Dokumen"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-neutral-400">
+                <span>
+                  Alternatif video:{' '}
+                  <a
+                    href="https://www.youtube.com/watch?v=kXZOWCLxfbI"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-[#C81E1E] dark:text-[#E5B94C] hover:underline"
+                  >
+                    Cara Print Dokumen Microsoft Word untuk Pemula
+                  </a>
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Kuis Evaluasi Akhir Level (15 Soal Pilihan Ganda A-D) */}
+          {(() => {
+            const coreTasks =
+              displayedLevel.practiceTasks ??
+              displayedLevel.practiceSteps.map<PracticeTaskItem>((s) => ({
+                text: s,
+                mode: displayedLevel.practiceUrl ? 'drive' : 'local',
+                submissionType: 'url',
+              }));
+            const totalRequiredSteps = displayedLevel.continuationProject
+              ? coreTasks.length + 1
+              : coreTasks.length;
+
+            const levelAlreadyPassed =
+              Boolean(currentStudent?.graduated) ||
+              displayedLevel.level < studentActiveLevel;
+
+            let allStepsDone = true;
+            for (let sIdx = 0; sIdx < totalRequiredSteps; sIdx++) {
+              const k = `L${displayedLevel.level}-S${sIdx}`;
+              const st = normalizeTaskStatus(
+                (currentStudent?.taskSubmissions?.[k] ?? localSubmissions[k])
+                  ?.status
+              );
+              if (st !== 'siap_dinilai' && st !== 'lulus') {
+                allStepsDone = false;
+                break;
+              }
+            }
+
+            const hasQuiz = displayedLevel.level !== 3;
+            const isQuizLocked =
+              !hasFullTestAccess && !levelAlreadyPassed && !allStepsDone;
+
+            const savedQuiz =
+              currentStudent?.quizResults?.[displayedLevel.level] ??
+              localQuizResults[displayedLevel.level];
+
+            const isQuizPassed = hasQuiz
+              ? Boolean(savedQuiz && savedQuiz.score >= QUIZ_PASSING_SCORE)
+              : true;
+            const isLevelCompletedAndPassed = allStepsDone && isQuizPassed;
+            const isLastLevel = displayedLevel.level >= MAX_LEVEL;
+            const nextLevel = Math.min(MAX_LEVEL, displayedLevel.level + 1);
+            const isLocallyAdvanced = localGraduatedLevels.includes(
+              displayedLevel.level
+            );
+
+            const handleProceedNextLevel = () => {
+              if (
+                currentStudent &&
+                !currentStudent.graduated &&
+                displayedLevel.level === currentStudent.level &&
+                onAdvanceNextLevel
+              ) {
+                onAdvanceNextLevel(currentStudent.id);
+                setViewingLevel(nextLevel);
+              } else {
+                setLocalGraduatedLevels((prev) =>
+                  prev.includes(displayedLevel.level)
+                    ? prev
+                    : [...prev, displayedLevel.level]
+                );
+                if (!isLastLevel) {
+                  setViewingLevel(nextLevel);
+                }
+              }
+              window.setTimeout(() => {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }, 80);
+            };
+
+            return (
+              <div className="space-y-4">
+                {hasQuiz && (
+                  <LevelQuizPanel
+                    level={displayedLevel.level}
+                    levelTitle={displayedLevel.title}
+                    isLocked={isQuizLocked}
+                    lockMessage={`Selesaikan seluruh ${coreTasks.length} Tugas Inti${
+                      displayedLevel.continuationProject
+                        ? ' dan Project Lanjutan'
+                        : ''
+                    } Level ${displayedLevel.level} terlebih dahulu untuk membuka Kuis Evaluasi Akhir.`}
+                    savedResult={savedQuiz}
+                    onBackToTasks={handleScrollToPractice}
+                    onCompleteQuiz={(result) => {
+                      if (currentStudent) {
+                        onSaveQuizResult(currentStudent.id, result);
+                      } else {
+                        setLocalQuizResults((prev) => ({
+                          ...prev,
+                          [result.level]: result,
+                        }));
+                      }
+                      if (allStepsDone && result.score >= QUIZ_PASSING_SCORE) {
+                        window.setTimeout(() => {
+                          document
+                            .getElementById(
+                              `level-passed-banner-L${displayedLevel.level}`
+                            )
+                            ?.scrollIntoView({
+                              behavior: 'smooth',
+                              block: 'center',
+                            });
+                        }, 140);
+                      }
+                    }}
+                  />
+                )}
+
+                {/* Sistem Deteksi Kelulusan Tahapan Otomatis + Tombol Lanjut Level */}
+                {isLevelCompletedAndPassed && (
+                  <div
+                    id={`level-passed-banner-L${displayedLevel.level}`}
+                    className="rounded-2xl border-2 border-emerald-400/80 dark:border-emerald-500/50 bg-emerald-50/85 dark:bg-emerald-950/35 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
+                  >
+                    <div className="flex items-start gap-3.5">
+                      <span className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                        <Award className="w-5 h-5" />
+                      </span>
+                      <div className="space-y-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                          Sistem Kelulusan Otomatis · Level{' '}
+                          {displayedLevel.level} Tuntas
+                        </p>
+                        <h4 className="text-base sm:text-lg font-bold text-[#1E293B] dark:text-white">
+                          Selamat! Anda Telah Lulus Level {displayedLevel.level}{' '}
+                          — {displayedLevel.title}
+                        </h4>
+                        <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed">
+                          {hasQuiz ? (
+                            <>
+                              Seluruh {coreTasks.length} tugas inti
+                              {displayedLevel.continuationProject
+                                ? ', Project Lanjutan,'
+                                : ''}{' '}
+                              dan Kuis Evaluasi Akhir (Skor{' '}
+                              <strong className="font-mono">
+                                {savedQuiz?.score ?? 100}%
+                              </strong>
+                              ) telah terpenuhi. Anda siap melanjutkan ke tahap
+                              berikutnya.
+                            </>
+                          ) : (
+                            <>
+                              Seluruh {coreTasks.length} tugas inti serta{' '}
+                              <strong>2 Tugas Ujian Kelulusan Tahun Ke-1</strong>{' '}
+                              (Spreadsheet &amp; Google Docs) telah tuntas. Anda siap melanjutkan ke Tahun Ke-2 (Level 4).
+                            </>
+                          )}
+                        </p>
                       </div>
                     </div>
 
-                    {hasDriveCopyUrl && task.driveCopyUrl ? (
-                      <a
-                        href={task.driveCopyUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={handleRecordStart}
-                        className="h-9 px-4 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 self-end sm:self-center"
-                      >
-                        <span>Kerjakan</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    ) : (
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-end sm:self-center">
                       <button
                         type="button"
-                        onClick={() => {
-                          handleRecordStart();
-                          setActiveQuickGuide(
-                            task.quickGuide ?? {
-                              title: `Panduan Langkah ${idx + 1} — Level ${displayedLevel.level}`,
-                              subtitle: displayedLevel.toolName,
-                              steps: [task.text],
-                            }
-                          );
-                        }}
-                        className="h-9 px-4 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/15 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] text-[#1E293B] dark:text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-end sm:self-center"
+                        onClick={handleScrollToPractice}
+                        className="h-11 px-4 rounded-xl border border-emerald-300 dark:border-emerald-500/40 bg-white dark:bg-[#1E1F20] text-emerald-800 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        <BookOpen className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
-                        <span>Kerjakan</span>
+                        ← Kembali ke Tugas Level {displayedLevel.level}
                       </button>
-                    )}
-                  </div>
 
-                  {/* Compact Internal Workspace Area (Answer Text &/or Work URL) */}
-                  <div className="sm:pl-9 pt-2.5 border-t border-slate-200/60 dark:border-white/[0.06] space-y-2.5">
-                    {(task.submissionType === 'text' ||
-                      task.submissionType === 'both') && (
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2">
-                        <div className="flex-1">
-                          <label
-                            htmlFor={`${taskKey}-answer`}
-                            className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1"
+                      {levelAlreadyPassed ||
+                      (currentStudent?.graduated && isLastLevel) ||
+                      (isLastLevel && isLocallyAdvanced) ? (
+                        isLastLevel ? (
+                          <span className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold">
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>Lulus Program Level 0–10</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setViewingLevel(nextLevel);
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            className="h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                           >
-                            <span className="inline-flex items-center gap-1">
-                              <MessageSquareText className="w-3 h-3" />
-                              <span>Jawaban / Refleksi / Prompt Siswa</span>
-                            </span>
-                          </label>
-                          <textarea
-                            id={`${taskKey}-answer`}
-                            rows={2}
-                            value={answerValue}
-                            onChange={(e) =>
-                              setAnswerDrafts((prev) => ({
-                                ...prev,
-                                [taskKey]: e.target.value,
-                              }))
-                            }
-                            placeholder={
-                              task.submissionPlaceholder ??
-                              'Tulis jawaban, refleksi, atau prompt Anda di sini...'
-                            }
-                            className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 text-xs text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C] resize-none"
-                          />
-                        </div>
+                            <span>Lanjut ke Level {nextLevel}</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </button>
+                        )
+                      ) : !hasFullTestAccess ? (
+                        <span className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-100 dark:bg-amber-950/50 text-[#B45309] dark:text-[#E5B94C] border border-amber-300/80 dark:border-[#E5B94C]/40 text-xs font-semibold">
+                          <Clock className="w-4 h-4" />
+                          <span>
+                            Menunggu Verifikasi Naik Level {nextLevel} dari Mentor
+                          </span>
+                        </span>
+                      ) : (
                         <button
                           type="button"
-                          onClick={handleSaveAnswerText}
-                          className="h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white/[0.12] dark:hover:bg-white/[0.2] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          onClick={handleProceedNextLevel}
+                          className="h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-sm"
                         >
-                          <Send className="w-3 h-3" />
-                          <span>Simpan Jawaban</span>
+                          <span>
+                            {isLastLevel
+                              ? 'Selesaikan Kelulusan Level 10'
+                              : `Lanjut ke Level ${nextLevel}`}
+                          </span>
+                          <ArrowRight className="w-4 h-4" />
                         </button>
-                      </div>
-                    )}
-
-                    {(task.submissionType === 'url' ||
-                      task.submissionType === 'both') && (
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2">
-                        <div className="flex-1">
-                          <label
-                            htmlFor={`${taskKey}-url`}
-                            className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1"
-                          >
-                            <span className="inline-flex items-center gap-1">
-                              <Link2 className="w-3 h-3" />
-                              <span>URL Hasil Karya (Google Drive / Workspace / Canva / Sites)</span>
-                            </span>
-                          </label>
-                          <input
-                            id={`${taskKey}-url`}
-                            type="url"
-                            value={urlValue}
-                            onChange={(e) =>
-                              setUrlDrafts((prev) => ({
-                                ...prev,
-                                [taskKey]: e.target.value,
-                              }))
-                            }
-                            placeholder={
-                              task.submissionType === 'url' &&
-                              task.submissionPlaceholder
-                                ? task.submissionPlaceholder
-                                : 'https://docs.google.com/... atau https://drive.google.com/...'
-                            }
-                            className="w-full h-9 px-3 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 text-xs text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleSendWorkUrl}
-                          className="h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white/[0.12] dark:hover:bg-white/[0.2] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                        >
-                          <Send className="w-3 h-3" />
-                          <span>Kirim Link ke Mentor</span>
-                        </button>
-                      </div>
-                    )}
-
-                    {taskError && (
-                      <p
-                        role="alert"
-                        className="text-[11px] font-medium text-[#C81E1E] dark:text-[#FCA5A5]"
-                      >
-                        {taskError}
-                      </p>
-                    )}
+                      )}
+                    </div>
                   </div>
-                </li>
-              );
-            })}
-          </ol>
+                )}
+
+                {allStepsDone && savedQuiz && !isQuizPassed && (
+                  <div className="rounded-xl border border-amber-300/80 dark:border-amber-500/35 bg-amber-50/75 dark:bg-amber-950/30 px-4 py-3 text-xs text-amber-900 dark:text-[#FCD34D]">
+                    Skor Kuis Evaluasi Level {displayedLevel.level} saat ini{' '}
+                    <strong className="font-mono">{savedQuiz.score}%</strong>{' '}
+                    (syarat kelulusan minimal{' '}
+                    <strong className="font-mono">
+                      {QUIZ_PASSING_SCORE}%
+                    </strong>
+                    ). Klik{' '}
+                    <strong>Kerjakan Ulang Soal Salah</strong> di atas untuk
+                    membuka kelulusan dan tombol{' '}
+                    <strong>Lanjut ke Level {nextLevel}</strong>.
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Badge Status Verifikasi Mentor (Read-Only bagi Siswa) */}
@@ -889,69 +1970,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </section>
 
-      {/* Secondary Context Strip */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 flex items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs text-slate-500 dark:text-neutral-400">
-              Jadwal Sesi Minggu
-            </p>
-            <p className="text-sm font-semibold font-mono tabular-nums text-[#1E293B] dark:text-white">
-              {batchSlot ? batchSlot.time : '13.00–14.00'} WIB
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenSchedule}
-            aria-label="Lihat jadwal batch"
-            className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#131314] text-slate-500 dark:text-neutral-400 hover:text-[#1E293B] dark:hover:text-white flex items-center justify-center cursor-pointer"
-          >
-            <Clock className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 flex items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs text-slate-500 dark:text-neutral-400">
-              {isMentor ? 'Terisi di Sesi Ini' : 'Nomor PC Lab'}
-            </p>
-            <p className="text-sm font-semibold font-mono tabular-nums text-[#1E293B] dark:text-white">
-              {isMentor
-                ? `${occupiedInBatch} / ${MAX_LAB_PC} PC`
-                : currentStudent
-                  ? `PC-${String(currentStudent.pcNumber).padStart(2, '0')} (Maks. ${MAX_LAB_PC})`
-                  : 'Belum ditetapkan'}
-            </p>
-          </div>
-          <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#131314] text-slate-500 dark:text-neutral-400 flex items-center justify-center">
-            <Monitor className="w-4 h-4" />
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 flex items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs text-slate-500 dark:text-neutral-400">
-              {isMentor ? 'Total Siswa & Siap Lulus' : 'Mentor Pendamping'}
-            </p>
-            <p className="text-sm font-semibold tabular-nums text-[#1E293B] dark:text-white">
-              {isMentor
-                ? `${allStudents.length} Siswa · ${readyToVerifyAll} Siap ≥90%`
-                : batchSlot
-                  ? batchSlot.mentorName
-                  : 'Mentor Dimas'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={isMentor ? onOpenMentorPanel : onOpenSchedule}
-            aria-label={isMentor ? 'Buka Panel Mentor' : 'Lihat Mentor'}
-            className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#131314] text-slate-500 dark:text-neutral-400 hover:text-[#C81E1E] dark:hover:text-[#E5B94C] flex items-center justify-center cursor-pointer"
-          >
-            <Users className="w-4 h-4" />
-          </button>
-        </div>
-      </section>
-
       {/* Modal Panduan Langkah Cepat (untuk tugas lokal tanpa file Drive / preview panduan) */}
       {activeQuickGuide && (
         <div
@@ -962,7 +1980,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           onClick={() => setActiveQuickGuide(null)}
         >
           <div
-            className="w-full max-w-lg bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.1] p-6 sm:p-7 space-y-5"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.1] p-6 sm:p-7 space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
@@ -1011,7 +2029,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <p className="text-[11px] text-slate-400 dark:text-neutral-500">
-                Setelah selesai mempraktikkan, minta Mentor memeriksa hasil di PC Anda.
+                Setelah selesai praktik, tutup panduan ini lalu tempel screenshot (Ctrl+V) atau unggah bukti di kartu tugas dan klik Kirim.
               </p>
               <div className="flex items-center gap-2 ml-auto">
                 {activeQuickGuide.appUrl && (
@@ -1034,6 +2052,834 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Bahan Bacaan Interaktif (L0–P1, tanpa capture layar) */}
+      {activeReadingTask && activeReadingTask.task.readingMaterial && (
+        <ReadingTaskModal
+          material={activeReadingTask.task.readingMaterial}
+          checkedIds={readingCheckedIds[activeReadingTask.taskKey] ?? []}
+          quickCheckSelected={
+            readingQuickChecks[activeReadingTask.taskKey] ?? null
+          }
+          typingTarget={
+            readingTypingTargets[activeReadingTask.taskKey] ?? ''
+          }
+          isAlreadySubmitted={(() => {
+            const sub =
+              currentStudent?.taskSubmissions?.[activeReadingTask.taskKey] ??
+              localSubmissions[activeReadingTask.taskKey];
+            const st = normalizeTaskStatus(sub?.status);
+            return st === 'siap_dinilai' || st === 'lulus';
+          })()}
+          onToggleParagraph={(paragraphId) => {
+            setReadingCheckedIds((prev) => {
+              const cur = prev[activeReadingTask.taskKey] ?? [];
+              const next = cur.includes(paragraphId)
+                ? cur.filter((id) => id !== paragraphId)
+                : [...cur, paragraphId];
+              return { ...prev, [activeReadingTask.taskKey]: next };
+            });
+          }}
+          onSelectQuickCheck={(optionIndex) => {
+            setReadingQuickChecks((prev) => ({
+              ...prev,
+              [activeReadingTask.taskKey]: optionIndex,
+            }));
+          }}
+          onChangeTypingTarget={(val) => {
+            setReadingTypingTargets((prev) => ({
+              ...prev,
+              [activeReadingTask.taskKey]: val,
+            }));
+          }}
+          onSubmitComplete={(summaryText) => {
+            submitReadingCompletion({
+              taskKey: activeReadingTask.taskKey,
+              stepIndex: activeReadingTask.stepIndex,
+              taskText: activeReadingTask.task.text,
+              summaryText,
+            });
+          }}
+          onClose={() => setActiveReadingTask(null)}
+        />
+      )}
+
+      {/* Modal Simulator Arsitektur L0–P2 (Input -> Proses -> Output -> Storage) */}
+      {activeIpoTask && (
+        <L0P2ArchitectureModal
+          completedScenarioIds={
+            ipoSimCompletedIds[activeIpoTask.taskKey] ?? []
+          }
+          deviceAnswers={ipoDeviceAnswers[activeIpoTask.taskKey] ?? {}}
+          isAlreadySubmitted={(() => {
+            const sub =
+              currentStudent?.taskSubmissions?.[activeIpoTask.taskKey] ??
+              localSubmissions[activeIpoTask.taskKey];
+            const st = normalizeTaskStatus(sub?.status);
+            return st === 'siap_dinilai' || st === 'lulus';
+          })()}
+          onScenarioSimulated={(scenarioId) => {
+            setIpoSimCompletedIds((prev) => {
+              const cur = prev[activeIpoTask.taskKey] ?? [];
+              if (cur.includes(scenarioId)) return prev;
+              return {
+                ...prev,
+                [activeIpoTask.taskKey]: [...cur, scenarioId],
+              };
+            });
+          }}
+          onAnswerDevice={(deviceId, stage) => {
+            setIpoDeviceAnswers((prev) => ({
+              ...prev,
+              [activeIpoTask.taskKey]: {
+                ...(prev[activeIpoTask.taskKey] ?? {}),
+                [deviceId]: stage,
+              },
+            }));
+          }}
+          onSubmitComplete={(summaryText) => {
+            submitReadingCompletion({
+              taskKey: activeIpoTask.taskKey,
+              stepIndex: activeIpoTask.stepIndex,
+              taskText: activeIpoTask.task.text,
+              summaryText,
+            });
+          }}
+          onClose={() => setActiveIpoTask(null)}
+        />
+      )}
+
+      {/* Modal Lab Computational Thinking L0–P3 (Dekomposisi, Pola & Abstraksi) */}
+      {activeThinkingTask && (
+        <L0P3ThinkingModal
+          progressState={
+            thinkingProgressByTask[activeThinkingTask.taskKey] ?? {
+              decompMatches: {},
+              patternAnswers: {},
+              abstractionSelectedIds: [],
+            }
+          }
+          isAlreadySubmitted={(() => {
+            const sub =
+              currentStudent?.taskSubmissions?.[activeThinkingTask.taskKey] ??
+              localSubmissions[activeThinkingTask.taskKey];
+            const st = normalizeTaskStatus(sub?.status);
+            return st === 'siap_dinilai' || st === 'lulus';
+          })()}
+          onConnectDecomp={(slotKey, optionId) => {
+            setThinkingProgressByTask((prev) => {
+              const cur = prev[activeThinkingTask.taskKey] ?? {
+                decompMatches: {},
+                patternAnswers: {},
+                abstractionSelectedIds: [],
+              };
+              const nextMatches: Record<string, string> = {};
+              Object.entries(cur.decompMatches).forEach(([k, val]) => {
+                // Keep 1-to-1 connection: clear any previous link for this optionId or target slot
+                if (k !== slotKey && val !== optionId) {
+                  nextMatches[k] = val;
+                }
+              });
+              if (optionId) {
+                nextMatches[slotKey] = optionId;
+              }
+              return {
+                ...prev,
+                [activeThinkingTask.taskKey]: {
+                  ...cur,
+                  decompMatches: nextMatches,
+                },
+              };
+            });
+          }}
+          onResetDecomp={() => {
+            setThinkingProgressByTask((prev) => {
+              const cur = prev[activeThinkingTask.taskKey] ?? {
+                decompMatches: {},
+                patternAnswers: {},
+                abstractionSelectedIds: [],
+              };
+              return {
+                ...prev,
+                [activeThinkingTask.taskKey]: {
+                  ...cur,
+                  decompMatches: {},
+                },
+              };
+            });
+          }}
+          onAnswerPattern={(challengeId, optionIdx) => {
+            setThinkingProgressByTask((prev) => {
+              const cur = prev[activeThinkingTask.taskKey] ?? {
+                decompMatches: {},
+                patternAnswers: {},
+                abstractionSelectedIds: [],
+              };
+              return {
+                ...prev,
+                [activeThinkingTask.taskKey]: {
+                  ...cur,
+                  patternAnswers: {
+                    ...cur.patternAnswers,
+                    [challengeId]: optionIdx,
+                  },
+                },
+              };
+            });
+          }}
+          onToggleAbstraction={(optionId) => {
+            setThinkingProgressByTask((prev) => {
+              const cur = prev[activeThinkingTask.taskKey] ?? {
+                decompMatches: {},
+                patternAnswers: {},
+                abstractionSelectedIds: [],
+              };
+              const exists = cur.abstractionSelectedIds.includes(optionId);
+              return {
+                ...prev,
+                [activeThinkingTask.taskKey]: {
+                  ...cur,
+                  abstractionSelectedIds: exists
+                    ? cur.abstractionSelectedIds.filter((id) => id !== optionId)
+                    : [...cur.abstractionSelectedIds, optionId],
+                },
+              };
+            });
+          }}
+          onSubmitComplete={(summaryText) => {
+            submitReadingCompletion({
+              taskKey: activeThinkingTask.taskKey,
+              stepIndex: activeThinkingTask.stepIndex,
+              taskText: activeThinkingTask.task.text,
+              summaryText,
+            });
+          }}
+          onClose={() => setActiveThinkingTask(null)}
+        />
+      )}
+
+      {/* Modal Lab Algoritma Logika & Evaluasi Level 0 (L0–P4) */}
+      {activeAlgoTask && (
+        <L0P4AlgorithmModal
+          progressState={
+            algoProgressByTask[activeAlgoTask.taskKey] ?? {
+              precisionAnswers: {},
+              executedAlgoIds: [],
+            }
+          }
+          completedPreTasksCount={[0, 1, 2].filter((stepIdx) => {
+            const k = `L0-S${stepIdx}`;
+            const sub =
+              currentStudent?.taskSubmissions?.[k] ?? localSubmissions[k];
+            const st = normalizeTaskStatus(sub?.status);
+            return st === 'siap_dinilai' || st === 'lulus';
+          }).length}
+          isAlreadySubmitted={(() => {
+            const sub =
+              currentStudent?.taskSubmissions?.[activeAlgoTask.taskKey] ??
+              localSubmissions[activeAlgoTask.taskKey];
+            const st = normalizeTaskStatus(sub?.status);
+            return st === 'siap_dinilai' || st === 'lulus';
+          })()}
+          onAnswerPrecision={(caseId, optionIndex) => {
+            setAlgoProgressByTask((prev) => {
+              const cur = prev[activeAlgoTask.taskKey] ?? {
+                precisionAnswers: {},
+                executedAlgoIds: [],
+              };
+              return {
+                ...prev,
+                [activeAlgoTask.taskKey]: {
+                  ...cur,
+                  precisionAnswers: {
+                    ...cur.precisionAnswers,
+                    [caseId]: optionIndex,
+                  },
+                },
+              };
+            });
+          }}
+          onAlgorithmExecuted={(scenarioId) => {
+            setAlgoProgressByTask((prev) => {
+              const cur = prev[activeAlgoTask.taskKey] ?? {
+                precisionAnswers: {},
+                executedAlgoIds: [],
+              };
+              if (cur.executedAlgoIds.includes(scenarioId)) return prev;
+              return {
+                ...prev,
+                [activeAlgoTask.taskKey]: {
+                  ...cur,
+                  executedAlgoIds: [...cur.executedAlgoIds, scenarioId],
+                },
+              };
+            });
+          }}
+          onSubmitComplete={(summaryText) => {
+            submitReadingCompletion({
+              taskKey: activeAlgoTask.taskKey,
+              stepIndex: activeAlgoTask.stepIndex,
+              taskText: activeAlgoTask.task.text,
+              summaryText,
+            });
+          }}
+          onClose={() => setActiveAlgoTask(null)}
+        />
+      )}
+
+      {/* Modal Ruang Proyek Akhir Level 0 */}
+      {activeL0ProjectTask && (
+        <L0ProjectModal
+          progressState={
+            l0ProjectProgressByTask[activeL0ProjectTask.taskKey] ?? {
+              themeId: 'tema-poster',
+              ipoAnswers: {},
+              executedThemeIds: [],
+              reflectionNote: '',
+            }
+          }
+          bestTypingWpm={bestTypingWpm}
+          bestTypingScore={bestTypingScore}
+          isAlreadySubmitted={(() => {
+            const sub =
+              currentStudent?.taskSubmissions?.[activeL0ProjectTask.taskKey] ??
+              localSubmissions[activeL0ProjectTask.taskKey];
+            const st = normalizeTaskStatus(sub?.status);
+            return st === 'siap_dinilai' || st === 'lulus';
+          })()}
+          onChangeTheme={(themeId) => {
+            setL0ProjectProgressByTask((prev) => {
+              const cur = prev[activeL0ProjectTask.taskKey] ?? {
+                themeId: 'tema-poster',
+                ipoAnswers: {},
+                executedThemeIds: [],
+                reflectionNote: '',
+              };
+              return {
+                ...prev,
+                [activeL0ProjectTask.taskKey]: {
+                  ...cur,
+                  themeId,
+                  ipoAnswers: {},
+                },
+              };
+            });
+          }}
+          onAssignIpo={(stageKey, optionId) => {
+            setL0ProjectProgressByTask((prev) => {
+              const cur = prev[activeL0ProjectTask.taskKey] ?? {
+                themeId: 'tema-poster',
+                ipoAnswers: {},
+                executedThemeIds: [],
+                reflectionNote: '',
+              };
+              const nextIpo: Record<string, string> = {};
+              Object.entries(cur.ipoAnswers).forEach(([k, val]) => {
+                if (k !== stageKey && val !== optionId) {
+                  nextIpo[k] = val;
+                }
+              });
+              nextIpo[stageKey] = optionId;
+              return {
+                ...prev,
+                [activeL0ProjectTask.taskKey]: {
+                  ...cur,
+                  ipoAnswers: nextIpo,
+                },
+              };
+            });
+          }}
+          onAlgoExecuted={(themeId) => {
+            setL0ProjectProgressByTask((prev) => {
+              const cur = prev[activeL0ProjectTask.taskKey] ?? {
+                themeId: 'tema-poster',
+                ipoAnswers: {},
+                executedThemeIds: [],
+                reflectionNote: '',
+              };
+              if (cur.executedThemeIds.includes(themeId)) return prev;
+              return {
+                ...prev,
+                [activeL0ProjectTask.taskKey]: {
+                  ...cur,
+                  executedThemeIds: [...cur.executedThemeIds, themeId],
+                },
+              };
+            });
+          }}
+          onChangeReflection={(text) => {
+            setL0ProjectProgressByTask((prev) => {
+              const cur = prev[activeL0ProjectTask.taskKey] ?? {
+                themeId: 'tema-poster',
+                ipoAnswers: {},
+                executedThemeIds: [],
+                reflectionNote: '',
+              };
+              return {
+                ...prev,
+                [activeL0ProjectTask.taskKey]: {
+                  ...cur,
+                  reflectionNote: text,
+                },
+              };
+            });
+          }}
+          onSubmitComplete={(summaryText) => {
+            submitReadingCompletion({
+              taskKey: activeL0ProjectTask.taskKey,
+              stepIndex: activeL0ProjectTask.stepIndex,
+              taskText: activeL0ProjectTask.taskText,
+              summaryText,
+            });
+          }}
+          onClose={() => setActiveL0ProjectTask(null)}
+        />
+      )}
+
+      {/* Modal Modul Interaktif Level 1 (L1–P5 s.d. L1–P16) */}
+      {activeLevel1Task && activeLevel1Task.task.level1Module && (
+        <Level1PracticeModal
+          kind={activeLevel1Task.task.level1Module}
+          progressState={
+            level1ProgressByTask[activeLevel1Task.taskKey] ??
+            EMPTY_LEVEL1_TASK_STATE
+          }
+          isAlreadySubmitted={(() => {
+            const sub =
+              currentStudent?.taskSubmissions?.[activeLevel1Task.taskKey] ??
+              localSubmissions[activeLevel1Task.taskKey];
+            const st = normalizeTaskStatus(sub?.status);
+            return st === 'siap_dinilai' || st === 'lulus';
+          })()}
+          onUpdateState={(updater) => {
+            setLevel1ProgressByTask((prev) => {
+              const cur =
+                prev[activeLevel1Task.taskKey] ?? EMPTY_LEVEL1_TASK_STATE;
+              return {
+                ...prev,
+                [activeLevel1Task.taskKey]: updater(cur),
+              };
+            });
+          }}
+          onSubmitComplete={(summaryText) => {
+            submitReadingCompletion({
+              taskKey: activeLevel1Task.taskKey,
+              stepIndex: activeLevel1Task.stepIndex,
+              taskText: activeLevel1Task.task.text,
+              summaryText,
+            });
+          }}
+          onClose={() => setActiveLevel1Task(null)}
+        />
+      )}
+
+      {/* Modal Ruang Proyek Akhir Level 1 */}
+      {activeL1ProjectTask && (
+        <L1ProjectModal
+          progressState={
+            l1ProjectProgressByTask[activeL1ProjectTask.taskKey] ?? {
+              archAnswers: {},
+              printAnswers: {},
+              reflectionNote: '',
+            }
+          }
+          bestTypingWpm={bestTypingWpm}
+          bestTypingScore={bestTypingScore}
+          isAlreadySubmitted={(() => {
+            const sub =
+              currentStudent?.taskSubmissions?.[activeL1ProjectTask.taskKey] ??
+              localSubmissions[activeL1ProjectTask.taskKey];
+            const st = normalizeTaskStatus(sub?.status);
+            return st === 'siap_dinilai' || st === 'lulus';
+          })()}
+          onUpdateState={(updater) => {
+            setL1ProjectProgressByTask((prev) => {
+              const cur = prev[activeL1ProjectTask.taskKey] ?? {
+                archAnswers: {},
+                printAnswers: {},
+                reflectionNote: '',
+              };
+              return {
+                ...prev,
+                [activeL1ProjectTask.taskKey]: updater(cur),
+              };
+            });
+          }}
+          onSubmitComplete={(summaryText) => {
+            submitReadingCompletion({
+              taskKey: activeL1ProjectTask.taskKey,
+              stepIndex: activeL1ProjectTask.stepIndex,
+              taskText: activeL1ProjectTask.taskText,
+              summaryText,
+            });
+          }}
+          onClose={() => setActiveL1ProjectTask(null)}
+        />
+      )}
+
+      {/* Modal Modul Interaktif Level 2 (L2–P17 s.d. L2–P32) */}
+      {activeLevel2Task && activeLevel2Task.task.level2Module && (
+        <Level2PracticeModal
+          kind={activeLevel2Task.task.level2Module}
+          batchMates={allStudents
+            .filter(
+              (s) =>
+                s.id !== currentStudent?.id &&
+                (!currentStudent?.batch || s.batch === currentStudent.batch) &&
+                Boolean(s.email)
+            )
+            .slice(0, 6)
+            .map((s) => ({ name: s.name, email: s.email }))}
+          progressState={
+            level2ProgressByTask[activeLevel2Task.taskKey] ??
+            EMPTY_LEVEL2_TASK_STATE
+          }
+          isAlreadySubmitted={(() => {
+            const sub =
+              currentStudent?.taskSubmissions?.[activeLevel2Task.taskKey] ??
+              localSubmissions[activeLevel2Task.taskKey];
+            const st = normalizeTaskStatus(sub?.status);
+            return st === 'siap_dinilai' || st === 'lulus';
+          })()}
+          onUpdateState={(updater) => {
+            setLevel2ProgressByTask((prev) => {
+              const cur =
+                prev[activeLevel2Task.taskKey] ?? EMPTY_LEVEL2_TASK_STATE;
+              return {
+                ...prev,
+                [activeLevel2Task.taskKey]: updater(cur),
+              };
+            });
+          }}
+          onSubmitComplete={(summaryText) => {
+            submitReadingCompletion({
+              taskKey: activeLevel2Task.taskKey,
+              stepIndex: activeLevel2Task.stepIndex,
+              taskText: activeLevel2Task.task.text,
+              summaryText,
+            });
+          }}
+          onClose={() => setActiveLevel2Task(null)}
+        />
+      )}
+
+      {/* Modal Contoh Format & Data Latihan Level 3 (L3–P33 s.d. L3–P47) */}
+      {activeLevel3Task && activeLevel3Task.task.level3Module && (
+        <Level3FormatModal
+          kind={activeLevel3Task.task.level3Module}
+          canOpenMentorDashboard={isMentor}
+          hasActiveHelpRequest={
+            currentStudent?.helpRequest?.code === activeLevel3Task.task.code
+          }
+          onRequestMentorHelp={(note) => {
+            if (!currentStudent || !onRequestMentorHelp) return;
+            onRequestMentorHelp(currentStudent.id, {
+              code: activeLevel3Task.task.code ?? 'L3',
+              taskTitle: activeLevel3Task.task.text,
+              note,
+            });
+          }}
+          onOpenMentorDashboard={() => {
+            setActiveLevel3Task(null);
+            onOpenMentorPanel();
+          }}
+          onClose={() => setActiveLevel3Task(null)}
+        />
+      )}
+
+      {/* Modal Ruang Proyek Akhir Level 2 */}
+      {activeL2ProjectTask && (
+        <L2ProjectModal
+          progressState={
+            l2ProjectProgressByTask[activeL2ProjectTask.taskKey] ?? {
+              securityAnswers: {},
+              integrationAnswers: {},
+              reflectionNote: '',
+            }
+          }
+          bestTypingWpm={bestTypingWpm}
+          bestTypingScore={bestTypingScore}
+          isAlreadySubmitted={(() => {
+            const sub =
+              currentStudent?.taskSubmissions?.[activeL2ProjectTask.taskKey] ??
+              localSubmissions[activeL2ProjectTask.taskKey];
+            const st = normalizeTaskStatus(sub?.status);
+            return st === 'siap_dinilai' || st === 'lulus';
+          })()}
+          onUpdateState={(updater) => {
+            setL2ProjectProgressByTask((prev) => {
+              const cur = prev[activeL2ProjectTask.taskKey] ?? {
+                securityAnswers: {},
+                integrationAnswers: {},
+                reflectionNote: '',
+              };
+              return {
+                ...prev,
+                [activeL2ProjectTask.taskKey]: updater(cur),
+              };
+            });
+          }}
+          onSubmitComplete={(summaryText) => {
+            submitReadingCompletion({
+              taskKey: activeL2ProjectTask.taskKey,
+              stepIndex: activeL2ProjectTask.stepIndex,
+              taskText: activeL2ProjectTask.taskText,
+              summaryText,
+            });
+          }}
+          onClose={() => setActiveL2ProjectTask(null)}
+        />
+      )}
+
+      {/* Modal Ujian Kelulusan Tahun Ke-1 (Akhir Level 3: Hanya Spreadsheet & Docs, Tanpa Kuis) */}
+      {activeL3ProjectTask && (
+        <L3ProjectModal
+          progressState={
+            l3ProjectProgressByTask[activeL3ProjectTask.taskKey] ??
+            EMPTY_L3_PROJECT_STATE
+          }
+          isAlreadySubmitted={(() => {
+            const sub =
+              currentStudent?.taskSubmissions?.[activeL3ProjectTask.taskKey] ??
+              localSubmissions[activeL3ProjectTask.taskKey];
+            const st = normalizeTaskStatus(sub?.status);
+            return st === 'siap_dinilai' || st === 'lulus';
+          })()}
+          canOpenMentorDashboard={isMentor}
+          hasActiveHelpRequest={
+            currentStudent?.helpRequest?.code === 'Ujian Tahun Ke-1'
+          }
+          onRequestMentorHelp={(note) => {
+            if (!currentStudent || !onRequestMentorHelp) return;
+            onRequestMentorHelp(currentStudent.id, {
+              code: 'Ujian Tahun Ke-1',
+              taskTitle: activeL3ProjectTask.taskText,
+              note,
+            });
+          }}
+          onOpenMentorDashboard={() => {
+            setActiveL3ProjectTask(null);
+            onOpenMentorPanel();
+          }}
+          onUpdateState={(updater) => {
+            setL3ProjectProgressByTask((prev) => {
+              const cur =
+                prev[activeL3ProjectTask.taskKey] ?? EMPTY_L3_PROJECT_STATE;
+              return {
+                ...prev,
+                [activeL3ProjectTask.taskKey]: updater(cur),
+              };
+            });
+          }}
+          onSubmitComplete={(summaryText, captureDataUrl) => {
+            submitReadingCompletion({
+              taskKey: activeL3ProjectTask.taskKey,
+              stepIndex: activeL3ProjectTask.stepIndex,
+              taskText: activeL3ProjectTask.taskText,
+              summaryText,
+              captureDataUrl,
+            });
+          }}
+          onClose={() => setActiveL3ProjectTask(null)}
+        />
+      )}
+
+      {/* Lazy Modal Arena Mengetik 10 Jari (Hanya dimount saat CARD TYPE diklik agar web tetap ringan) */}
+      {activeTypingModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Latihan Mengetik ${activeTypingModal.durationMinutes} Menit`}
+          onClick={() => setActiveTypingModal(null)}
+        >
+          <div
+            className="w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.1] p-3 sm:p-5 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 px-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="px-2.5 py-1 rounded-lg font-mono font-bold bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 text-[#B91C1C] dark:text-[#E5B94C]">
+                  CARD TYPE {activeTypingModal.durationMinutes} M
+                </span>
+                <span className="font-semibold text-[#1E293B] dark:text-white">
+                  Syarat Masuk {activeTypingModal.taskTitle}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTypingModal(null)}
+                aria-label="Tutup jendela mengetik"
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:text-neutral-500 dark:hover:text-neutral-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <TypingWarmupSection
+              studentLevel={activeTypingModal.level}
+              studentName={displayName}
+              isStudentLinked={Boolean(currentStudent)}
+              durationSeconds={activeTypingModal.durationSeconds}
+              sessionResetToken={activeTypingModal.taskKey}
+              gateContextBadge={`CARD TYPE ${activeTypingModal.durationMinutes} M · Level ${activeTypingModal.level}`}
+              gateReasonBanner={`Selesaikan latihan mengetik selama ${activeTypingModal.durationMinutes} menit untuk membuka ${activeTypingModal.taskTitle}.`}
+              requireFullDuration={!hasFullTestAccess}
+              proceedButtonLabel={`Masuk ke ${activeTypingModal.taskTitle} →`}
+              onTypingStart={() => {
+                if (currentStudent) {
+                  onTypingStart(currentStudent.id);
+                }
+              }}
+              onSaveSession={handleSaveTypingSession}
+              onSessionComplete={() => {
+                handleCompleteTypingKey(activeTypingModal.taskKey);
+              }}
+              onProceedToPractice={() => {
+                const openNext = activeTypingModal.openTaskAfter;
+                setActiveTypingModal(null);
+                openNext();
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Modal Detail & Upload Capture Tugas / Project (Level 1–10) */}
+      {activeCaptureModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeCaptureModal.code ?? 'Detail Tugas Praktik'}
+          onClick={() => setActiveCaptureModal(null)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.1] p-6 sm:p-7 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeCaptureModal.code && (
+                    <span className="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#131314] text-[11px] font-mono font-bold text-[#C81E1E] dark:text-[#E5B94C]">
+                      {activeCaptureModal.code}
+                    </span>
+                  )}
+                  <span className="text-xs font-mono text-slate-400">
+                    Level {displayedLevel.level}
+                  </span>
+                </div>
+                <h3 className="text-base sm:text-lg font-bold text-[#1E293B] dark:text-white leading-snug">
+                  {activeCaptureModal.taskText}
+                </h3>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActiveCaptureModal(null)}
+                aria-label="Tutup tugas"
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:text-neutral-500 dark:hover:text-neutral-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {activeCaptureModal.deliverables &&
+              activeCaptureModal.deliverables.length > 0 && (
+                <ul className="space-y-1.5 text-xs text-slate-600 dark:text-neutral-300 bg-slate-50 dark:bg-[#131314] rounded-xl p-4 border border-slate-200/70 dark:border-white/[0.06]">
+                  {activeCaptureModal.deliverables.map((item, dIdx) => (
+                    <li key={dIdx} className="flex items-start gap-2">
+                      <span className="font-mono font-bold text-[#C81E1E] dark:text-[#E5B94C] shrink-0">
+                        •
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+            {activeCaptureModal.quickGuide?.steps &&
+              activeCaptureModal.quickGuide.steps.length > 0 && (
+                <ol className="space-y-2">
+                  {activeCaptureModal.quickGuide.steps.map((gStep, gIdx) => (
+                    <li
+                      key={gIdx}
+                      className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06]"
+                    >
+                      <span className="mt-0.5 w-5 h-5 rounded-md bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 text-[11px] font-mono font-bold text-[#C81E1E] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
+                        {gIdx + 1}
+                      </span>
+                      <span className="text-xs sm:text-sm leading-relaxed text-[#1E293B] dark:text-[#E3E3E3]">
+                        {gStep}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              {activeCaptureModal.taskRef?.level3Module && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const t = activeCaptureModal.taskRef!;
+                    setActiveLevel3Task({
+                      taskKey: activeCaptureModal.taskKey,
+                      stepIndex: activeCaptureModal.stepIndex,
+                      task: t,
+                    });
+                  }}
+                  className="h-9 px-4 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Buka Contoh Format {activeCaptureModal.code ?? ''}</span>
+                </button>
+              )}
+
+              {(activeCaptureModal.driveCopyUrl ||
+                activeCaptureModal.quickGuide?.appUrl) && (
+                <a
+                  href={
+                    (activeCaptureModal.driveCopyUrl ||
+                      activeCaptureModal.quickGuide?.appUrl) ??
+                    '#'
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-9 px-4 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#131314] hover:border-[#C81E1E] dark:hover:border-[#E5B94C] text-xs font-semibold text-[#1E293B] dark:text-white inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <span>
+                    {activeCaptureModal.quickGuide?.appLabel ?? 'Buka Workspace Latihan'}
+                  </span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+
+            {(() => {
+              const sub =
+                currentStudent?.taskSubmissions?.[activeCaptureModal.taskKey] ??
+                localSubmissions[activeCaptureModal.taskKey];
+              const st = normalizeTaskStatus(sub?.status);
+              const isInactive =
+                !hasFullTestAccess &&
+                (st === 'lulus' ||
+                  Boolean(currentStudent?.graduated) ||
+                  displayedLevel.level < studentActiveLevel);
+              return renderCaptureBox({
+                taskKey: activeCaptureModal.taskKey,
+                taskText: activeCaptureModal.taskText,
+                stepIndex: activeCaptureModal.stepIndex,
+                submission: sub,
+                isLocked: false,
+                isCompletedInactive: isInactive,
+                lockMessage: '',
+              });
+            })()}
           </div>
         </div>
       )}

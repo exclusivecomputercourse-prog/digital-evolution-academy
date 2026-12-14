@@ -1,0 +1,594 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Award,
+  CheckCircle2,
+  ClipboardCheck,
+  Eye,
+  HelpCircle,
+  Lock,
+  RotateCcw,
+  Sparkles,
+  XCircle,
+} from 'lucide-react';
+import {
+  LEVEL_QUIZZES,
+  QUIZ_MAX_BONUS_POINTS,
+  QUIZ_PASSING_SCORE,
+  computeQuizBonusPoints,
+} from '../data/quizData';
+import { LevelQuizResult } from '../types/lms';
+
+interface LevelQuizPanelProps {
+  level: number;
+  levelTitle: string;
+  isLocked: boolean;
+  lockMessage: string;
+  savedResult?: LevelQuizResult;
+  onCompleteQuiz: (result: LevelQuizResult) => void;
+  onBackToTasks?: () => void;
+}
+
+const OPTION_LETTERS = ['A', 'B', 'C', 'D'] as const;
+
+export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
+  level,
+  levelTitle,
+  isLocked,
+  lockMessage,
+  savedResult,
+  onCompleteQuiz,
+  onBackToTasks,
+}) => {
+  const questions = useMemo(() => LEVEL_QUIZZES[level] ?? [], [level]);
+
+  const [mode, setMode] = useState<'intro' | 'active' | 'result'>(() =>
+    savedResult ? 'result' : 'intro'
+  );
+  const [currentPos, setCurrentPos] = useState<number>(0);
+  const [activeIndices, setActiveIndices] = useState<number[]>(() =>
+    questions.map((_, i) => i)
+  );
+  const [selectedAnswers, setSelectedAnswers] = useState<(number | null)[]>(() =>
+    Array(questions.length).fill(null)
+  );
+  const [quizError, setQuizError] = useState<string | null>(null);
+  const [latestResult, setLatestResult] = useState<LevelQuizResult | undefined>(
+    savedResult
+  );
+  const [showReview, setShowReview] = useState<boolean>(false);
+
+  // Sync cleanly when user switches viewed level
+  useEffect(() => {
+    setMode(savedResult ? 'result' : 'intro');
+    setCurrentPos(0);
+    setActiveIndices(questions.map((_, i) => i));
+    setSelectedAnswers(Array(questions.length).fill(null));
+    setQuizError(null);
+    setLatestResult(savedResult);
+    setShowReview(false);
+  }, [level, questions.length, savedResult]);
+
+  if (questions.length === 0) return null;
+
+  const currentIdx = activeIndices[currentPos] ?? activeIndices[0] ?? 0;
+  const activeAnsweredCount = activeIndices.filter(
+    (qIdx) => selectedAnswers[qIdx] !== null
+  ).length;
+  const activeQuestion = questions[currentIdx] ?? questions[0];
+  const firstUnansweredPos = activeIndices.findIndex(
+    (qIdx) => selectedAnswers[qIdx] === null
+  );
+  const maxUnlockedPos =
+    firstUnansweredPos === -1 ? activeIndices.length - 1 : firstUnansweredPos;
+  const isCurrentAnswered = selectedAnswers[currentIdx] !== null;
+  const isRetryWrongMode = activeIndices.length < questions.length;
+
+  const handleStartQuiz = () => {
+    if (isLocked) return;
+    setSelectedAnswers(Array(questions.length).fill(null));
+    setActiveIndices(questions.map((_, i) => i));
+    setCurrentPos(0);
+    setQuizError(null);
+    setShowReview(false);
+    setMode('active');
+  };
+
+  const handleRetryWrongOnly = () => {
+    if (isLocked || !displayResult) return;
+    const prevAnswers = displayResult.answers ?? [];
+    const wrongIdxs = questions
+      .map((q, idx) => (prevAnswers[idx] !== q.correctIndex ? idx : -1))
+      .filter((idx) => idx !== -1);
+    if (wrongIdxs.length === 0) return;
+
+    const seededAnswers = questions.map((q, idx) =>
+      prevAnswers[idx] === q.correctIndex ? prevAnswers[idx] : null
+    );
+    setSelectedAnswers(seededAnswers);
+    setActiveIndices(wrongIdxs);
+    setCurrentPos(0);
+    setQuizError(null);
+    setShowReview(false);
+    setMode('active');
+  };
+
+  const handleSelectOption = (optionIndex: number) => {
+    setQuizError(null);
+    setSelectedAnswers((prev) => {
+      const next = [...prev];
+      next[currentIdx] = optionIndex;
+      return next;
+    });
+  };
+
+  const handleFinishQuiz = () => {
+    const missingPos = activeIndices.findIndex(
+      (qIdx) => selectedAnswers[qIdx] === null
+    );
+    if (missingPos !== -1) {
+      setCurrentPos(missingPos);
+      setQuizError(
+        `Masih ada soal yang belum dijawab (Soal ${activeIndices[missingPos] + 1}). Lengkapi seluruh soal aktif terlebih dahulu.`
+      );
+      return;
+    }
+
+    const numericAnswers = selectedAnswers.map((a) => a ?? 0);
+    let correctCount = 0;
+    questions.forEach((q, idx) => {
+      if (numericAnswers[idx] === q.correctIndex) {
+        correctCount += 1;
+      }
+    });
+
+    const score = Math.round((correctCount / questions.length) * 100);
+    const bonusPointsAwarded = computeQuizBonusPoints(score);
+
+    const result: LevelQuizResult = {
+      level,
+      correctCount,
+      totalQuestions: questions.length,
+      score,
+      bonusPointsAwarded,
+      answers: numericAnswers,
+      completedAt: new Date().toISOString(),
+    };
+
+    setLatestResult(result);
+    setMode('result');
+    setShowReview(false);
+    onCompleteQuiz(result);
+  };
+
+  const displayResult = latestResult ?? savedResult;
+  const wrongQuestionIndices = displayResult
+    ? questions
+        .map((q, idx) =>
+          displayResult.answers[idx] !== q.correctIndex ? idx : -1
+        )
+        .filter((idx) => idx !== -1)
+    : [];
+  const evalBadge =
+    displayResult && displayResult.score >= 85
+      ? {
+          label: 'Sangat Paham Materi',
+          cls: 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30',
+        }
+      : displayResult && displayResult.score >= QUIZ_PASSING_SCORE
+        ? {
+            label: 'Paham · Lulus Evaluasi',
+            cls: 'bg-amber-50 dark:bg-amber-950/35 text-[#B45309] dark:text-[#E5B94C] border-amber-200/80 dark:border-[#E5B94C]/30',
+          }
+        : {
+            label: 'Perlu Review Tugas',
+            cls: 'bg-red-50 dark:bg-red-950/35 text-[#B91C1C] dark:text-[#FCA5A5] border-red-200/80 dark:border-red-500/25',
+          };
+
+  return (
+    <div
+      id={`level-quiz-L${level}`}
+      className={`rounded-2xl border p-5 sm:p-6 space-y-5 transition-colors ${
+        isLocked
+          ? 'bg-slate-100/75 dark:bg-[#131314]/50 border-slate-200/80 dark:border-white/[0.06] opacity-85'
+          : 'bg-white dark:bg-[#1E1F20] border-slate-200/90 dark:border-white/[0.1] shadow-2xs'
+      }`}
+    >
+      {/* Quiz Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg font-semibold bg-[#C81E1E]/[0.09] dark:bg-[#E5B94C]/[0.15] text-[#B91C1C] dark:text-[#E5B94C]">
+              <ClipboardCheck className="w-3.5 h-3.5" />
+              <span>Kuis Evaluasi Akhir Level {level}</span>
+            </span>
+            <span className="font-mono text-[11px] text-slate-500 dark:text-neutral-400">
+              {questions.length} Soal Pilihan Ganda (A–D) · Maks. +{QUIZ_MAX_BONUS_POINTS} Poin Tambahan
+            </span>
+          </div>
+          <h4 className="text-base sm:text-lg font-bold text-[#1E293B] dark:text-white">
+            Uji Pemahaman Materi: {levelTitle}
+          </h4>
+          <p className="text-xs text-slate-500 dark:text-neutral-400">
+            Soal diambil langsung dari tugas praktik yang sudah dikerjakan untuk memastikan pemahaman materi &amp; menambah poin evaluasi level.
+          </p>
+        </div>
+
+        {isLocked ? (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-200/80 dark:bg-white/[0.07] text-slate-500 dark:text-neutral-400 shrink-0 self-start">
+            <Lock className="w-3.5 h-3.5" />
+            <span>Terkunci</span>
+          </span>
+        ) : mode === 'intro' ? (
+          <button
+            type="button"
+            onClick={handleStartQuiz}
+            className="h-11 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>Mulai Kuis ({questions.length} Soal)</span>
+          </button>
+        ) : null}
+      </div>
+
+      {/* Body States */}
+      {isLocked ? (
+        <div className="pt-3 border-t border-slate-200/70 dark:border-white/[0.06]">
+          <p className="text-xs text-slate-500 dark:text-neutral-400 flex items-center gap-2">
+            <Lock className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+            <span>{lockMessage}</span>
+          </p>
+        </div>
+      ) : mode === 'intro' ? (
+        <div className="pt-3 border-t border-slate-100 dark:border-white/[0.07] grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div className="rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06] px-4 py-3">
+            <p className="text-slate-400 dark:text-neutral-500">Jumlah Soal</p>
+            <p className="mt-0.5 font-mono font-bold text-sm text-[#1E293B] dark:text-white">
+              {questions.length} Pilihan Ganda
+            </p>
+          </div>
+          <div className="rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06] px-4 py-3">
+            <p className="text-slate-400 dark:text-neutral-500">Tambahan Poin</p>
+            <p className="mt-0.5 font-mono font-bold text-sm text-[#C81E1E] dark:text-[#E5B94C]">
+              Hingga +{QUIZ_MAX_BONUS_POINTS} Poin Level
+            </p>
+          </div>
+          <div className="rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06] px-4 py-3">
+            <p className="text-slate-400 dark:text-neutral-500">Penilaian Langsung</p>
+            <p className="mt-0.5 font-semibold text-sm text-emerald-700 dark:text-emerald-400">
+              Skor &amp; Pembahasan Instan
+            </p>
+          </div>
+        </div>
+      ) : mode === 'active' ? (
+        <div className="pt-4 border-t border-slate-100 dark:border-white/[0.07] space-y-5">
+          {/* Question Stepper Pills (berurutan, hanya soal aktif/salah saat remedial) */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-mono font-semibold tabular-nums text-[#1E293B] dark:text-white">
+                {isRetryWrongMode
+                  ? `Perbaikan Soal Salah · Langkah ${currentPos + 1} dari ${activeIndices.length} (Soal No. ${currentIdx + 1})`
+                  : `Soal ${currentPos + 1} dari ${questions.length}`}
+              </span>
+              <span className="font-mono tabular-nums text-slate-500 dark:text-neutral-400">
+                Terjawab: {activeAnsweredCount}/{activeIndices.length}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {activeIndices.map((qIdx, pos) => {
+                const q = questions[qIdx];
+                const isCurrent = pos === currentPos;
+                const isAnswered = selectedAnswers[qIdx] !== null;
+                const isPillLocked = pos > maxUnlockedPos;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    disabled={isPillLocked}
+                    title={
+                      isPillLocked
+                        ? 'Jawab soal sebelumnya terlebih dahulu'
+                        : `Buka Soal ${qIdx + 1}`
+                    }
+                    onClick={() => {
+                      if (isPillLocked) return;
+                      setCurrentPos(pos);
+                      setQuizError(null);
+                    }}
+                    className={`w-8 h-8 rounded-lg text-xs font-mono font-semibold transition-colors border inline-flex items-center justify-center ${
+                      isPillLocked
+                        ? 'bg-slate-100 dark:bg-[#131314]/60 text-slate-300 dark:text-neutral-600 border-slate-200/50 dark:border-white/[0.04] cursor-not-allowed'
+                        : isCurrent
+                          ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] border-[#C81E1E] dark:border-[#E5B94C] cursor-pointer'
+                          : isAnswered
+                            ? 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30 cursor-pointer'
+                            : 'bg-slate-50 dark:bg-[#131314] text-slate-500 dark:text-neutral-400 border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 cursor-pointer'
+                    }`}
+                  >
+                    {qIdx + 1}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Active Question Card */}
+          <div className="rounded-2xl bg-slate-50/90 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.07] p-5 space-y-4">
+            <div className="flex items-center gap-2 text-[11px] font-mono text-slate-500 dark:text-neutral-400">
+              <HelpCircle className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
+              <span>Referensi: {activeQuestion.relatedTask}</span>
+            </div>
+
+            <p className="text-sm sm:text-base font-semibold text-[#1E293B] dark:text-white leading-relaxed">
+              {currentIdx + 1}. {activeQuestion.question}
+            </p>
+
+            {/* 4 Multiple Choice Options (A, B, C, D) */}
+            <div className="space-y-2.5" role="radiogroup" aria-label={`Pilihan soal ${currentIdx + 1}`}>
+              {activeQuestion.options.map((optText, optIdx) => {
+                const isSelected = selectedAnswers[currentIdx] === optIdx;
+                return (
+                  <button
+                    key={optIdx}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => handleSelectOption(optIdx)}
+                    className={`w-full text-left px-4 py-3 rounded-xl border text-xs sm:text-sm flex items-start gap-3 transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#C81E1E]/[0.09] dark:bg-[#E5B94C]/[0.16] border-[#C81E1E] dark:border-[#E5B94C] text-[#1E293B] dark:text-white font-semibold'
+                        : 'bg-white dark:bg-[#1E1F20] border-slate-200/80 dark:border-white/[0.08] text-slate-700 dark:text-neutral-200 hover:border-slate-300 dark:hover:border-white/20'
+                    }`}
+                  >
+                    <span
+                      className={`w-6 h-6 rounded-lg font-mono text-xs font-bold flex items-center justify-center shrink-0 border ${
+                        isSelected
+                          ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] border-transparent'
+                          : 'bg-slate-100 dark:bg-[#131314] text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-white/10'
+                      }`}
+                    >
+                      {OPTION_LETTERS[optIdx]}
+                    </span>
+                    <span className="leading-snug pt-0.5">{optText}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {quizError && (
+            <p role="alert" className="text-xs font-medium text-[#C81E1E] dark:text-[#FCA5A5]">
+              {quizError}
+            </p>
+          )}
+
+          {/* Navigation Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              disabled={currentPos === 0}
+              onClick={() => setCurrentPos((p) => Math.max(0, p - 1))}
+              className="h-10 px-4 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#131314] text-xs font-semibold text-[#1E293B] dark:text-neutral-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Sebelumnya</span>
+            </button>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {!isCurrentAnswered && (
+                <span className="text-[11px] text-slate-500 dark:text-neutral-400">
+                  Pilih jawaban A–D untuk lanjut
+                </span>
+              )}
+
+              {currentPos < activeIndices.length - 1 ? (
+                <button
+                  type="button"
+                  disabled={!isCurrentAnswered}
+                  onClick={() => {
+                    if (!isCurrentAnswered) {
+                      setQuizError(
+                        `Jawab Soal ${currentIdx + 1} terlebih dahulu sebelum lanjut.`
+                      );
+                      return;
+                    }
+                    setQuizError(null);
+                    setCurrentPos((p) =>
+                      Math.min(activeIndices.length - 1, p + 1)
+                    );
+                  }}
+                  className="h-10 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white/[0.14] dark:hover:bg-white/[0.22] disabled:bg-slate-200 disabled:text-slate-400 dark:disabled:bg-white/[0.06] dark:disabled:text-neutral-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                >
+                  <span>Berikutnya</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={
+                    !isCurrentAnswered ||
+                    activeAnsweredCount < activeIndices.length
+                  }
+                  onClick={handleFinishQuiz}
+                  className="h-10 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] disabled:bg-slate-200 disabled:text-slate-400 dark:disabled:bg-white/[0.06] dark:disabled:text-neutral-500 text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Selesai &amp; Lihat Skor</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* Instant Score & Review Result View */
+        displayResult && (
+          <div className="pt-4 border-t border-slate-100 dark:border-white/[0.07] space-y-5">
+            <div className="rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.08] p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-xl bg-[#C81E1E]/[0.1] dark:bg-[#E5B94C]/20 text-[#C81E1E] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
+                    <Award className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-slate-500 dark:text-neutral-400">
+                      Hasil Kuis Evaluasi Level {level}
+                    </p>
+                    <p className="text-sm font-bold text-[#1E293B] dark:text-white">
+                      {displayResult.correctCount} dari {displayResult.totalQuestions} jawaban benar
+                    </p>
+                  </div>
+                </div>
+
+                <span
+                  className={`self-start sm:self-auto px-3 py-1 rounded-xl text-xs font-semibold border ${evalBadge.cls}`}
+                >
+                  {evalBadge.label}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-3.5">
+                  <p className="text-[11px] text-slate-400 dark:text-neutral-500">
+                    Skor Kuis Pemahaman
+                  </p>
+                  <p className="mt-0.5 text-2xl font-bold font-mono tabular-nums text-[#C81E1E] dark:text-[#E5B94C]">
+                    {displayResult.score}%
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-3.5">
+                  <p className="text-[11px] text-slate-400 dark:text-neutral-500">
+                    Tambahan Poin Level
+                  </p>
+                  <p className="mt-0.5 text-2xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                    +{displayResult.bonusPointsAwarded}{' '}
+                    <span className="text-xs font-medium text-slate-400">
+                      / +{QUIZ_MAX_BONUS_POINTS} poin
+                    </span>
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-3.5">
+                  <p className="text-[11px] text-slate-400 dark:text-neutral-500">
+                    Jawaban Benar
+                  </p>
+                  <p className="mt-0.5 text-2xl font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
+                    {displayResult.correctCount} / {displayResult.totalQuestions}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  {onBackToTasks && (
+                    <button
+                      type="button"
+                      onClick={onBackToTasks}
+                      className="h-9 px-3.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-xs font-semibold text-[#1E293B] dark:text-neutral-200 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Kembali ke Tugas Level {level}</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setShowReview((r) => !r)}
+                    className="h-9 px-3.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-xs font-semibold text-[#1E293B] dark:text-neutral-200 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>
+                      {showReview
+                        ? 'Sembunyikan Pembahasan'
+                        : `Lihat Pembahasan (${questions.length} Soal)`}
+                    </span>
+                  </button>
+                </div>
+
+                {wrongQuestionIndices.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={handleRetryWrongOnly}
+                    className="h-9 px-3.5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>
+                      Kerjakan Ulang Soal Salah ({wrongQuestionIndices.length}{' '}
+                      Soal)
+                    </span>
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Semua {questions.length} Soal Sudah Benar</span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {showReview && (
+              <div className="space-y-3">
+                {questions.map((q, idx) => {
+                  const chosenIdx = displayResult.answers[idx];
+                  const isCorrect = chosenIdx === q.correctIndex;
+                  return (
+                    <div
+                      key={q.id}
+                      className={`rounded-xl border p-4 space-y-2 text-xs ${
+                        isCorrect
+                          ? 'bg-emerald-50/50 dark:bg-emerald-950/15 border-emerald-200/80 dark:border-emerald-500/25'
+                          : 'bg-red-50/50 dark:bg-red-950/15 border-red-200/80 dark:border-red-500/25'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-semibold text-[#1E293B] dark:text-white leading-snug">
+                          {idx + 1}. {q.question}
+                        </p>
+                        {isCorrect ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        ) : (
+                          <XCircle className="w-4 h-4 text-[#C81E1E] dark:text-[#FCA5A5] shrink-0" />
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                        <span className="text-slate-600 dark:text-neutral-300">
+                          Jawabanmu:{' '}
+                          <strong
+                            className={
+                              isCorrect
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-[#C81E1E] dark:text-[#FCA5A5]'
+                            }
+                          >
+                            {chosenIdx !== undefined && chosenIdx >= 0
+                              ? `${OPTION_LETTERS[chosenIdx]}. ${q.options[chosenIdx]}`
+                              : '-'}
+                          </strong>
+                        </span>
+                        {!isCorrect && (
+                          <span className="text-emerald-700 dark:text-emerald-400">
+                            Kunci Benar:{' '}
+                            <strong>
+                              {OPTION_LETTERS[q.correctIndex]}. {q.options[q.correctIndex]}
+                            </strong>
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
+                        {q.explanation}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )
+      )}
+    </div>
+  );
+};

@@ -13,6 +13,8 @@ import {
   Save,
   Sparkles,
   Target,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   BASIC_TYPING_LESSONS,
@@ -29,14 +31,39 @@ import {
   resolveKeyForChar,
 } from '../data/typingData';
 import { TypingPredicate, TypingSessionResult } from '../types/lms';
+import {
+  playTypingKeyTone,
+  speakCorrectLetter,
+  stopTypingSpeech,
+  TypingSoundMode,
+} from '../utils/typingSound';
 import { TransparentHandsOverlay } from './TransparentHandsOverlay';
+
+const TYPING_SOUND_STORAGE_KEY = 'ids_lab_typing_sound_mode_v1';
+
+function loadTypingSoundMode(): TypingSoundMode {
+  try {
+    const raw = window.localStorage.getItem(TYPING_SOUND_STORAGE_KEY);
+    if (raw === 'voice' || raw === 'tone' || raw === 'mute') return raw;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'voice';
+}
 
 interface TypingWarmupSectionProps {
   studentLevel: number;
   studentName?: string;
   isStudentLinked: boolean;
+  durationSeconds?: number;
+  sessionResetToken?: string;
+  gateContextBadge?: string;
+  gateReasonBanner?: string | null;
+  requireFullDuration?: boolean;
+  proceedButtonLabel?: string;
   onTypingStart?: () => void;
   onSaveSession: (result: TypingSessionResult) => void;
+  onSessionComplete?: (result: TypingSessionResult) => void;
   onProceedToPractice: () => void;
 }
 
@@ -80,11 +107,24 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
   studentLevel,
   studentName,
   isStudentLinked,
+  durationSeconds,
+  sessionResetToken,
+  gateContextBadge,
+  gateReasonBanner,
+  requireFullDuration = false,
+  proceedButtonLabel,
   onTypingStart,
   onSaveSession,
+  onSessionComplete,
   onProceedToPractice,
 }) => {
   const isScored = isTypingScoredLevel(studentLevel);
+  const activeDurationSeconds = Math.max(
+    60,
+    durationSeconds ?? TYPING_SESSION_DURATION_SECONDS
+  );
+  const durationMinutes = Math.max(1, Math.round(activeDurationSeconds / 60));
+  const formattedDurationLabel = formatTimer(activeDurationSeconds);
 
   const basicLessonsForLevel = useMemo(() => {
     const levelLessons = BASIC_TYPING_LESSONS.filter(
@@ -92,7 +132,7 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
     );
     return levelLessons.length > 0
       ? levelLessons
-      : BASIC_TYPING_LESSONS.filter((l) => l.level === 1);
+      : BASIC_TYPING_LESSONS.filter((l) => l.level === 0);
   }, [studentLevel]);
 
   const defaultPassageIndex = useMemo(() => {
@@ -111,10 +151,15 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
   const [status, setStatus] = useState<SessionStatus>('idle');
   const [finishReason, setFinishReason] = useState<FinishReason>(null);
   const [secondsRemaining, setSecondsRemaining] = useState<number>(
-    TYPING_SESSION_DURATION_SECONDS
+    activeDurationSeconds
   );
   const [isFocused, setIsFocused] = useState<boolean>(false);
+  const [capsLockOn, setCapsLockOn] = useState<boolean>(false);
+  const [composingValue, setComposingValue] = useState<string | null>(null);
   const [showHandsOverlay, setShowHandsOverlay] = useState<boolean>(true);
+  const [soundMode, setSoundMode] = useState<TypingSoundMode>(
+    loadTypingSoundMode
+  );
   const [drillNotice, setDrillNotice] = useState<string | null>(null);
   const [keyFlash, setKeyFlash] = useState<{
     keyId: string;
@@ -125,8 +170,17 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
   );
 
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const typedTextRef = useRef<string>('');
+  const isComposingRef = useRef<boolean>(false);
+  const lastGlobalKeyRef = useRef<{ ch: string; at: number } | null>(null);
   const startTimeMsRef = useRef<number | null>(null);
   const finishedOnceRef = useRef<boolean>(false);
+  const onTypingStartRef = useRef(onTypingStart);
+  const onSaveSessionRef = useRef(onSaveSession);
+  const onSessionCompleteRef = useRef(onSessionComplete);
+  onTypingStartRef.current = onTypingStart;
+  onSaveSessionRef.current = onSaveSession;
+  onSessionCompleteRef.current = onSessionComplete;
   const latestMetricsRef = useRef({
     correctChars: 0,
     totalKeystrokes: 0,
@@ -134,13 +188,16 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
     elapsedSeconds: 0,
   });
 
-  // Reset cleanly when studentLevel switches (e.g. Level 1–3 Tutor <-> Level 4+ Scored)
+  // Reset cleanly when level, duration mode, or task transition gate switches
   useEffect(() => {
     finishedOnceRef.current = false;
     startTimeMsRef.current = null;
+    typedTextRef.current = '';
+    isComposingRef.current = false;
+    setComposingValue(null);
     setStatus('idle');
     setFinishReason(null);
-    setSecondsRemaining(TYPING_SESSION_DURATION_SECONDS);
+    setSecondsRemaining(activeDurationSeconds);
     setBasicLessonIdx(0);
     setPassageIndex(defaultPassageIndex);
     setTypedText('');
@@ -151,7 +208,7 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
     setDrillNotice(null);
     setKeyFlash(null);
     setSavedSummary(null);
-  }, [studentLevel, defaultPassageIndex]);
+  }, [studentLevel, defaultPassageIndex, activeDurationSeconds, sessionResetToken]);
 
   const activeBasicLesson =
     basicLessonsForLevel[basicLessonIdx] ?? basicLessonsForLevel[0];
@@ -159,6 +216,9 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
   const activePromptText = isScored
     ? activePassage.text
     : activeBasicLesson.text;
+  const activePromptRef = useRef(activePromptText);
+  activePromptRef.current = activePromptText;
+  typedTextRef.current = typedText;
 
   const targetWpm = getTargetWpmForLevel(studentLevel);
 
@@ -176,7 +236,7 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
   const elapsedSeconds =
     status === 'idle'
       ? 0
-      : Math.max(1, TYPING_SESSION_DURATION_SECONDS - secondsRemaining);
+      : Math.max(1, activeDurationSeconds - secondsRemaining);
 
   const liveMetrics = useMemo(
     () =>
@@ -232,12 +292,14 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
       setStatus('finished');
       setSavedSummary(result);
 
+      onSessionCompleteRef.current?.(result);
+
       // Level 1–3: Tidak ada scoring (tidak menyimpan skor ke rapor / Panel Mentor)
       if (isScored) {
-        onSaveSession(result);
+        onSaveSessionRef.current(result);
       }
     },
-    [isScored, onSaveSession, targetWpm]
+    [isScored, targetWpm]
   );
 
   // Countdown interval driven by wall-clock delta while running
@@ -251,17 +313,17 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
     const timerId = window.setInterval(() => {
       if (startTimeMsRef.current === null) return;
       const elapsed = Math.floor((Date.now() - startTimeMsRef.current) / 1000);
-      const nextRemaining = Math.max(0, TYPING_SESSION_DURATION_SECONDS - elapsed);
+      const nextRemaining = Math.max(0, activeDurationSeconds - elapsed);
       setSecondsRemaining(nextRemaining);
 
       if (nextRemaining <= 0) {
         window.clearInterval(timerId);
-        finalizeSession('timeout', TYPING_SESSION_DURATION_SECONDS);
+        finalizeSession('timeout', activeDurationSeconds);
       }
     }, 250);
 
     return () => window.clearInterval(timerId);
-  }, [status, finalizeSession]);
+  }, [status, activeDurationSeconds, finalizeSession]);
 
   // Clear flash indicator shortly after key press
   useEffect(() => {
@@ -270,12 +332,39 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
     return () => window.clearTimeout(t);
   }, [keyFlash]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(TYPING_SOUND_STORAGE_KEY, soundMode);
+    } catch {
+      // Ignore storage errors
+    }
+    if (soundMode !== 'voice') {
+      stopTypingSpeech();
+    }
+  }, [soundMode]);
+
+  useEffect(() => {
+    return () => {
+      stopTypingSpeech();
+    };
+  }, []);
+
+  const cycleSoundMode = () => {
+    setSoundMode((prev) =>
+      prev === 'voice' ? 'tone' : prev === 'tone' ? 'mute' : 'voice'
+    );
+    window.setTimeout(() => inputRef.current?.focus(), 20);
+  };
+
   const handleReset = () => {
     finishedOnceRef.current = false;
     startTimeMsRef.current = null;
+    typedTextRef.current = '';
+    isComposingRef.current = false;
+    setComposingValue(null);
     setStatus('idle');
     setFinishReason(null);
-    setSecondsRemaining(TYPING_SESSION_DURATION_SECONDS);
+    setSecondsRemaining(activeDurationSeconds);
     setTypedText('');
     setCompletedCorrectChars(0);
     setTotalKeystrokes(0);
@@ -289,6 +378,9 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
 
   const handleSelectBasicLesson = (idx: number) => {
     if (status === 'finished') return;
+    typedTextRef.current = '';
+    isComposingRef.current = false;
+    setComposingValue(null);
     setBasicLessonIdx(idx);
     setTypedText('');
     setDrillNotice(null);
@@ -297,79 +389,291 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
 
   const handleCyclePassage = () => {
     if (status !== 'idle') return;
+    typedTextRef.current = '';
+    isComposingRef.current = false;
+    setComposingValue(null);
     setPassageIndex((prev) => (prev + 1) % TYPING_PASSAGES.length);
     setTypedText('');
     setDrillNotice(null);
     window.setTimeout(() => inputRef.current?.focus(), 20);
   };
 
-  const handleTypingChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (status === 'finished') return;
-    const raw = e.target.value;
-    if (!raw) return;
+  const startTimerIfNeeded = useCallback(() => {
+    if (status !== 'idle') return;
+    finishedOnceRef.current = false;
+    startTimeMsRef.current = Date.now();
+    setStatus('running');
+    setDrillNotice(null);
+    onTypingStartRef.current?.();
+  }, [status]);
 
-    const ch = raw.slice(-1);
+  const normalizeInputChar = useCallback(
+    (rawChar: string, expectedChar: string | undefined): string => {
+      if (rawChar === '\u00A0' || rawChar === '\u2007' || rawChar === '\u202F') {
+        return ' ';
+      }
+      if (rawChar === '\u2018' || rawChar === '\u2019' || rawChar === '\u201A' || rawChar === '\u201B') {
+        return "'";
+      }
+      if (rawChar === '\u201C' || rawChar === '\u201D' || rawChar === '\u201E' || rawChar === '\u201F') {
+        return '"';
+      }
+      if (rawChar === '\u2013' || rawChar === '\u2014') {
+        return '-';
+      }
+      // On Level 0–1 (all lowercase basic finger drills), ignore accidental CapsLock or mobile auto-capitalize
+      if (
+        !isScored &&
+        studentLevel <= 1 &&
+        expectedChar &&
+        expectedChar === expectedChar.toLowerCase() &&
+        expectedChar !== expectedChar.toUpperCase()
+      ) {
+        return rawChar.toLowerCase();
+      }
+      return rawChar;
+    },
+    [isScored, studentLevel]
+  );
 
-    if (status === 'idle') {
-      finishedOnceRef.current = false;
-      startTimeMsRef.current = Date.now();
-      setStatus('running');
-      setDrillNotice(null);
-      onTypingStart?.();
+  const moveCaretToEnd = useCallback(() => {
+    if (isComposingRef.current) return;
+    const el = inputRef.current;
+    if (!el) return;
+    const len = el.value.length;
+    try {
+      if (el.selectionStart !== len || el.selectionEnd !== len) {
+        el.setSelectionRange(len, len);
+      }
+    } catch {
+      // Ignore on unsupported input types
     }
+  }, []);
 
-    const expectedChar = activePromptText[typedText.length];
-    if (expectedChar === undefined) return;
+  const focusTypingInput = useCallback(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    moveCaretToEnd();
+  }, [moveCaretToEnd]);
 
-    const isCorrect = ch === expectedChar;
-    const keyInfo = resolveKeyForChar(ch) ?? resolveKeyForChar(expectedChar);
-    if (keyInfo) {
-      setKeyFlash({ keyId: keyInfo.keyId, correct: isCorrect });
-    }
+  const applyTypedChars = useCallback(
+    (rawChars: string) => {
+      if (status === 'finished' || !rawChars) return;
+      const cleaned = rawChars.replace(/\u200B/g, '');
+      if (!cleaned) return;
 
-    const nextTyped = typedText + ch;
-    setTotalKeystrokes((prev) => prev + 1);
-    if (isCorrect) {
-      setCorrectKeystrokes((prev) => prev + 1);
-    }
+      startTimerIfNeeded();
 
-    if (nextTyped.length >= activePromptText.length) {
-      let drillCorrect = 0;
-      for (let i = 0; i < activePromptText.length; i++) {
-        if (nextTyped[i] === activePromptText[i]) {
-          drillCorrect++;
+      let currentBuf = typedTextRef.current;
+      let prompt = activePromptRef.current;
+      let keystrokesAdded = 0;
+      let correctKeystrokesAdded = 0;
+      let completedCharsAdded = 0;
+      let drillsAdded = 0;
+      let lastCharInfo: { ch: string; expectedChar: string; correct: boolean } | null = null;
+      let completedAnyDrill = false;
+
+      for (const rawCh of cleaned) {
+        const expectedChar = prompt[currentBuf.length];
+        if (expectedChar === undefined) break;
+
+        const ch = normalizeInputChar(rawCh, expectedChar);
+        const isCorrect = ch === expectedChar;
+        keystrokesAdded += 1;
+        if (isCorrect) correctKeystrokesAdded += 1;
+        lastCharInfo = { ch, expectedChar, correct: isCorrect };
+
+        currentBuf += ch;
+
+        if (currentBuf.length >= prompt.length) {
+          for (let i = 0; i < prompt.length; i++) {
+            if (currentBuf[i] === prompt[i]) {
+              completedCharsAdded += 1;
+            }
+          }
+          drillsAdded += 1;
+          completedAnyDrill = true;
+          currentBuf = '';
+          break;
         }
       }
-      setCompletedCorrectChars((prev) => prev + drillCorrect);
-      setDrillsCompletedCount((prev) => prev + 1);
-      setTypedText('');
 
-      if (isScored) {
-        setPassageIndex((prev) => (prev + 1) % TYPING_PASSAGES.length);
-        setDrillNotice(
-          'Kalimat selesai! Lanjut otomatis ke kalimat berikutnya.'
-        );
-      } else {
-        setBasicLessonIdx(
-          (prev) => (prev + 1) % basicLessonsForLevel.length
-        );
-        setDrillNotice(
-          'Latihan selesai! Lanjut otomatis ke latihan dasar berikutnya.'
-        );
+      if (keystrokesAdded === 0) return;
+
+      typedTextRef.current = currentBuf;
+      setTypedText(currentBuf);
+      setTotalKeystrokes((prev) => prev + keystrokesAdded);
+      if (correctKeystrokesAdded > 0) {
+        setCorrectKeystrokes((prev) => prev + correctKeystrokesAdded);
       }
-    } else {
-      setTypedText(nextTyped);
-      if (drillNotice) setDrillNotice(null);
+      if (completedCharsAdded > 0) {
+        setCompletedCorrectChars((prev) => prev + completedCharsAdded);
+      }
+      if (drillsAdded > 0) {
+        setDrillsCompletedCount((prev) => prev + drillsAdded);
+      }
+
+      if (lastCharInfo) {
+        const keyInfo =
+          resolveKeyForChar(lastCharInfo.ch) ??
+          resolveKeyForChar(lastCharInfo.expectedChar);
+        if (keyInfo) {
+          setKeyFlash({ keyId: keyInfo.keyId, correct: lastCharInfo.correct });
+        }
+        if (soundMode !== 'mute') {
+          playTypingKeyTone(lastCharInfo.correct);
+          if (soundMode === 'voice' && lastCharInfo.correct) {
+            speakCorrectLetter(lastCharInfo.ch);
+          }
+        }
+      }
+
+      if (completedAnyDrill) {
+        if (isScored) {
+          setPassageIndex((prev) => (prev + 1) % TYPING_PASSAGES.length);
+          setDrillNotice(
+            'Kalimat selesai! Lanjut otomatis ke kalimat berikutnya.'
+          );
+        } else {
+          setBasicLessonIdx(
+            (prev) => (prev + 1) % basicLessonsForLevel.length
+          );
+          setDrillNotice(
+            'Latihan selesai! Lanjut otomatis ke latihan dasar berikutnya.'
+          );
+        }
+      } else if (drillNotice) {
+        setDrillNotice(null);
+      }
+    },
+    [
+      basicLessonsForLevel.length,
+      drillNotice,
+      isScored,
+      normalizeInputChar,
+      soundMode,
+      startTimerIfNeeded,
+      status,
+    ]
+  );
+
+  const applyInputDiff = useCallback(
+    (nextValRaw: string) => {
+      const nextVal = nextValRaw.replace(/\u200B/g, '');
+      const prevVal = typedTextRef.current;
+      if (nextVal === prevVal) return;
+
+      if (nextVal.startsWith(prevVal)) {
+        const added = nextVal.slice(prevVal.length);
+        // Guard against duplicate input event immediately after global keydown capture
+        const recent = lastGlobalKeyRef.current;
+        if (
+          recent &&
+          added === recent.ch &&
+          performance.now() - recent.at < 60
+        ) {
+          lastGlobalKeyRef.current = null;
+          return;
+        }
+        applyTypedChars(added);
+        return;
+      }
+
+      if (prevVal.startsWith(nextVal)) {
+        typedTextRef.current = nextVal;
+        setTypedText(nextVal);
+        return;
+      }
+
+      // Common prefix sync when IME / mobile keyboard edits mid-buffer
+      let commonLen = 0;
+      const minLen = Math.min(prevVal.length, nextVal.length);
+      while (commonLen < minLen && prevVal[commonLen] === nextVal[commonLen]) {
+        commonLen += 1;
+      }
+      const nextPrefix = nextVal.slice(0, commonLen);
+      typedTextRef.current = nextPrefix;
+      setTypedText(nextPrefix);
+      const added = nextVal.slice(commonLen);
+      if (added) {
+        applyTypedChars(added);
+      }
+    },
+    [applyTypedChars]
+  );
+
+  // Global keyboard capture fallback so typing starts immediately without extra click
+  useEffect(() => {
+    if (status === 'finished') return;
+
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (typeof e.getModifierState === 'function') {
+        setCapsLockOn(e.getModifierState('CapsLock'));
+      }
+      if (e.isComposing || e.key === 'Process' || e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+      if (document.activeElement === inputRef.current) return;
+
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        focusTypingInput();
+        const prev = typedTextRef.current;
+        if (prev.length > 0) {
+          const next = prev.slice(0, -1);
+          typedTextRef.current = next;
+          setTypedText(next);
+        }
+        return;
+      }
+
+      if (e.key.length === 1) {
+        e.preventDefault();
+        lastGlobalKeyRef.current = { ch: e.key, at: performance.now() };
+        focusTypingInput();
+        applyTypedChars(e.key);
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [applyTypedChars, focusTypingInput, status]);
+
+  const handleTypingChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (status === 'finished') return;
+    if (isComposingRef.current) {
+      setComposingValue(e.currentTarget.value);
+      return;
     }
+    applyInputDiff(e.currentTarget.value);
   };
 
   const handleTypingKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (typeof e.getModifierState === 'function') {
+      setCapsLockOn(e.getModifierState('CapsLock'));
+    }
     if (status === 'finished') return;
-    if (e.key === 'Backspace') {
+    if (
+      e.key === 'ArrowLeft' ||
+      e.key === 'ArrowRight' ||
+      e.key === 'ArrowUp' ||
+      e.key === 'ArrowDown' ||
+      e.key === 'Home'
+    ) {
       e.preventDefault();
-      if (typedText.length > 0) {
-        setTypedText((prev) => prev.slice(0, -1));
-      }
+      moveCaretToEnd();
     }
   };
 
@@ -387,10 +691,9 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
     : null;
 
   const timerProgressPct =
-    ((TYPING_SESSION_DURATION_SECONDS - secondsRemaining) /
-      TYPING_SESSION_DURATION_SECONDS) *
-    100;
+    ((activeDurationSeconds - secondsRemaining) / activeDurationSeconds) * 100;
   const isLastMinute = secondsRemaining <= 60 && status === 'running';
+  const mustWaitFullTimer = requireFullDuration && secondsRemaining > 0;
 
   const allKeys = useMemo(() => KEYBOARD_ROWS.flat(), []);
   const drillCompletionPct = Math.round(
@@ -402,16 +705,17 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
       aria-labelledby="typing-warmup-heading"
       className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 sm:p-8 space-y-6"
     >
-      {/* Module Header + 10:00 Countdown Timer + Actions */}
+      {/* Module Header + Dynamic (10:00 / 05:00) Countdown Timer + Actions */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#C81E1E]/[0.09] dark:bg-[#E5B94C]/[0.15] text-[#B91C1C] dark:text-[#E5B94C]">
               <Keyboard className="w-3.5 h-3.5" />
               <span>
-                {isScored
-                  ? '10 Menit Pertama · Penilaian Kalimat Biasa'
-                  : '10 Menit Pertama · Tutor Dasar (Tanpa Skor)'}
+                {gateContextBadge ??
+                  (isScored
+                    ? `${durationMinutes} Menit · Penilaian Kalimat Biasa`
+                    : `${durationMinutes} Menit · Tutor Dasar (Tanpa Skor)`)}
               </span>
             </span>
             <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-neutral-400">
@@ -430,8 +734,8 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
           </h2>
           <p className="text-xs text-slate-500 dark:text-neutral-400">
             {isScored
-              ? 'Timer 10:00 berjalan otomatis saat huruf pertama diketik dan langsung tersimpan otomatis saat waktu selesai.'
-              : 'Pelajari posisi 10 jari secara bertahap dari tombol dasar tanpa tekanan skor. Timer latihan 10:00 berjalan saat Anda mulai mengetik.'}
+              ? `Timer ${formattedDurationLabel} berjalan otomatis saat huruf pertama diketik dan langsung tersimpan otomatis saat waktu selesai.`
+              : `Pelajari posisi 10 jari secara bertahap dari tombol dasar tanpa tekanan skor. Timer latihan ${formattedDurationLabel} berjalan saat Anda mulai mengetik.`}
           </p>
         </div>
 
@@ -448,8 +752,11 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
           >
             <Clock className="w-4 h-4 shrink-0" />
             <div>
-              <p className="text-[10px] uppercase tracking-wider font-semibold opacity-75 leading-none">
-                Sisa Waktu
+              <p className="text-[10px] uppercase tracking-wider font-semibold opacity-75 leading-none flex items-center gap-1.5">
+                {status === 'running' && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                )}
+                <span>{status === 'running' ? 'Timer Berjalan' : 'Sisa Waktu'}</span>
               </p>
               <p className="text-lg font-bold font-mono tabular-nums leading-tight">
                 {formatTimer(secondsRemaining)}
@@ -459,9 +766,33 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
 
           <button
             type="button"
+            onClick={cycleSoundMode}
+            className={`h-11 px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              soundMode === 'mute'
+                ? 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#131314] text-slate-400 dark:text-neutral-500'
+                : 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-950/25 text-emerald-800 dark:text-emerald-300'
+            }`}
+            title="Klik untuk ganti mode suara: Suara Huruf → Bunyi Ketik → Senyap"
+          >
+            {soundMode === 'mute' ? (
+              <VolumeX className="w-3.5 h-3.5" />
+            ) : (
+              <Volume2 className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {soundMode === 'voice'
+                ? 'Suara Huruf'
+                : soundMode === 'tone'
+                  ? 'Bunyi Ketik'
+                  : 'Senyap'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleReset}
             className="h-11 px-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#131314] text-slate-600 dark:text-neutral-300 hover:bg-slate-50 dark:hover:bg-white/[0.05] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            title="Reset ulang timer 10:00 dan teks latihan"
+            title={`Reset ulang timer ${formattedDurationLabel} dan teks latihan`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset</span>
@@ -470,15 +801,27 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
           {status !== 'finished' && (
             <button
               type="button"
-              disabled={totalKeystrokes === 0}
+              disabled={totalKeystrokes === 0 || mustWaitFullTimer}
               onClick={() => finalizeSession('manual')}
+              title={
+                mustWaitFullTimer
+                  ? `Selesaikan latihan mengetik selama ${durationMinutes} menit hingga timer selesai`
+                  : undefined
+              }
               className={`h-11 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap ${
-                totalKeystrokes > 0
+                totalKeystrokes > 0 && !mustWaitFullTimer
                   ? 'bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] cursor-pointer'
                   : 'bg-slate-100 dark:bg-white/[0.05] text-slate-400 dark:text-neutral-500 cursor-not-allowed'
               }`}
             >
-              {isScored ? (
+              {mustWaitFullTimer ? (
+                <>
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>
+                    Ketik {durationMinutes} Menit ({formatTimer(secondsRemaining)})
+                  </span>
+                </>
+              ) : isScored ? (
                 <>
                   <Save className="w-3.5 h-3.5" />
                   <span>Selesai & Simpan Skor</span>
@@ -493,6 +836,16 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
           )}
         </div>
       </div>
+
+      {gateReasonBanner && status !== 'finished' && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-300/80 dark:border-[#E5B94C]/40 bg-amber-50/80 dark:bg-[#E5B94C]/[0.08] px-4 py-3 flex items-center gap-2.5 text-xs font-medium text-[#92400E] dark:text-[#FCD34D]"
+        >
+          <Clock className="w-4 h-4 shrink-0" />
+          <span>{gateReasonBanner}</span>
+        </div>
+      )}
 
       {/* Subtle 10-minute Countdown Progress Bar */}
       <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-[#131314] overflow-hidden">
@@ -637,7 +990,7 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
                   <CheckCircle2 className="w-4 h-4" />
                   <span>
                     {finishReason === 'timeout'
-                      ? 'Waktu 10:00 Selesai — Skor Otomatis Tersimpan'
+                      ? `Waktu ${formattedDurationLabel} Selesai — Skor Otomatis Tersimpan`
                       : 'Sesi Mengetik Selesai — Skor Otomatis Tersimpan'}
                   </span>
                 </div>
@@ -712,7 +1065,9 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
                 onClick={onProceedToPractice}
                 className="h-11 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
-                <span>Lanjut ke Materi & Lembar Praktik</span>
+                <span>
+                  {proceedButtonLabel ?? 'Lanjut ke Materi & Lembar Praktik'}
+                </span>
                 <ArrowDown className="w-4 h-4" />
               </button>
             </div>
@@ -727,7 +1082,7 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
                 <CheckCircle2 className="w-4 h-4" />
                 <span>
                   {finishReason === 'timeout'
-                    ? 'Sesi Tutor Dasar 10:00 Selesai'
+                    ? `Sesi Tutor Dasar ${formattedDurationLabel} Selesai`
                     : 'Latihan Tutor Dasar Selesai'}
                 </span>
               </div>
@@ -735,11 +1090,11 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
                 Bagus! Latihan 10 Jari Dasar Selesai
               </h3>
               <p className="text-xs text-slate-500 dark:text-neutral-400">
-                Pada Level 1–3 tidak ada penilaian skor mengetik. Terus biasakan posisi 10 jari pada tombol dasar sebelum masuk penilaian skor di Level 4.
+                Pada Level 0–3 fokusnya membangun akurasi dan kebiasaan posisi 10 jari sebelum masuk penilaian skor resmi WPM di Level 4.
               </p>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-3.5">
                 <p className="text-[11px] text-slate-500 dark:text-neutral-400">
                   Ketepatan Jari
@@ -781,7 +1136,9 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
                 onClick={onProceedToPractice}
                 className="h-11 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
-                <span>Lanjut ke Materi & Lembar Praktik</span>
+                <span>
+                  {proceedButtonLabel ?? 'Lanjut ke Materi & Lembar Praktik'}
+                </span>
                 <ArrowDown className="w-4 h-4" />
               </button>
             </div>
@@ -849,9 +1206,9 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
 
             {/* Click-to-focus Text Arena */}
             <div
-              onClick={() => inputRef.current?.focus()}
+              onClick={focusTypingInput}
               className={`relative rounded-2xl border p-5 sm:p-6 transition-colors cursor-text select-none ${
-                isFocused
+                isFocused || status === 'running'
                   ? 'bg-[#F8FAFC] dark:bg-[#131314] border-[#C81E1E]/60 dark:border-[#E5B94C]/60 ring-2 ring-[#C81E1E]/10 dark:ring-[#E5B94C]/15'
                   : 'bg-slate-50/90 dark:bg-[#131314] border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20'
               }`}
@@ -859,18 +1216,40 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
               <input
                 ref={inputRef}
                 type="text"
-                value=""
+                inputMode="text"
+                value={composingValue ?? typedText}
                 onChange={handleTypingChange}
                 onKeyDown={handleTypingKeyDown}
+                onKeyUp={(e) => {
+                  if (typeof e.getModifierState === 'function') {
+                    setCapsLockOn(e.getModifierState('CapsLock'));
+                  }
+                }}
+                onCompositionStart={(e) => {
+                  isComposingRef.current = true;
+                  setComposingValue(e.currentTarget.value);
+                }}
+                onCompositionUpdate={(e) => {
+                  setComposingValue(e.currentTarget.value);
+                }}
+                onCompositionEnd={(e) => {
+                  isComposingRef.current = false;
+                  setComposingValue(null);
+                  applyInputDiff(e.currentTarget.value);
+                }}
+                onSelect={moveCaretToEnd}
                 onPaste={(e) => e.preventDefault()}
-                onFocus={() => setIsFocused(true)}
+                onFocus={() => {
+                  setIsFocused(true);
+                  moveCaretToEnd();
+                }}
                 onBlur={() => setIsFocused(false)}
                 autoComplete="off"
                 autoCorrect="off"
-                autoCapitalize="off"
+                autoCapitalize="none"
                 spellCheck={false}
                 aria-label="Ketik teks latihan 10 jari di sini"
-                className="absolute inset-0 w-full h-full opacity-0 cursor-text"
+                className="absolute inset-0 z-20 w-full h-full opacity-0 cursor-text"
               />
 
               <p
@@ -909,15 +1288,20 @@ export const TypingWarmupSection: React.FC<TypingWarmupSectionProps> = ({
               </p>
 
               <div className="mt-4 pt-3 border-t border-slate-200/70 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-neutral-500">
-                <span>
-                  {isFocused
-                    ? status === 'idle'
-                      ? 'Ketik huruf pertama yang tersorot untuk memulai timer 10:00.'
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>
+                    {status === 'idle'
+                      ? `Langsung ketik huruf pertama yang tersorot untuk memulai timer ${formattedDurationLabel}.`
                       : isScored
-                        ? 'Terus ketik kalimat sesuai posisi jari transparan — skor otomatis tersimpan saat selesai.'
-                        : 'Ikuti posisi 10 jari transparan di keyboard — fokus pada ketepatan jari.'
-                    : 'Klik kotak teks ini untuk mengaktifkan pengetikan.'}
-                </span>
+                        ? 'Timer berjalan — terus ketik kalimat sesuai panduan jari.'
+                        : 'Timer berjalan — ikuti posisi 10 jari transparan di keyboard.'}
+                  </span>
+                  {capsLockOn && (
+                    <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/50 text-[#92400E] dark:text-[#FCD34D] border border-amber-300/80 dark:border-amber-500/35 font-semibold">
+                      Caps Lock Aktif
+                    </span>
+                  )}
+                </div>
                 <span className="font-mono tabular-nums">
                   {typedText.length}/{activePromptText.length} karakter
                 </span>

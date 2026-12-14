@@ -23,7 +23,7 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
         width="40"
         height="40"
         rx="11"
-        className="fill-[#C81E1E] dark:fill-[#2A2324]"
+        className="fill-[#0F2942] dark:fill-[#1B2A3B]"
       />
       <rect
         x="0.75"
@@ -31,30 +31,34 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
         width="38.5"
         height="38.5"
         rx="10.25"
-        className="stroke-transparent dark:stroke-[#EF5350]/35"
+        className="stroke-[#F59E0B]/40 dark:stroke-[#F59E0B]/45"
         strokeWidth="1.5"
       />
-      {/* Stylized upward chevron + evolution nodes in Gold & White */}
+      {/* IDS Lab upward golden trajectory + arrowhead */}
       <path
-        d="M11 26.5L19.8 12.5L28.6 26.5"
-        className="stroke-white dark:stroke-[#F3F4F6]"
+        d="M8.5 26.5C14.5 23.5 21 24.5 29.5 14"
+        className="stroke-[#F59E0B]"
         strokeWidth="2.8"
         strokeLinecap="round"
-        strokeLinejoin="round"
       />
       <path
-        d="M15.4 26.5L19.8 19.6L24.2 26.5"
-        className="stroke-[#F5C451] dark:stroke-[#E5B94C]"
-        strokeWidth="2.6"
+        d="M24.2 13.5L30.2 13.2L29.6 19.2"
+        className="stroke-[#FDE68A]"
+        strokeWidth="2.5"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle
-        cx="19.8"
-        cy="12.5"
-        r="2.2"
-        className="fill-[#F5C451] dark:fill-[#E5B94C]"
-      />
+      <text
+        x="11"
+        y="17.5"
+        fontFamily='"Plus Jakarta Sans", sans-serif'
+        fontSize="8.5"
+        fontWeight="800"
+        letterSpacing="0.04em"
+        className="fill-white"
+      >
+        IDS
+      </text>
     </svg>
   );
 };

@@ -1,22 +1,48 @@
-import { useEffect, useMemo, useState } from 'react';
-import { AddStudentView } from './components/AddStudentView';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ApplicantsView } from './components/ApplicantsView';
+import { CertificatesView } from './components/CertificatesView';
+import { ChatRoomView } from './components/ChatRoomView';
 import { DashboardView } from './components/DashboardView';
+import { DigitalLibraryView } from './components/DigitalLibraryView';
+import { EnglishView } from './components/EnglishView';
 import { GeneralView } from './components/GeneralView';
 import { LoginView } from './components/LoginView';
-import { ParentsPortalView } from './components/ParentsPortalView';
+import { OwnerOverviewView } from './components/OwnerOverviewView';
 import { ScheduleView } from './components/ScheduleView';
-import { Sidebar } from './components/Sidebar';
 import { StudentOnboardingView } from './components/StudentOnboardingView';
 import { StudentsView } from './components/StudentsView';
 import { TopBar } from './components/TopBar';
-import { INITIAL_STUDENTS, MAX_LEVEL, getLevelMeta } from './data/mockData';
+import { INITIAL_STUDENTS, MAX_LEVEL, MIN_LEVEL, TEST_ACCOUNT, getLevelMeta } from './data/mockData';
+import { normalizePhoneNumber } from './utils/phone';
 import { signOutAuth } from './services/firebaseAuth';
 import {
+  clearChatMessagesInCloud,
+  createChatMessageInCloud,
+  deleteApplicantInCloud,
+  deleteChatMessageInCloud,
+  deleteStudentInCloud,
+  extractStudentCodeNumber,
+  formatStudentCode,
+  getLatestMaxStudentCodeFromCloud,
+  RegistrationMode,
+  saveRegistrationModeInCloud,
+  subscribeApplicantsFromCloud,
+  subscribeChatMessagesFromCloud,
+  subscribeRegistrationModeFromCloud,
+  subscribeStudentsFromCloud,
+  upsertApplicantInCloud,
+  upsertStudentInCloud,
+} from './services/firestoreSync';
+import {
+  ApplicantRecord,
   AppPage,
   AuthUser,
   BatchNumber,
+  ChatRoomMessage,
   LabMenu,
+  LevelQuizResult,
   NewStudentInput,
+  PublicSectionKey,
   StudentRecord,
   StudentTaskSubmission,
   ThemeMode,
@@ -26,11 +52,19 @@ import {
 import {
   applySessionRolloverPendingCheck,
   getLocalDateKey,
+  getStudentLevelTaskSummary,
   markUnpassedTasksAsPending,
   normalizeTaskStatus,
+  recordStudentLoginAttendance,
 } from './utils/taskStatus';
 
 const STUDENTS_STORAGE_KEY = 'dea_students_v3';
+const APPLICANTS_STORAGE_KEY = 'dea_applicants_v1';
+const WHITELIST_LOCK_STORAGE_KEY = 'dea_whitelist_only_v1';
+const CHAT_MESSAGES_STORAGE_KEY = 'dea_chat_messages_v1';
+const SESSION_USER_KEY = 'dea_active_session_v1';
+const CLOUD_MIGRATED_APPLICANTS_KEY = 'dea_cloud_migrated_applicants_v1';
+const CLOUD_MIGRATED_STUDENTS_KEY = 'dea_cloud_migrated_students_v1';
 const LEGACY_DUMMY_IDS = new Set([
   'stu-dea-101',
   'stu-dea-204',
@@ -38,6 +72,27 @@ const LEGACY_DUMMY_IDS = new Set([
   'stu-dea-602',
   'stu-dea-805',
 ]);
+
+/** Computes automated base progress score (0–75%, or 0–100% on quiz-free Level 3) from completed tasks & Project Lanjutan. */
+function computeAutoLevelTaskScore(
+  level: number,
+  submissions?: Record<string, StudentTaskSubmission>
+): number {
+  const meta = getLevelMeta(level);
+  const coreCount = meta.practiceTasks?.length ?? meta.practiceSteps.length;
+  const totalSteps = meta.continuationProject ? coreCount + 1 : coreCount;
+  if (totalSteps <= 0) return 0;
+
+  let doneCount = 0;
+  for (let i = 0; i < totalSteps; i++) {
+    const st = normalizeTaskStatus(submissions?.[`L${level}-S${i}`]?.status);
+    if (st === 'siap_dinilai' || st === 'lulus') {
+      doneCount += 1;
+    }
+  }
+  const maxTaskWeight = level === 3 ? 100 : 75;
+  return Math.round((doneCount / totalSteps) * maxTaskWeight);
+}
 
 function loadStoredStudents(): StudentRecord[] {
   try {
@@ -67,21 +122,100 @@ function loadStoredStudents(): StudentRecord[] {
   }
 }
 
-export default function App() {
-  const [theme, setTheme] = useState<ThemeMode>('light');
-  const [activePage, setActivePage] = useState<AppPage>('general');
+function loadStoredApplicants(): ApplicantRecord[] {
+  try {
+    const raw = window.localStorage.getItem(APPLICANTS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
 
-  // Shared live state connecting Umum, Orang Tua, and Lab Praktik
+function loadStoredChatMessages(): ChatRoomMessage[] {
+  try {
+    const raw = window.localStorage.getItem(CHAT_MESSAGES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+interface StoredSessionPayload {
+  user: AuthUser;
+  activePage: AppPage;
+  activeLabMenu: LabMenu;
+}
+
+function loadStoredSession(): StoredSessionPayload | null {
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredSessionPayload>;
+    if (!parsed?.user?.id || !parsed?.user?.role) return null;
+    return {
+      user: parsed.user,
+      activePage: parsed.activePage === 'lab' ? 'lab' : 'public',
+      activeLabMenu: parsed.activeLabMenu ?? 'practice',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export default function App() {
+  const initialSession = useMemo(loadStoredSession, []);
+  const [theme, setTheme] = useState<ThemeMode>('dark');
+  const [activePage, setActivePage] = useState<AppPage>(
+    initialSession?.activePage ?? 'public'
+  );
+  const [openPublicSection, setOpenPublicSection] =
+    useState<PublicSectionKey | null>(null);
+  const [loginRoleIntent, setLoginRoleIntent] = useState<UserRole>('student');
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [cloudSyncWarning, setCloudSyncWarning] = useState<string | null>(null);
+
+  // Shared live state connecting Umum, Orang Tua, Pendaftar, and Lab Praktik
   const [students, setStudents] = useState<StudentRecord[]>(loadStoredStudents);
+  const [applicants, setApplicants] =
+    useState<ApplicantRecord[]>(loadStoredApplicants);
+  const [chatMessages, setChatMessages] = useState<ChatRoomMessage[]>(
+    loadStoredChatMessages
+  );
   const [trackedStudentId, setTrackedStudentId] = useState<string | null>(
     () => loadStoredStudents()[0]?.id ?? null
   );
+  const [registrationMode, setRegistrationMode] = useState<RegistrationMode>(() => {
+    try {
+      const saved = window.localStorage.getItem(WHITELIST_LOCK_STORAGE_KEY);
+      if (saved === 'open' || saved === 'locked') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'auto';
+  });
+
+  const studentsRef = useRef<StudentRecord[]>(students);
+  studentsRef.current = students;
+  const applicantsRef = useRef<ApplicantRecord[]>(applicants);
+  applicantsRef.current = applicants;
+  const chatMessagesRef = useRef<ChatRoomMessage[]>(chatMessages);
+  chatMessagesRef.current = chatMessages;
 
   // Lab Praktik Auth & Navigation State
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [activeLabMenu, setActiveLabMenu] = useState<LabMenu>('practice');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(
+    initialSession?.user ?? null
+  );
+  const [activeLabMenu, setActiveLabMenu] = useState<LabMenu>(
+    initialSession?.activeLabMenu ?? 'practice'
+  );
   const [mentorBatchFilter, setMentorBatchFilter] = useState<
     BatchNumber | 'all'
   >('all');
@@ -101,14 +235,240 @@ export default function App() {
         STUDENTS_STORAGE_KEY,
         JSON.stringify(students)
       );
+      setStorageWarning(null);
+    } catch {
+      setStorageWarning(
+        'Penyimpanan browser (localStorage) penuh. Aktifkan Webhook Google Drive di Panel Mentor atau hapus tangkapan layar lama agar progres terbaru tetap tersimpan.'
+      );
+    }
+  }, [students]);
+
+  useEffect(() => {
+    try {
+      if (user) {
+        const payload: StoredSessionPayload = {
+          user,
+          activePage,
+          activeLabMenu,
+        };
+        window.sessionStorage.setItem(
+          SESSION_USER_KEY,
+          JSON.stringify(payload)
+        );
+      } else {
+        window.sessionStorage.removeItem(SESSION_USER_KEY);
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
+  }, [user, activePage, activeLabMenu]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        APPLICANTS_STORAGE_KEY,
+        JSON.stringify(applicants)
+      );
     } catch {
       // Ignore storage quota issues safely
     }
-  }, [students]);
+  }, [applicants]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(WHITELIST_LOCK_STORAGE_KEY, registrationMode);
+    } catch {
+      // Ignore storage quota issues safely
+    }
+  }, [registrationMode]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        CHAT_MESSAGES_STORAGE_KEY,
+        JSON.stringify(chatMessages)
+      );
+    } catch {
+      // Ignore storage quota issues safely
+    }
+  }, [chatMessages]);
+
+  useEffect(() => {
+    const onStorageSync = (e: StorageEvent) => {
+      if (e.key === CHAT_MESSAGES_STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setChatMessages(parsed);
+        } catch {
+          // Ignore malformed storage payload
+        }
+      }
+    };
+    window.addEventListener('storage', onStorageSync);
+    return () => window.removeEventListener('storage', onStorageSync);
+  }, []);
+
+  // Real-time Cloud Firestore synchronization across devices (dea-aliif)
+  useEffect(() => {
+    const unsubApplicants = subscribeApplicantsFromCloud(
+      (cloudApplicants, isInitial) => {
+        setCloudSyncWarning(null);
+        if (isInitial) {
+          let alreadyMigrated = false;
+          try {
+            alreadyMigrated =
+              window.localStorage.getItem(CLOUD_MIGRATED_APPLICANTS_KEY) === '1';
+          } catch {
+            alreadyMigrated = false;
+          }
+
+          if (!alreadyMigrated) {
+            const cloudIds = new Set(cloudApplicants.map((a) => a.id));
+            const localOnly = applicantsRef.current.filter(
+              (a) => !cloudIds.has(a.id)
+            );
+            try {
+              window.localStorage.setItem(CLOUD_MIGRATED_APPLICANTS_KEY, '1');
+            } catch {
+              // Ignore storage flag error
+            }
+            if (localOnly.length > 0) {
+              localOnly.forEach((a) => {
+                void upsertApplicantInCloud(a).catch(() => undefined);
+              });
+              setApplicants([...localOnly, ...cloudApplicants]);
+              return;
+            }
+          }
+        }
+        setApplicants(cloudApplicants);
+      },
+      () => {
+        setCloudSyncWarning(
+          'Koneksi sinkronisasi Cloud Firestore sementara terganggu. Perubahan tetap disimpan secara lokal.'
+        );
+      }
+    );
+
+    const unsubStudents = subscribeStudentsFromCloud(
+      (cloudStudents, isInitial) => {
+        setCloudSyncWarning(null);
+        if (isInitial) {
+          let alreadyMigrated = false;
+          try {
+            alreadyMigrated =
+              window.localStorage.getItem(CLOUD_MIGRATED_STUDENTS_KEY) === '1';
+          } catch {
+            alreadyMigrated = false;
+          }
+
+          if (!alreadyMigrated) {
+            const cloudIds = new Set(cloudStudents.map((s) => s.id));
+            const localOnly = studentsRef.current.filter(
+              (s) => !cloudIds.has(s.id)
+            );
+            try {
+              window.localStorage.setItem(CLOUD_MIGRATED_STUDENTS_KEY, '1');
+            } catch {
+              // Ignore storage flag error
+            }
+            if (localOnly.length > 0) {
+              localOnly.forEach((s) => {
+                void upsertStudentInCloud(s).catch(() => undefined);
+              });
+              const merged = [...cloudStudents, ...localOnly];
+              setStudents(merged);
+              setTrackedStudentId((prev) => prev ?? merged[0]?.id ?? null);
+              return;
+            }
+          }
+        }
+        setStudents(cloudStudents);
+        setTrackedStudentId((prev) =>
+          prev && cloudStudents.some((s) => s.id === prev)
+            ? prev
+            : (cloudStudents[0]?.id ?? null)
+        );
+      },
+      () => {
+        setCloudSyncWarning(
+          'Koneksi sinkronisasi Cloud Firestore sementara terganggu. Perubahan tetap disimpan secara lokal.'
+        );
+      }
+    );
+
+    const unsubChat = subscribeChatMessagesFromCloud((cloudMsgs) => {
+      setChatMessages(cloudMsgs);
+    });
+
+    const unsubRegMode = subscribeRegistrationModeFromCloud((cloudMode) => {
+      setRegistrationMode(cloudMode);
+    });
+
+    return () => {
+      unsubApplicants();
+      unsubStudents();
+      unsubChat();
+      unsubRegMode();
+    };
+  }, []);
+
+  const updateStudentAndSync = (
+    studentId: string,
+    updater: (student: StudentRecord) => StudentRecord
+  ) => {
+    const current = studentsRef.current.find((s) => s.id === studentId);
+    if (!current) return;
+    const updated = updater(current);
+    studentsRef.current = studentsRef.current.map((s) =>
+      s.id === studentId ? updated : s
+    );
+    setStudents((prev) =>
+      prev.map((s) => (s.id === studentId ? updated : s))
+    );
+    void upsertStudentInCloud(updated)
+      .then(() => {
+        setCloudSyncWarning(null);
+      })
+      .catch((err) => {
+        console.error('Firestore student sync error:', err);
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? ` (${String((err as { code?: string }).code)})`
+            : '';
+        setCloudSyncWarning(
+          `Gagal menyinkronkan data siswa ke Cloud Firestore${code}. Perubahan tersimpan lokal.`
+        );
+      });
+  };
+
+  const allowNewRegistration = useMemo(() => {
+    if (registrationMode === 'open') return true;
+    if (registrationMode === 'locked') return false;
+    return students.length === 0;
+  }, [registrationMode, students.length]);
+
+  const handleToggleAllowRegistration = () => {
+    const nextMode: RegistrationMode = allowNewRegistration ? 'locked' : 'open';
+    setRegistrationMode(nextMode);
+    void saveRegistrationModeInCloud(nextMode).catch(() => {
+      setCloudSyncWarning(
+        'Gagal menyimpan status pendaftaran ke Cloud Firestore.'
+      );
+    });
+  };
 
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   };
+
+  const isExclusiveTester = (target: AuthUser | null) =>
+    Boolean(
+      target &&
+        (target.batch === 'test' ||
+          target.batch === 10 ||
+          target.email.toLowerCase() === TEST_ACCOUNT.email.toLowerCase())
+    );
 
   const currentLabStudent = useMemo<StudentRecord | null>(() => {
     if (!user || students.length === 0) return null;
@@ -120,14 +480,17 @@ export default function App() {
       (s) => s.email.toLowerCase() === user.email.toLowerCase()
     );
     if (byEmail) return byEmail;
-    if (user.role === 'mentor' || user.batch === 'test') {
-      return students.find((s) => s.batch === user.batch) ?? students[0];
+    if (user.role === 'mentor' || isExclusiveTester(user)) {
+      return (
+        [...students].reverse().find((s) => s.batch === user.batch) ??
+        students[students.length - 1]
+      );
     }
     return null;
   }, [user, students]);
 
   const needsStudentOnboarding = useMemo(() => {
-    if (!user || user.role !== 'student' || user.batch === 'test') {
+    if (!user || user.role !== 'student' || isExclusiveTester(user)) {
       return false;
     }
     if (user.studentRecordId && students.some((s) => s.id === user.studentRecordId)) {
@@ -149,11 +512,10 @@ export default function App() {
 
     if (matched) {
       const todayKey = getLocalDateKey();
-      setStudents((prev) =>
-        prev.map((s) =>
-          s.id === matched.id
-            ? applySessionRolloverPendingCheck(s, todayKey)
-            : s
+      updateStudentAndSync(matched.id, (s) =>
+        recordStudentLoginAttendance(
+          applySessionRolloverPendingCheck(s, todayKey),
+          todayKey
         )
       );
     }
@@ -169,45 +531,77 @@ export default function App() {
         : authenticatedUser
     );
     setActivePage('lab');
-    setActiveLabMenu(authenticatedUser.role === 'mentor' ? 'mentor' : 'practice');
+    setActiveLabMenu(
+      authenticatedUser.role === 'mentor' ? 'owner-dashboard' : 'practice'
+    );
     setMentorBatchFilter('all');
   };
 
   const handleLogout = async () => {
     await signOutAuth();
+    try {
+      window.sessionStorage.removeItem(SESSION_USER_KEY);
+      Object.keys(window.sessionStorage).forEach((k) => {
+        if (k.startsWith('ids_typing_gate_v1:')) {
+          window.sessionStorage.removeItem(k);
+        }
+      });
+    } catch {
+      // Ignore storage errors
+    }
     setUser(null);
-    setMobileSidebarOpen(false);
   };
 
   const handleSwitchRole = (nextRole: UserRole) => {
-    if (!user || user.role === nextRole) return;
+    if (!user || !user.canUseMentorTools || user.role === nextRole) return;
     const batchStudent =
-      students.find((s) => s.batch === user.batch) ?? students[0];
+      [...students].reverse().find((s) => s.batch === user.batch) ??
+      students[students.length - 1];
     setUser({
       ...user,
       role: nextRole,
+      canUseMentorTools: user.canUseMentorTools,
       name:
         nextRole === 'mentor'
-          ? 'Mentor DEA'
+          ? TEST_ACCOUNT.name
           : batchStudent?.name ?? `Siswa Batch ${user.batch}`,
       email:
         nextRole === 'mentor'
-          ? 'mentor@digitalevolution.id'
-          : batchStudent?.email ?? `siswa.batch${user.batch}@digitalevolution.id`,
+          ? TEST_ACCOUNT.email
+          : batchStudent?.email ?? `siswa.batch${user.batch}@idslab.id`,
       studentRecordId: nextRole === 'student' ? batchStudent?.id : undefined,
     });
+    setActiveLabMenu(nextRole === 'mentor' ? 'owner-dashboard' : 'practice');
+  };
+
+  const getMaxLocalStudentCodeNum = () => {
+    const allCodes = [
+      ...studentsRef.current.map((s) => s.studentCode),
+      ...applicantsRef.current.map((a) => a.studentCode ?? ''),
+    ];
+    return allCodes.reduce((max, code) => {
+      const num = extractStudentCodeNumber(code);
+      return num > max ? num : max;
+    }, 0);
+  };
+
+  const getNextStudentCode = () =>
+    formatStudentCode(getMaxLocalStudentCodeNum() + 1);
+
+  const resolveNextStudentCodeFromCloud = async (): Promise<string> => {
+    const localMax = getMaxLocalStudentCodeNum();
+    try {
+      const cloudMax = await getLatestMaxStudentCodeFromCloud();
+      return formatStudentCode(Math.max(localMax, cloudMax) + 1);
+    } catch {
+      return formatStudentCode(localMax + 1);
+    }
   };
 
   const handleAddStudent = (input: NewStudentInput): StudentRecord => {
-    const maxCodeNum = students.reduce((max, s) => {
-      const match = s.studentCode.match(/DEA-(\d+)/);
-      const num = match ? Number(match[1]) : 0;
-      return num > max ? num : max;
-    }, 0);
-
-    const nextCode = `DEA-${String(maxCodeNum + 1).padStart(3, '0')}`;
+    const nextCode = input.studentCode?.trim() || getNextStudentCode();
     const levelScores: Record<number, number> = {};
-    for (let lvl = 1; lvl < input.initialLevel; lvl++) {
+    for (let lvl = MIN_LEVEL; lvl < input.initialLevel; lvl++) {
       levelScores[lvl] = 90;
     }
     levelScores[input.initialLevel] = 0;
@@ -219,11 +613,16 @@ export default function App() {
       name: input.name,
       birthPlace: input.birthPlace,
       birthDate: input.birthDate,
+      parentName: input.parentName,
+      ...(normalizePhoneNumber(input.parentPhoneNumber)
+        ? { parentPhoneNumber: normalizePhoneNumber(input.parentPhoneNumber) }
+        : {}),
       schoolOrigin: input.schoolOrigin,
       gradeClass: input.gradeClass,
       address: input.address,
+      structuredAddress: input.structuredAddress,
       email: input.email,
-      phoneNumber: input.phoneNumber,
+      phoneNumber: normalizePhoneNumber(input.phoneNumber),
       photoDataUrl: input.photoDataUrl,
       batch: input.batch,
       pcNumber: input.pcNumber,
@@ -232,16 +631,24 @@ export default function App() {
       levelScores,
       mentorNote: `Siswa baru terdaftar pada Level ${input.initialLevel} (${startMeta.title}). Siap memulai sesi praktik mingguan.`,
       lastSessionDate: getLocalDateKey(),
+      attendanceDates: [getLocalDateKey()],
       createdAt: new Date().toISOString(),
     };
 
     setStudents((prev) => [...prev, newRecord]);
     setTrackedStudentId(newRecord.id);
+    void upsertStudentInCloud(newRecord).catch(() => {
+      setCloudSyncWarning(
+        'Gagal menyinkronkan siswa baru ke Cloud Firestore.'
+      );
+    });
     return newRecord;
   };
 
-  const handleCompleteStudentOnboarding = (input: NewStudentInput) => {
-    const created = handleAddStudent(input);
+  const handleCompleteStudentOnboarding = async (input: NewStudentInput) => {
+    const resolvedCode =
+      input.studentCode?.trim() || (await resolveNextStudentCodeFromCloud());
+    const created = handleAddStudent({ ...input, studentCode: resolvedCode });
     setUser((prev) =>
       prev
         ? {
@@ -257,6 +664,101 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleSubmitApplicant = async (
+    input: NewStudentInput
+  ): Promise<ApplicantRecord> => {
+    const resolvedCode =
+      input.studentCode?.trim() || (await resolveNextStudentCodeFromCloud());
+    const newApplicant: ApplicantRecord = {
+      id: `app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      studentCode: resolvedCode,
+      name: input.name,
+      birthPlace: input.birthPlace,
+      birthDate: input.birthDate,
+      parentName: input.parentName,
+      ...(normalizePhoneNumber(input.parentPhoneNumber)
+        ? { parentPhoneNumber: normalizePhoneNumber(input.parentPhoneNumber) }
+        : {}),
+      schoolOrigin: input.schoolOrigin,
+      gradeClass: input.gradeClass,
+      address: input.address,
+      structuredAddress: input.structuredAddress,
+      email: input.email,
+      phoneNumber: normalizePhoneNumber(input.phoneNumber),
+      photoDataUrl: input.photoDataUrl,
+      submittedAt: new Date().toISOString(),
+      verificationStatus: 'pending',
+    };
+    applicantsRef.current = [newApplicant, ...applicantsRef.current];
+    setApplicants((prev) => [newApplicant, ...prev]);
+    void upsertApplicantInCloud(newApplicant).catch(() => {
+      setCloudSyncWarning(
+        'Gagal mengirim data pendaftaran ke Cloud Firestore. Coba periksa koneksi internet.'
+      );
+    });
+    return newApplicant;
+  };
+
+  const handleVerifyApplicant = (applicantId: string) => {
+    const now = new Date().toISOString();
+    const target = applicantsRef.current.find((app) => app.id === applicantId);
+    if (!target) return;
+    const updated: ApplicantRecord = {
+      ...target,
+      verificationStatus: 'verified',
+      verifiedAt: target.verifiedAt ?? now,
+    };
+    setApplicants((prev) =>
+      prev.map((app) => (app.id === applicantId ? updated : app))
+    );
+    void upsertApplicantInCloud(updated).catch(() => {
+      setCloudSyncWarning(
+        'Gagal memperbarui status verifikasi pendaftar di Cloud Firestore.'
+      );
+    });
+  };
+
+  const handleAssignApplicantToBatch = (
+    applicantId: string,
+    assignment: { batch: BatchNumber; pcNumber: number; initialLevel: number }
+  ) => {
+    const target = applicantsRef.current.find((a) => a.id === applicantId);
+    if (!target) return;
+
+    handleAddStudent({
+      studentCode: target.studentCode,
+      name: target.name,
+      birthPlace: target.birthPlace,
+      birthDate: target.birthDate,
+      parentName: target.parentName,
+      parentPhoneNumber: target.parentPhoneNumber,
+      schoolOrigin: target.schoolOrigin,
+      gradeClass: target.gradeClass,
+      address: target.address,
+      structuredAddress: target.structuredAddress,
+      email: target.email,
+      phoneNumber: target.phoneNumber,
+      photoDataUrl: target.photoDataUrl,
+      batch: assignment.batch,
+      pcNumber: assignment.pcNumber,
+      initialLevel: assignment.initialLevel,
+    });
+    setApplicants((prev) => prev.filter((a) => a.id !== applicantId));
+    void deleteApplicantInCloud(applicantId).catch(() => undefined);
+  };
+
+  const handleDeleteApplicant = (applicantId: string) => {
+    setApplicants((prev) => prev.filter((a) => a.id !== applicantId));
+    void deleteApplicantInCloud(applicantId).catch(() => undefined);
+  };
+
+  const handleUpdateStudentPhoto = (
+    studentId: string,
+    photoDataUrl: string | undefined
+  ) => {
+    updateStudentAndSync(studentId, (s) => ({ ...s, photoDataUrl }));
+  };
+
   const handleDeleteStudent = (studentId: string) => {
     setStudents((prev) => {
       const next = prev.filter((s) => s.id !== studentId);
@@ -265,130 +767,207 @@ export default function App() {
       }
       return next;
     });
+    void deleteStudentInCloud(studentId).catch(() => undefined);
   };
 
   const handleVerifyGraduation = (studentId: string) => {
-    setStudents((prev) =>
-      prev.map((student) => {
-        if (student.id !== studentId || student.graduated) return student;
+    const current = studentsRef.current.find((s) => s.id === studentId);
+    if (!current || current.graduated) return;
+    const summary = getStudentLevelTaskSummary(current);
+    if (!summary.canGraduateLevel) {
+      return;
+    }
 
-        const passedLevel = student.level;
-        const passedScore = student.score;
-        const updatedScores: Record<number, number> = {
-          ...student.levelScores,
-          [passedLevel]: passedScore,
+    updateStudentAndSync(studentId, (student) => {
+      if (student.graduated) return student;
+
+      const passedLevel = student.level;
+      const passedScore = student.score;
+      const updatedScores: Record<number, number> = {
+        ...student.levelScores,
+        [passedLevel]: passedScore,
+      };
+
+      // Mark all tasks in passedLevel (including Project Lanjutan if present) as 'lulus'
+      const levelMeta = getLevelMeta(passedLevel);
+      const coreTexts =
+        levelMeta.practiceTasks?.map((t) => t.text) ?? levelMeta.practiceSteps;
+      const levelTexts = levelMeta.continuationProject
+        ? [
+            ...coreTexts,
+            `Project Lanjutan: ${levelMeta.continuationProject.title}`,
+          ]
+        : coreTexts;
+      const nextSubmissions: Record<string, StudentTaskSubmission> = {
+        ...(student.taskSubmissions ?? {}),
+      };
+      levelTexts.forEach((taskText, idx) => {
+        const key = `L${passedLevel}-S${idx}`;
+        const existing = nextSubmissions[key];
+        nextSubmissions[key] = {
+          level: passedLevel,
+          stepIndex: idx,
+          taskText,
+          status: 'lulus',
+          startedAt: existing?.startedAt,
+          submittedAt: existing?.submittedAt ?? new Date().toISOString(),
+          answerText: existing?.answerText,
+          workUrl: existing?.workUrl,
+          captureDataUrl: existing?.captureDataUrl,
+          driveFileUrl: existing?.driveFileUrl,
+          driveFolderUrl: existing?.driveFolderUrl,
         };
+      });
 
-        // Mark all tasks in passedLevel as 'lulus'
-        const levelMeta = getLevelMeta(passedLevel);
-        const levelTexts =
-          levelMeta.practiceTasks?.map((t) => t.text) ?? levelMeta.practiceSteps;
-        const nextSubmissions: Record<string, StudentTaskSubmission> = {
-          ...(student.taskSubmissions ?? {}),
-        };
-        levelTexts.forEach((taskText, idx) => {
-          const key = `L${passedLevel}-S${idx}`;
-          const existing = nextSubmissions[key];
-          nextSubmissions[key] = {
-            level: passedLevel,
-            stepIndex: idx,
-            taskText,
-            status: 'lulus',
-            startedAt: existing?.startedAt,
-            submittedAt: existing?.submittedAt ?? new Date().toISOString(),
-            answerText: existing?.answerText,
-            workUrl: existing?.workUrl,
-          };
-        });
-
-        if (passedLevel >= MAX_LEVEL) {
-          return {
-            ...student,
-            graduated: true,
-            levelScores: updatedScores,
-            taskSubmissions: nextSubmissions,
-            mentorNote: `Lulus seluruh 10 Level Program 3 Tahun dengan skor akhir ${passedScore}%. Portofolio web dan Capstone Project telah terverifikasi.`,
-            lastVerifiedAt: new Date().toISOString(),
-          };
-        }
-
-        const nextLevel = passedLevel + 1;
-        const nextLevelMeta = getLevelMeta(nextLevel);
-        const initialNextScore = 82;
+      if (passedLevel >= MAX_LEVEL) {
         return {
           ...student,
-          level: nextLevel,
-          score: initialNextScore,
-          levelScores: {
-            ...updatedScores,
-            [nextLevel]: initialNextScore,
-          },
+          graduated: true,
+          levelScores: updatedScores,
           taskSubmissions: nextSubmissions,
-          liveActivity: {
-            kind: 'idle',
-            label: 'Belum Mulai',
-            updatedAt: new Date().toISOString(),
-          },
-          mentorNote: `Lulus Level ${passedLevel} dengan skor ${passedScore}%. Kini melanjutkan praktik Level ${nextLevel} (${nextLevelMeta.title}).`,
+          mentorNote: `Lulus seluruh 11 Level (Level 0–10, 144 Pertemuan) Program 3 Tahun IDS Lab dengan skor akhir ${passedScore}%. Proyek Capstone dan Demo Day telah terverifikasi.`,
           lastVerifiedAt: new Date().toISOString(),
         };
-      })
-    );
+      }
+
+      const nextLevel = passedLevel + 1;
+      const nextLevelMeta = getLevelMeta(nextLevel);
+      const initialNextScore = 0;
+      return {
+        ...student,
+        level: nextLevel,
+        score: initialNextScore,
+        levelScores: {
+          ...updatedScores,
+          [nextLevel]: initialNextScore,
+        },
+        taskSubmissions: nextSubmissions,
+        liveActivity: {
+          kind: 'idle',
+          label: 'Belum Mulai',
+          updatedAt: new Date().toISOString(),
+        },
+        mentorNote: `Lulus Level ${passedLevel} dengan skor ${passedScore}%. Kini melanjutkan praktik Level ${nextLevel} (${nextLevelMeta.title}).`,
+        lastVerifiedAt: new Date().toISOString(),
+      };
+    });
 
     setTrackedStudentId(studentId);
   };
 
-  const handleAdjustScore = (studentId: string, delta: number) => {
-    setStudents((prev) =>
-      prev.map((student) => {
-        if (student.id !== studentId || student.graduated) return student;
-        const nextScore = Math.max(0, Math.min(100, student.score + delta));
-        return {
-          ...student,
-          score: nextScore,
-          levelScores: {
-            ...student.levelScores,
-            [student.level]: nextScore,
-          },
-        };
-      })
-    );
+  const handleSetScore = (studentId: string, nextScoreRaw: number) => {
+    const safeScore = Number.isFinite(nextScoreRaw)
+      ? Math.max(0, Math.min(100, Math.round(nextScoreRaw)))
+      : 0;
+    updateStudentAndSync(studentId, (student) => {
+      if (student.graduated) return student;
+      return {
+        ...student,
+        score: safeScore,
+        levelScores: {
+          ...student.levelScores,
+          [student.level]: safeScore,
+        },
+      };
+    });
   };
 
   const handleSaveTypingScore = (
     studentId: string,
     result: TypingSessionResult
   ) => {
-    setStudents((prev) =>
-      prev.map((student) => {
-        if (student.id !== studentId) return student;
-        return {
-          ...student,
-          bestTypingWpm: Math.max(student.bestTypingWpm ?? 0, result.wpm),
-          bestTypingScore: Math.max(student.bestTypingScore ?? 0, result.score),
-          lastTypingSession: result,
-          typingHistoryCount: (student.typingHistoryCount ?? 0) + 1,
-        };
-      })
-    );
+    updateStudentAndSync(studentId, (student) => ({
+      ...student,
+      bestTypingWpm: Math.max(student.bestTypingWpm ?? 0, result.wpm),
+      bestTypingScore: Math.max(student.bestTypingScore ?? 0, result.score),
+      lastTypingSession: result,
+      typingHistoryCount: (student.typingHistoryCount ?? 0) + 1,
+    }));
+    setTrackedStudentId(studentId);
+  };
+
+  const handleCompleteTypingTaskKey = (studentId: string, taskKey: string) => {
+    const now = new Date().toISOString();
+    updateStudentAndSync(studentId, (student) => {
+      const existing = student.typingCompletedKeys ?? [];
+      const nextKeys = existing.includes(taskKey)
+        ? existing
+        : [...existing, taskKey];
+      return {
+        ...student,
+        typingCompletedKeys: nextKeys,
+        lastSessionDate: getLocalDateKey(),
+        liveActivity: {
+          kind: 'idle',
+          label: `Latihan Ketik Selesai (${taskKey}) ✓`,
+          updatedAt: now,
+        },
+      };
+    });
+  };
+
+  const handleSaveQuizResult = (studentId: string, result: LevelQuizResult) => {
+    updateStudentAndSync(studentId, (student) => {
+      if (!student.graduated && result.level > student.level) {
+        return student;
+      }
+      const prevQuiz = student.quizResults?.[result.level];
+      const prevBonus = prevQuiz?.bonusPointsAwarded ?? 0;
+      const effectiveBonus = Math.max(prevBonus, result.bonusPointsAwarded);
+      const deltaBonus = Math.max(0, effectiveBonus - prevBonus);
+      const bestQuizRecord: LevelQuizResult =
+        prevQuiz && prevQuiz.score > result.score
+          ? { ...prevQuiz, bonusPointsAwarded: effectiveBonus }
+          : { ...result, bonusPointsAwarded: effectiveBonus };
+
+      const shouldApplyScore =
+        !student.graduated && result.level === student.level;
+      const autoTaskScore = computeAutoLevelTaskScore(
+        result.level,
+        student.taskSubmissions
+      );
+      const nextScore = shouldApplyScore
+        ? Math.min(
+            100,
+            Math.max(
+              student.score + deltaBonus,
+              autoTaskScore + effectiveBonus
+            )
+          )
+        : student.score;
+
+      return {
+        ...student,
+        score: nextScore,
+        levelScores: shouldApplyScore
+          ? { ...student.levelScores, [student.level]: nextScore }
+          : student.levelScores,
+        quizResults: {
+          ...student.quizResults,
+          [result.level]: bestQuizRecord,
+        },
+        liveActivity: {
+          kind: 'ready',
+          level: result.level,
+          stepIndex: 5,
+          label: `Kuis Level ${result.level} Selesai (${result.score}%)`,
+          updatedAt: result.completedAt,
+        },
+      };
+    });
     setTrackedStudentId(studentId);
   };
 
   const handleTypingStart = (studentId: string) => {
     const now = new Date().toISOString();
-    setStudents((prev) =>
-      prev.map((student) => {
-        if (student.id !== studentId) return student;
-        return {
-          ...student,
-          liveActivity: {
-            kind: 'typing',
-            label: 'Mengetik 10 Menit',
-            updatedAt: now,
-          },
-        };
-      })
-    );
+    updateStudentAndSync(studentId, (student) => ({
+      ...student,
+      liveActivity: {
+        kind: 'typing',
+        label: 'Mengetik 10 Menit',
+        updatedAt: now,
+      },
+    }));
   };
 
   const handleStartTask = (
@@ -397,43 +976,44 @@ export default function App() {
   ) => {
     const now = new Date().toISOString();
     const key = `L${params.level}-S${params.stepIndex}`;
-    setStudents((prev) =>
-      prev.map((student) => {
-        if (student.id !== studentId) return student;
-        const existing = student.taskSubmissions?.[key];
-        const curStatus = normalizeTaskStatus(existing?.status);
-        const nextStatus =
-          curStatus === 'siap_dinilai' ||
-          curStatus === 'lulus' ||
-          curStatus === 'pending_minggu_lalu'
-            ? curStatus
-            : 'sedang_dikerjakan';
-        return {
-          ...student,
-          lastSessionDate: getLocalDateKey(),
-          liveActivity: {
-            kind: 'working',
+    updateStudentAndSync(studentId, (student) => {
+      if (!student.graduated && params.level > student.level) {
+        return student;
+      }
+      const existing = student.taskSubmissions?.[key];
+      const curStatus = normalizeTaskStatus(existing?.status);
+      const nextStatus =
+        curStatus === 'siap_dinilai' ||
+        curStatus === 'lulus' ||
+        curStatus === 'pending_minggu_lalu'
+          ? curStatus
+          : 'sedang_dikerjakan';
+      return {
+        ...student,
+        lastSessionDate: getLocalDateKey(),
+        liveActivity: {
+          kind: 'working',
+          level: params.level,
+          stepIndex: params.stepIndex,
+          label: `Sedang Mengerjakan Tugas ${params.stepIndex + 1}`,
+          updatedAt: now,
+        },
+        taskSubmissions: {
+          ...student.taskSubmissions,
+          [key]: {
+            ...existing,
             level: params.level,
             stepIndex: params.stepIndex,
-            label: `Sedang Mengerjakan Tugas ${params.stepIndex + 1}`,
-            updatedAt: now,
+            taskText: params.taskText,
+            status: nextStatus,
+            startedAt: existing?.startedAt ?? now,
+            submittedAt: existing?.submittedAt,
+            answerText: existing?.answerText,
+            workUrl: existing?.workUrl,
           },
-          taskSubmissions: {
-            ...student.taskSubmissions,
-            [key]: {
-              level: params.level,
-              stepIndex: params.stepIndex,
-              taskText: params.taskText,
-              status: nextStatus,
-              startedAt: existing?.startedAt ?? now,
-              submittedAt: existing?.submittedAt,
-              answerText: existing?.answerText,
-              workUrl: existing?.workUrl,
-            },
-          },
-        };
-      })
-    );
+        },
+      };
+    });
   };
 
   const handleSubmitTaskWork = (
@@ -444,103 +1024,320 @@ export default function App() {
       taskText: string;
       answerText?: string;
       workUrl?: string;
+      captureDataUrl?: string;
+      driveFileUrl?: string;
+      driveFolderUrl?: string;
     }
   ) => {
     const now = new Date().toISOString();
     const key = `L${params.level}-S${params.stepIndex}`;
-    setStudents((prev) =>
-      prev.map((student) => {
-        if (student.id !== studentId) return student;
-        const existing = student.taskSubmissions?.[key];
-        return {
-          ...student,
-          lastSessionDate: getLocalDateKey(),
-          liveActivity: {
-            kind: 'ready',
-            level: params.level,
-            stepIndex: params.stepIndex,
-            label: `Siap Dinilai (Tugas ${params.stepIndex + 1})`,
-            updatedAt: now,
-          },
-          taskSubmissions: {
-            ...student.taskSubmissions,
-            [key]: {
-              level: params.level,
-              stepIndex: params.stepIndex,
-              taskText: params.taskText,
-              status: 'siap_dinilai',
-              startedAt: existing?.startedAt ?? now,
-              submittedAt: now,
-              answerText:
-                params.answerText !== undefined
-                  ? params.answerText
-                  : existing?.answerText,
-              workUrl:
-                params.workUrl !== undefined ? params.workUrl : existing?.workUrl,
-            },
-          },
-        };
-      })
-    );
+    updateStudentAndSync(studentId, (student) => {
+      if (!student.graduated && params.level > student.level) {
+        return student;
+      }
+      const existing = student.taskSubmissions?.[key];
+      const updatedSubmissions: Record<string, StudentTaskSubmission> = {
+        ...student.taskSubmissions,
+        [key]: {
+          level: params.level,
+          stepIndex: params.stepIndex,
+          taskText: params.taskText,
+          status: 'siap_dinilai',
+          startedAt: existing?.startedAt ?? now,
+          submittedAt: now,
+          answerText:
+            params.answerText !== undefined
+              ? params.answerText
+              : existing?.answerText,
+          workUrl:
+            params.workUrl !== undefined ? params.workUrl : existing?.workUrl,
+          captureDataUrl:
+            params.captureDataUrl !== undefined
+              ? params.captureDataUrl
+              : existing?.captureDataUrl,
+          driveFileUrl:
+            params.driveFileUrl !== undefined
+              ? params.driveFileUrl
+              : existing?.driveFileUrl,
+          driveFolderUrl:
+            params.driveFolderUrl !== undefined
+              ? params.driveFolderUrl
+              : existing?.driveFolderUrl,
+        },
+      };
+      const shouldApplyScore =
+        !student.graduated && params.level === student.level;
+      const autoTaskScore = computeAutoLevelTaskScore(
+        params.level,
+        updatedSubmissions
+      );
+      const quizBonus =
+        student.quizResults?.[params.level]?.bonusPointsAwarded ?? 0;
+      const nextScore = shouldApplyScore
+        ? Math.min(100, Math.max(student.score, autoTaskScore + quizBonus))
+        : student.score;
+      return {
+        ...student,
+        lastSessionDate: getLocalDateKey(),
+        score: nextScore,
+        levelScores: shouldApplyScore
+          ? { ...student.levelScores, [params.level]: nextScore }
+          : student.levelScores,
+        liveActivity: {
+          kind: 'ready',
+          level: params.level,
+          stepIndex: params.stepIndex,
+          label: `Siap Dinilai (Tugas ${params.stepIndex + 1})`,
+          updatedAt: now,
+        },
+        taskSubmissions: updatedSubmissions,
+      };
+    });
   };
 
   const handleMarkSessionPending = (studentId: string) => {
     const todayKey = getLocalDateKey();
-    setStudents((prev) =>
-      prev.map((student) =>
-        student.id === studentId
-          ? markUnpassedTasksAsPending(student, todayKey)
-          : student
-      )
+    updateStudentAndSync(studentId, (student) =>
+      markUnpassedTasksAsPending(student, todayKey)
     );
+  };
+
+  const handleRequestMentorHelp = (
+    studentId: string,
+    params: { code: string; taskTitle: string; note?: string }
+  ) => {
+    const now = new Date().toISOString();
+    updateStudentAndSync(studentId, (student) => ({
+      ...student,
+      liveActivity: {
+        kind: 'help',
+        level: student.level,
+        label: `Tanya Mentor · ${params.code}`,
+        updatedAt: now,
+      },
+      helpRequest: {
+        code: params.code,
+        taskTitle: params.taskTitle,
+        note: params.note?.trim() || undefined,
+        requestedAt: now,
+      },
+    }));
+  };
+
+  const handleResolveMentorHelp = (studentId: string) => {
+    updateStudentAndSync(studentId, (student) => ({
+      ...student,
+      helpRequest: undefined,
+      liveActivity:
+        student.liveActivity?.kind === 'help'
+          ? {
+              kind: 'idle',
+              label: 'Sudah Dibantu Mentor ✓',
+              updatedAt: new Date().toISOString(),
+            }
+          : student.liveActivity,
+    }));
+  };
+
+  const handleVerifyStudentTask = (
+    studentId: string,
+    level: number,
+    stepIndex: number
+  ) => {
+    const now = new Date().toISOString();
+    const key = `L${level}-S${stepIndex}`;
+    updateStudentAndSync(studentId, (student) => {
+      const existing = student.taskSubmissions?.[key];
+      const levelMeta = getLevelMeta(level);
+      const fallbackText =
+        levelMeta.practiceTasks?.[stepIndex]?.text ??
+        levelMeta.practiceSteps[stepIndex] ??
+        `Tugas ${stepIndex + 1}`;
+      const updatedSubmissions: Record<string, StudentTaskSubmission> = {
+        ...student.taskSubmissions,
+        [key]: {
+          ...existing,
+          level,
+          stepIndex,
+          taskText: existing?.taskText ?? fallbackText,
+          status: 'lulus',
+          startedAt: existing?.startedAt ?? now,
+          submittedAt: existing?.submittedAt ?? now,
+        },
+      };
+      const shouldApplyScore = !student.graduated && level === student.level;
+      const autoTaskScore = computeAutoLevelTaskScore(
+        level,
+        updatedSubmissions
+      );
+      const quizBonus = student.quizResults?.[level]?.bonusPointsAwarded ?? 0;
+      const nextScore = shouldApplyScore
+        ? Math.min(100, Math.max(student.score, autoTaskScore + quizBonus))
+        : student.score;
+      return {
+        ...student,
+        score: nextScore,
+        levelScores: shouldApplyScore
+          ? { ...student.levelScores, [level]: nextScore }
+          : student.levelScores,
+        lastVerifiedAt: now,
+        liveActivity: {
+          kind: 'idle',
+          label: `Tugas ${stepIndex + 1} Terverifikasi ✓ · Lanjut Tugas Berikutnya`,
+          updatedAt: now,
+        },
+        taskSubmissions: updatedSubmissions,
+      };
+    });
+  };
+
+  const handleVerifyAllReadyTasks = (studentId: string) => {
+    const now = new Date().toISOString();
+    updateStudentAndSync(studentId, (student) => {
+      const updatedSubmissions: Record<string, StudentTaskSubmission> = {
+        ...(student.taskSubmissions ?? {}),
+      };
+      let verifiedCount = 0;
+      Object.entries(updatedSubmissions).forEach(([k, sub]) => {
+        const st = normalizeTaskStatus(sub.status);
+        if (st === 'siap_dinilai' || st === 'pending_minggu_lalu') {
+          updatedSubmissions[k] = {
+            ...sub,
+            status: 'lulus',
+            submittedAt: sub.submittedAt ?? now,
+          };
+          verifiedCount += 1;
+        }
+      });
+      if (verifiedCount === 0) return student;
+      const autoTaskScore = computeAutoLevelTaskScore(
+        student.level,
+        updatedSubmissions
+      );
+      const quizBonus =
+        student.quizResults?.[student.level]?.bonusPointsAwarded ?? 0;
+      const nextScore = student.graduated
+        ? student.score
+        : Math.min(100, Math.max(student.score, autoTaskScore + quizBonus));
+      return {
+        ...student,
+        score: nextScore,
+        levelScores: student.graduated
+          ? student.levelScores
+          : { ...student.levelScores, [student.level]: nextScore },
+        lastVerifiedAt: now,
+        liveActivity: {
+          kind: 'idle',
+          label: `${verifiedCount} Tugas Terverifikasi Mentor ✓`,
+          updatedAt: now,
+        },
+        taskSubmissions: updatedSubmissions,
+      };
+    });
+  };
+
+  const handleSelectPublicSection = (section?: PublicSectionKey | null) => {
+    setActivePage('public');
+    const resolved = section ?? null;
+    setOpenPublicSection(resolved);
+
+    if (resolved) {
+      setTimeout(() => {
+        const el = document.getElementById('active-menu-panel');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 80);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleOpenSignIn = (role: UserRole) => {
+    setLoginRoleIntent(role);
+    setActivePage('lab');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleViewParentsReport = (studentId: string) => {
     setTrackedStudentId(studentId);
-    setActivePage('parents');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    handleSelectPublicSection('detail-progress-level');
+  };
+
+  const handleSendChatMessage = (roomId: string, text: string) => {
+    if (!user) return;
+    const isTester = isExclusiveTester(user);
+    if (user.role !== 'mentor' && !currentLabStudent && !isTester) return;
+    const msg: ChatRoomMessage = {
+      id: `chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      roomId,
+      senderId: isTester && !user.studentRecordId ? user.id : (currentLabStudent?.id ?? user.id),
+      senderName:
+        isTester && !user.studentRecordId
+          ? user.name || 'Siswa Uji Batch 10'
+          : (currentLabStudent?.name ?? user.name),
+      senderRole: user.role,
+      senderBatch: isTester && !user.studentRecordId ? 10 : (currentLabStudent?.batch ?? user.batch),
+      senderPc: currentLabStudent?.pcNumber,
+      senderLevel: currentLabStudent?.level ?? (isTester ? 0 : undefined),
+      senderPhotoUrl: currentLabStudent?.photoDataUrl,
+      text: text.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    setChatMessages((prev) => [...prev, msg]);
+    void createChatMessageInCloud(msg).catch(() => undefined);
+  };
+
+  const handleDeleteChatMessage = (messageId: string) => {
+    setChatMessages((prev) => prev.filter((m) => m.id !== messageId));
+    void deleteChatMessageInCloud(messageId).catch(() => undefined);
+  };
+
+  const handleClearChatRoom = (_roomId: string) => {
+    const ids = chatMessagesRef.current.map((m) => m.id);
+    setChatMessages([]);
+    void clearChatMessagesInCloud(ids).catch(() => undefined);
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#131314] text-[#1E293B] dark:text-[#E3E3E3]">
-      {/* Unified Persistent Top Bar: Umum · Orang Tua · Lab Praktik */}
+      {/* Unified Persistent Top Bar: Left Main Menu + Right Live Clock & Icon Mode Switch */}
       <TopBar
         activePage={activePage}
+        activeSection={openPublicSection}
         user={user}
+        activeLabMenu={activeLabMenu}
+        pendingApplicantsCount={applicants.length}
         theme={theme}
-        onSelectPage={(page) => {
-          setActivePage(page);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
+        onGoToPublic={() => handleSelectPublicSection(null)}
+        onSelectPublicSection={handleSelectPublicSection}
+        onSelectLabMenu={setActiveLabMenu}
+        onSwitchRole={handleSwitchRole}
+        onLogout={handleLogout}
         onToggleTheme={toggleTheme}
-        onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
       />
 
-      {/* BAGIAN 1: Halaman Umum (Akses Terbuka Tanpa Login) */}
-      {activePage === 'general' && (
+      {(storageWarning || cloudSyncWarning) && (
+        <div
+          role="alert"
+          className="bg-amber-50 dark:bg-amber-950/50 border-b border-amber-300/70 dark:border-amber-500/30 px-5 py-2.5 text-center text-xs font-medium text-amber-900 dark:text-amber-200"
+        >
+          {storageWarning || cloudSyncWarning}
+        </div>
+      )}
+
+      {/* BAGIAN 1: Halaman Utama Info Publik (Default Beranda, Menu Terbuka Saat Diklik) */}
+      {activePage === 'public' && (
         <main className="flex-1">
           <GeneralView
             students={students}
-            onGoToParents={() => {
-              setActivePage('parents');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onGoToLab={() => {
-              setActivePage('lab');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          />
-        </main>
-      )}
-
-      {/* BAGIAN 2: Halaman Orang Tua (Akses Terbuka Tanpa Login Khusus) */}
-      {activePage === 'parents' && (
-        <main className="flex-1">
-          <ParentsPortalView
-            students={students}
             trackedStudentId={trackedStudentId}
+            user={user}
+            openSection={openPublicSection}
+            onSelectSection={handleSelectPublicSection}
             onSelectTrackedStudent={setTrackedStudentId}
-            onGoToLab={() => {
+            onSignIn={handleOpenSignIn}
+            onOpenLab={() => {
               setActivePage('lab');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
@@ -548,13 +1345,32 @@ export default function App() {
         </main>
       )}
 
-      {/* BAGIAN 3: Halaman Lab Praktik (Login Akun Google / OTP) */}
+      {/* BAGIAN 2: Halaman Sign In & Lab Praktik (Siswa Terdaftar & Mentor) */}
       {activePage === 'lab' && !user && (
-        <main className="flex-1">
-          <LoginView
-            students={students}
-            onAuthenticated={handleAuthenticated}
-          />
+        <main className="relative flex-1">
+          <div
+            aria-hidden="true"
+            className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
+          >
+            <img
+              src="/ids-samurai-wallpaper.jpg"
+              alt=""
+              className="w-full h-full object-cover object-right opacity-70 dark:opacity-45 select-none"
+            />
+            <div className="absolute inset-0 bg-[#F8FAFC]/82 dark:bg-[#0B0F1A]/82 backdrop-blur-[2px]" />
+          </div>
+          <div className="relative z-10">
+            <LoginView
+              students={students}
+              existingApplicantEmails={applicants.map((a) => a.email)}
+              allowNewRegistration={allowNewRegistration}
+              registrationLocked={registrationMode === 'locked'}
+              initialRole={loginRoleIntent}
+              onAuthenticated={handleAuthenticated}
+              onSubmitApplicant={handleSubmitApplicant}
+              onBackToPublic={() => handleSelectPublicSection(null)}
+            />
+          </div>
         </main>
       )}
 
@@ -571,20 +1387,21 @@ export default function App() {
       )}
 
       {activePage === 'lab' && user && !needsStudentOnboarding && (
-        <div className="flex-1 flex min-w-0">
-          <Sidebar
-            user={user}
-            activeMenu={activeLabMenu}
-            collapsed={sidebarCollapsed}
-            mobileOpen={mobileSidebarOpen}
-            onSelectMenu={setActiveLabMenu}
-            onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-            onCloseMobile={() => setMobileSidebarOpen(false)}
-            onSwitchRole={handleSwitchRole}
-            onLogout={handleLogout}
-          />
+        <main className="flex-1 min-w-0 w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+            {activeLabMenu === 'owner-dashboard' && (
+              <OwnerOverviewView
+                students={students}
+                applicants={applicants}
+                allowNewRegistration={allowNewRegistration}
+                onToggleAllowRegistration={handleToggleAllowRegistration}
+                onOpenApplicants={() => setActiveLabMenu('applicants')}
+                onOpenMentorPanel={(batchFilter) => {
+                  setMentorBatchFilter(batchFilter ?? 'all');
+                  setActiveLabMenu('mentor');
+                }}
+              />
+            )}
 
-          <main className="flex-1 min-w-0 w-full max-w-6xl mx-auto px-5 sm:px-8 lg:px-10 py-8 sm:py-10">
             {activeLabMenu === 'practice' && (
               <DashboardView
                 user={user}
@@ -594,11 +1411,32 @@ export default function App() {
                 onStartTask={handleStartTask}
                 onSubmitTaskWork={handleSubmitTaskWork}
                 onSaveTypingScore={handleSaveTypingScore}
+                onCompleteTypingGate={handleCompleteTypingTaskKey}
+                onSaveQuizResult={handleSaveQuizResult}
+                onRequestMentorHelp={handleRequestMentorHelp}
                 onOpenMentorPanel={() => setActiveLabMenu('mentor')}
-                onOpenAddStudent={() => setActiveLabMenu('add-student')}
                 onOpenSchedule={() => setActiveLabMenu('schedule')}
+                onOpenLibrary={() => setActiveLabMenu('library')}
               />
             )}
+
+            {activeLabMenu === 'library' && (
+              <DigitalLibraryView
+                activeLevel={currentLabStudent?.level ?? 0}
+                allowAllLevels={
+                  user.role === 'mentor' ||
+                  user.batch === 'test' ||
+                  user.batch === 10 ||
+                  Boolean(user.canUseMentorTools) ||
+                  Boolean(currentLabStudent?.graduated)
+                }
+                canManageBooks={
+                  user.role === 'mentor' || Boolean(user.canUseMentorTools)
+                }
+              />
+            )}
+
+            {activeLabMenu === 'english' && <EnglishView />}
 
             {activeLabMenu === 'schedule' && (
               <ScheduleView
@@ -612,34 +1450,59 @@ export default function App() {
               />
             )}
 
+            {activeLabMenu === 'certificates' && (
+              <CertificatesView
+                user={user}
+                currentStudent={currentLabStudent}
+                allStudents={students}
+                onUpdateStudentPhoto={handleUpdateStudentPhoto}
+              />
+            )}
+
+            {activeLabMenu === 'chat' && (
+              <ChatRoomView
+                user={user}
+                currentStudent={currentLabStudent}
+                students={students}
+                messages={chatMessages}
+                onSendMessage={handleSendChatMessage}
+                onDeleteMessage={handleDeleteChatMessage}
+                onClearRoom={handleClearChatRoom}
+              />
+            )}
+
             {activeLabMenu === 'mentor' && (
               <StudentsView
                 userRole={user.role}
                 students={students}
                 initialBatchFilter={mentorBatchFilter}
+                allowNewRegistration={allowNewRegistration}
+                onToggleAllowRegistration={handleToggleAllowRegistration}
                 onVerifyGraduation={handleVerifyGraduation}
-                onAdjustScore={handleAdjustScore}
+                onVerifyStudentTask={handleVerifyStudentTask}
+                onVerifyAllReadyTasks={handleVerifyAllReadyTasks}
+                onSetScore={handleSetScore}
                 onMarkSessionPending={handleMarkSessionPending}
+                onResolveMentorHelp={handleResolveMentorHelp}
                 onDeleteStudent={handleDeleteStudent}
                 onSwitchToMentor={() => handleSwitchRole('mentor')}
-                onOpenAddStudent={() => setActiveLabMenu('add-student')}
+                onOpenApplicants={() => setActiveLabMenu('applicants')}
                 onViewPublicReport={handleViewParentsReport}
               />
             )}
 
-            {activeLabMenu === 'add-student' && (
-              <AddStudentView
-                userRole={user.role}
-                defaultBatch={user.batch === 'test' ? 1 : user.batch}
+            {activeLabMenu === 'applicants' && (
+              <ApplicantsView
+                applicants={applicants}
                 students={students}
-                onAddStudent={handleAddStudent}
-                onSwitchToMentor={() => handleSwitchRole('mentor')}
-                onGoToMentorList={() => setActiveLabMenu('mentor')}
+                onVerifyApplicant={handleVerifyApplicant}
+                onAssignApplicantToBatch={handleAssignApplicantToBatch}
+                onDeleteApplicant={handleDeleteApplicant}
                 onViewPublicReport={handleViewParentsReport}
+                onDeleteStudent={handleDeleteStudent}
               />
             )}
-          </main>
-        </div>
+        </main>
       )}
     </div>
   );

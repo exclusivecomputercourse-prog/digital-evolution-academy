@@ -110,7 +110,11 @@ export const PassfotoPicker: React.FC<PassfotoPickerProps> = ({
   return (
     <div className="space-y-3">
       <label className="block text-xs font-semibold text-slate-600 dark:text-neutral-300">
-        Passfoto Siswa (3×4)
+        Passfoto Siswa (3×4){' '}
+        <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>{' '}
+        <span className="font-normal text-[11px] text-slate-400 dark:text-neutral-500">
+          (Untuk KTS/KTM)
+        </span>
       </label>
 
       <div className="w-full max-w-[230px] aspect-[3/4] rounded-2xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#131314] overflow-hidden flex flex-col items-center justify-center relative">
