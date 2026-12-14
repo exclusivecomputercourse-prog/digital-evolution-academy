@@ -46,20 +46,21 @@ export function compressPassfoto(file: File): Promise<string> {
   });
 }
 
-/**
- * Compresses a pasted/uploaded screenshot capture proportionally (max width 1280px)
- * so it uploads fast to Google Drive and remains light inside browser storage.
- */
-export function compressTaskCapture(fileOrBlob: File | Blob): Promise<string> {
+function compressImageProportionally(
+  fileOrBlob: File | Blob,
+  maxWidth: number,
+  maxHeight: number,
+  quality: number,
+  errorLabel: string
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Gagal membaca gambar capture.'));
+    reader.onerror = () => reject(new Error(`Gagal membaca ${errorLabel}.`));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error('Format gambar capture tidak valid.'));
+      img.onerror = () =>
+        reject(new Error(`Format ${errorLabel} tidak valid.`));
       img.onload = () => {
-        const maxWidth = 1280;
-        const maxHeight = 960;
         const scale = Math.min(
           1,
           maxWidth / Math.max(1, img.width),
@@ -80,12 +81,42 @@ export function compressTaskCapture(fileOrBlob: File | Blob): Promise<string> {
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, targetW, targetH);
         ctx.drawImage(img, 0, 0, targetW, targetH);
-        resolve(canvas.toDataURL('image/jpeg', 0.8));
+        resolve(canvas.toDataURL('image/jpeg', quality));
       };
       img.src = String(reader.result);
     };
     reader.readAsDataURL(fileOrBlob);
   });
+}
+
+/**
+ * Compresses a pasted/uploaded screenshot capture proportionally (max width 1280px)
+ * so it uploads fast to Google Drive and remains light inside browser storage.
+ */
+export function compressTaskCapture(fileOrBlob: File | Blob): Promise<string> {
+  return compressImageProportionally(
+    fileOrBlob,
+    1280,
+    960,
+    0.8,
+    'gambar capture'
+  );
+}
+
+/**
+ * Compresses an uploaded bank transfer receipt proportionally so it remains readable
+ * while staying compact enough for Cloud Firestore synchronization.
+ */
+export function compressTransferProof(
+  fileOrBlob: File | Blob
+): Promise<string> {
+  return compressImageProportionally(
+    fileOrBlob,
+    960,
+    960,
+    0.78,
+    'bukti transfer'
+  );
 }
 
 /**

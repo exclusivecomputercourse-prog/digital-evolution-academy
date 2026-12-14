@@ -97,13 +97,13 @@ function formatActiveTime(date: Date): string {
 
 export const TopBar: React.FC<TopBarProps> = ({
   activePage,
-  activeSection,
+  activeSection: _activeSection,
   user,
   activeLabMenu = 'owner-dashboard',
   pendingApplicantsCount = 0,
   theme,
   onGoToPublic,
-  onSelectPublicSection,
+  onSelectPublicSection: _onSelectPublicSection,
   onSelectLabMenu,
   onSwitchRole,
   onLogout,
@@ -165,15 +165,6 @@ export const TopBar: React.FC<TopBarProps> = ({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const publicLinks: Array<{ label: string; sectionKey: PublicSectionKey | null }> = [
-    { label: 'Home', sectionKey: null },
-    { label: 'Curriculum', sectionKey: 'kurikulum' },
-    { label: 'Students', sectionKey: 'daftar-siswa' },
-    { label: 'Facilities', sectionKey: 'fasilitas' },
-    { label: 'Mentors', sectionKey: 'mentor' },
-    { label: 'Progress', sectionKey: 'detail-progress-level' },
-  ];
-
   const isPublic = activePage === 'public';
   const isLabAuthenticated = activePage === 'lab' && Boolean(user);
   const labItems =
@@ -186,7 +177,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         isPublic ? 'fixed top-0 inset-x-0' : 'sticky top-0'
       } z-40 h-20 transition-colors duration-200 ${
         isTransparentHeroBar
-          ? 'bg-transparent border-b border-transparent'
+          ? 'bg-gradient-to-b from-black/55 via-black/25 to-transparent border-b border-transparent'
           : !isScrolled
             ? 'bg-[#F8FAFC] dark:bg-[#131314] border-b border-transparent'
             : 'bg-[#F8FAFC]/95 dark:bg-[#131314]/95 backdrop-blur-md border-b border-slate-200/70 dark:border-white/[0.06]'
@@ -211,35 +202,31 @@ export const TopBar: React.FC<TopBarProps> = ({
           )}
 
           {isPublic ? (
-            <nav
-              aria-label="Navigasi Landing Page"
-              className="flex items-center gap-5 sm:gap-7 overflow-x-auto"
+            <button
+              type="button"
+              onClick={onGoToPublic}
+              aria-label="Kembali ke Halaman Home IDS World"
+              className="inline-flex items-center gap-2.5 group cursor-pointer focus:outline-none py-1"
             >
-              {publicLinks.map((item) => {
-                const isActive = activeSection === item.sectionKey;
-                return (
-                  <button
-                    key={item.label}
-                    type="button"
-                    onClick={() => onSelectPublicSection(item.sectionKey)}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`relative py-2 text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap ${
-                      isActive
-                        ? 'font-bold text-[#C81E1E] dark:text-[#F59E0B]'
-                        : 'font-medium text-slate-700 hover:text-[#0F172A] dark:text-neutral-300 dark:hover:text-white'
-                    }`}
-                  >
-                    <span>{item.label}</span>
-                    {isActive && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#C81E1E] dark:bg-[#F59E0B]"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
+              <img
+                src={
+                  isTransparentHeroBar || theme === 'dark'
+                    ? '/ids-symbol-dark.png'
+                    : '/ids-symbol-light.png'
+                }
+                alt="Logo IDS"
+                className="h-8 w-auto object-contain transition-transform duration-150 group-hover:scale-105"
+              />
+              <span
+                className={`text-xs font-mono font-bold tracking-[0.26em] uppercase transition-colors ${
+                  isTransparentHeroBar
+                    ? 'text-white/90 group-hover:text-white'
+                    : 'text-[#1E293B] dark:text-white group-hover:text-[#C81E1E] dark:group-hover:text-[#E5B94C]'
+                }`}
+              >
+                IDS WORLD
+              </span>
+            </button>
           ) : (
             <div className="flex items-center gap-3 lg:gap-4 min-w-0 flex-1">
               <button
@@ -350,9 +337,19 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           <div
             aria-label="Hari, tanggal, dan jam aktif"
-            className="h-9 px-2 inline-flex items-center gap-2 text-xs font-medium text-[#1E293B] dark:text-neutral-200"
+            className={`h-9 px-2 inline-flex items-center gap-2 text-xs font-medium ${
+              isTransparentHeroBar
+                ? 'text-white/90'
+                : 'text-[#1E293B] dark:text-neutral-200'
+            }`}
           >
-            <Calendar className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C] shrink-0" />
+            <Calendar
+              className={`w-3.5 h-3.5 shrink-0 ${
+                isTransparentHeroBar
+                  ? 'text-[#F59E0B]'
+                  : 'text-[#C81E1E] dark:text-[#E5B94C]'
+              }`}
+            />
             <span className="hidden 2xl:inline whitespace-nowrap">
               {formatIndonesianDate(now)}
             </span>
@@ -361,9 +358,19 @@ export const TopBar: React.FC<TopBarProps> = ({
             </span>
             <span
               aria-hidden="true"
-              className="h-3.5 w-px bg-slate-300/60 dark:bg-white/20 shrink-0"
+              className={`h-3.5 w-px shrink-0 ${
+                isTransparentHeroBar
+                  ? 'bg-white/25'
+                  : 'bg-slate-300/60 dark:bg-white/20'
+              }`}
             />
-            <span className="inline-flex items-center gap-1.5 font-mono font-semibold tabular-nums text-[#C81E1E] dark:text-[#E5B94C] whitespace-nowrap">
+            <span
+              className={`inline-flex items-center gap-1.5 font-mono font-semibold tabular-nums whitespace-nowrap ${
+                isTransparentHeroBar
+                  ? 'text-[#F59E0B]'
+                  : 'text-[#C81E1E] dark:text-[#E5B94C]'
+              }`}
+            >
               <Clock className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
               <span>{formatActiveTime(now)}</span>
             </span>
@@ -382,7 +389,11 @@ export const TopBar: React.FC<TopBarProps> = ({
             </button>
           )}
 
-          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+          <ThemeToggle
+            theme={theme}
+            onToggle={onToggleTheme}
+            onDarkSurface={isTransparentHeroBar}
+          />
         </div>
       </div>
 

@@ -3,6 +3,7 @@ export type ThemeMode = 'light' | 'dark';
 export type AppPage = 'public' | 'lab';
 
 export type PublicSectionKey =
+  | 'visi-misi'
   | 'kurikulum'
   | 'daftar-siswa'
   | 'fasilitas'
@@ -386,6 +387,8 @@ export interface LevelQuizResult {
   completedAt: string;
 }
 
+export type LearningMode = 'online' | 'offline';
+
 export interface StudentRecord {
   id: string;
   studentCode: string; // e.g. IDS-2026-0001
@@ -420,6 +423,15 @@ export interface StudentRecord {
   quizResults?: Record<number, LevelQuizResult>;
   lastSessionDate?: string; // YYYY-MM-DD of the most recent active lab session
   attendanceDates?: string[]; // Unique YYYY-MM-DD dates when student logged in
+  accessPin?: string; // 6-digit personal dashboard PIN created by student
+  learningMode?: LearningMode;
+  monthlyFee?: number;
+  transferProofDataUrl?: string;
+  transferUploadedAt?: string;
+  subscriptionStartDate?: string;
+  subscriptionExpiresAt?: string;
+  agreedToTerms?: boolean;
+  agreedMonthlyFee?: boolean;
   createdAt: string;
 }
 
@@ -452,6 +464,14 @@ export interface ApplicantRecord {
   email: string;
   phoneNumber: string;
   photoDataUrl?: string;
+  learningMode?: LearningMode;
+  monthlyFee?: number;
+  transferProofDataUrl?: string;
+  transferUploadedAt?: string;
+  subscriptionStartDate?: string;
+  subscriptionExpiresAt?: string;
+  agreedToTerms?: boolean;
+  agreedMonthlyFee?: boolean;
   submittedAt: string;
   verificationStatus?: 'pending' | 'verified';
   verifiedAt?: string;
@@ -471,6 +491,14 @@ export interface NewStudentInput {
   email: string;
   phoneNumber: string;
   photoDataUrl?: string;
+  learningMode?: LearningMode;
+  monthlyFee?: number;
+  transferProofDataUrl?: string;
+  transferUploadedAt?: string;
+  subscriptionStartDate?: string;
+  subscriptionExpiresAt?: string;
+  agreedToTerms?: boolean;
+  agreedMonthlyFee?: boolean;
   batch: BatchNumber;
   pcNumber: number;
   initialLevel: number;

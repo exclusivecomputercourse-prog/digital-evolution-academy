@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -9,6 +10,7 @@ import {
   MessageCircle,
   Phone,
   Search,
+  Users,
 } from 'lucide-react';
 import {
   ACADEMY_CONTACT,
@@ -30,6 +32,8 @@ interface ParentsPortalViewProps {
   trackedStudentId: string | null;
   onSelectTrackedStudent: (studentId: string) => void;
   embedded?: boolean;
+  initialViewMode?: 'list' | 'report';
+  viewResetKey?: number;
 }
 
 function getInitials(name: string): string {
@@ -46,9 +50,28 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
   trackedStudentId,
   onSelectTrackedStudent,
   embedded = false,
+  initialViewMode = 'list',
+  viewResetKey = 0,
 }) => {
   const [searchInput, setSearchInput] = useState('');
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'list' | 'report'>(initialViewMode);
+  const [listQuery, setListQuery] = useState('');
+
+  useEffect(() => {
+    setViewMode(initialViewMode);
+    setSearchError(null);
+  }, [initialViewMode, viewResetKey]);
+
+  const filteredActiveStudents = useMemo(() => {
+    const q = listQuery.trim().toLowerCase();
+    if (!q) return students;
+    return students.filter((s) =>
+      [s.name, s.schoolOrigin, s.studentCode, s.email, s.batch]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
+    );
+  }, [students, listQuery]);
 
   const trackedStudent = useMemo<StudentRecord | null>(() => {
     if (students.length === 0) return null;
@@ -169,6 +192,140 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
             </span>
           </div>
         )}
+        {viewMode === 'list' ? (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="space-y-1">
+                <h2 className="text-base sm:text-lg font-bold text-[#1E293B] dark:text-white">
+                  Siswa Aktif IDS Lab
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 tabular-nums">
+                  Menampilkan{' '}
+                  <strong className="font-semibold text-[#1E293B] dark:text-white">
+                    {filteredActiveStudents.length}
+                  </strong>{' '}
+                  dari {students.length} siswa aktif · Klik kartu siswa untuk melihat rapor progress level &amp; evaluasi mentor.
+                </p>
+              </div>
+
+              <div className="relative w-full sm:w-80 shrink-0">
+                <Search className="w-4 h-4 text-slate-400 dark:text-neutral-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={listQuery}
+                  onChange={(e) => setListQuery(e.target.value)}
+                  placeholder="Cari nama siswa, sekolah, atau ID Lab..."
+                  aria-label="Cari siswa aktif"
+                  className="w-full h-10 pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                />
+              </div>
+            </div>
+
+            {students.length === 0 ? (
+              <div className="rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.08] p-10 text-center space-y-2.5">
+                <div className="w-11 h-11 rounded-full bg-white dark:bg-[#1E1F20] text-slate-400 dark:text-neutral-500 flex items-center justify-center mx-auto border border-slate-200/80 dark:border-white/10">
+                  <Users className="w-5 h-5" />
+                </div>
+                <p className="text-sm font-semibold text-[#1E293B] dark:text-white">
+                  Belum ada siswa aktif terdaftar
+                </p>
+                <p className="text-xs text-slate-500 dark:text-neutral-400 max-w-md mx-auto">
+                  Data siswa aktif akan tampil otomatis di sini setelah pendaftaran disetujui dan profil dilengkapi.
+                </p>
+              </div>
+            ) : filteredActiveStudents.length === 0 ? (
+              <div className="rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.08] p-8 text-center space-y-2.5">
+                <p className="text-sm font-semibold text-[#1E293B] dark:text-white">
+                  Siswa aktif tidak ditemukan
+                </p>
+                <p className="text-xs text-slate-500 dark:text-neutral-400">
+                  Coba kata kunci nama, asal sekolah, atau Nomor ID Lab yang lain.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setListQuery('')}
+                  className="h-9 px-4 rounded-xl bg-slate-900 dark:bg-white/10 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Tampilkan Semua Siswa Aktif
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {filteredActiveStudents.map((stu) => {
+                  const isSelected = stu.id === trackedStudent?.id;
+                  return (
+                    <button
+                      key={stu.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectTrackedStudent(stu.id);
+                        setViewMode('report');
+                        setSearchError(null);
+                      }}
+                      className={`group rounded-2xl bg-slate-50/70 hover:bg-white dark:bg-[#131314] dark:hover:bg-[#18191B] border p-5 flex flex-col items-center text-center gap-3 transition-all cursor-pointer ${
+                        isSelected
+                          ? 'border-[#C81E1E] dark:border-[#E5B94C] ring-2 ring-[#C81E1E]/15 dark:ring-[#E5B94C]/20'
+                          : 'border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20'
+                      }`}
+                    >
+                      {stu.photoDataUrl ? (
+                        <img
+                          src={stu.photoDataUrl}
+                          alt={`Foto ${stu.name}`}
+                          referrerPolicy="no-referrer"
+                          className="w-16 h-16 rounded-full object-cover border-2 border-slate-200/80 dark:border-white/15 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-16 h-16 rounded-full bg-[#C81E1E]/[0.09] dark:bg-[#E5B94C]/[0.15] border-2 border-[#C81E1E]/20 dark:border-[#E5B94C]/30 text-sm font-bold text-[#B91C1C] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
+                          {getInitials(stu.name)}
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5 min-w-0 w-full">
+                        <h3 className="text-sm font-bold text-[#1E293B] dark:text-white leading-snug truncate">
+                          {stu.name}
+                        </h3>
+                        <p className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
+                          {stu.schoolOrigin || '-'}
+                        </p>
+                        <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
+                          <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] font-mono text-[11px] font-semibold text-[#C81E1E] dark:text-[#E5B94C] tabular-nums">
+                            {stu.studentCode || '-'}
+                          </span>
+                          <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold tabular-nums">
+                            Batch {stu.batch} · Lvl {stu.level}
+                          </span>
+                        </div>
+                      </div>
+
+                      <span className="text-[11px] font-semibold text-[#C81E1E] dark:text-[#E5B94C] opacity-80 group-hover:opacity-100 transition-opacity">
+                        Lihat Progress →
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMode('list');
+                  setSearchError(null);
+                }}
+                className="inline-flex items-center gap-2 h-9 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#131314] dark:hover:bg-white/[0.08] border border-slate-200/80 dark:border-white/10 text-xs font-semibold text-[#1E293B] dark:text-neutral-200 transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Daftar Siswa Aktif ({students.length})</span>
+              </button>
+              <span className="text-xs text-slate-400 dark:text-neutral-500">
+                Rapor Progress Level &amp; Evaluasi Mentor
+              </span>
+            </div>
+
         {/* Search Form & Quick Pickers */}
         <div className="space-y-3.5">
           <form
@@ -655,6 +812,8 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
                 </div>
               )}
             </div>
+          </div>
+        )}
           </div>
         )}
       </section>

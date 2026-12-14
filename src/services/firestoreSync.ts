@@ -53,6 +53,7 @@ export function prepareApplicantForCloud(
   return stripUndefinedDeep({
     ...applicant,
     photoDataUrl: clampPhotoUrl(applicant.photoDataUrl),
+    transferProofDataUrl: clampPhotoUrl(applicant.transferProofDataUrl),
   });
 }
 
@@ -60,6 +61,7 @@ export function prepareStudentForCloud(student: StudentRecord): StudentRecord {
   const base = stripUndefinedDeep({
     ...student,
     photoDataUrl: clampPhotoUrl(student.photoDataUrl),
+    transferProofDataUrl: clampPhotoUrl(student.transferProofDataUrl),
   });
 
   if (JSON.stringify(base).length <= MAX_CLOUD_STUDENT_JSON_BYTES) {

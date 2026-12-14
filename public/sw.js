@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ids-world-shell-v27';
+const CACHE_NAME = 'ids-world-shell-v38';
 
 const PRECACHE_URLS = [
   '/',
@@ -58,6 +58,22 @@ self.addEventListener('fetch', (event) => {
           return response;
         })
         .catch(() => caches.match('/index.html').then((cached) => cached || caches.match('/')))
+    );
+    return;
+  }
+
+  // Network-first for hero-slides so visual updates appear immediately
+  if (url.pathname.startsWith('/hero-slides/')) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
     );
     return;
   }

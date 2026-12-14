@@ -14,6 +14,7 @@ import {
   Trash2,
   User,
   Users,
+  X,
 } from 'lucide-react';
 import {
   BATCH_LIST,
@@ -22,6 +23,10 @@ import {
   MAX_LAB_PC,
 } from '../data/mockData';
 import { ApplicantRecord, BatchNumber, StudentRecord } from '../types/lms';
+import {
+  evaluateStudentSubscription,
+  formatSubscriptionDateId,
+} from '../utils/subscription';
 
 const ASSIGNABLE_BATCHES: BatchNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -35,6 +40,7 @@ interface ApplicantsViewProps {
   ) => void;
   onDeleteApplicant: (applicantId: string) => void;
   onViewPublicReport?: (studentId: string) => void;
+  onRenewSubscription?: (studentId: string) => void;
   onDeleteStudent?: (studentId: string) => void;
 }
 
@@ -100,6 +106,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
   onAssignApplicantToBatch,
   onDeleteApplicant,
   onViewPublicReport,
+  onRenewSubscription,
   onDeleteStudent,
 }) => {
   const [activeSubMenu, setActiveSubMenu] = useState<'pendaftar' | 'database-siswa'>(
@@ -114,6 +121,12 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
   const [draftAssignments, setDraftAssignments] = useState<
     Record<string, { batch: BatchNumber; pcNumber: number; initialLevel: number }>
   >({});
+  const [previewProof, setPreviewProof] = useState<{
+    name: string;
+    studentCode?: string;
+    learningMode?: 'online' | 'offline';
+    url: string;
+  } | null>(null);
 
   const getNextAvailablePc = (batchNum: BatchNumber): number => {
     const used = new Set(
@@ -481,6 +494,13 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                             {app.studentCode}
                           </span>
                         )}
+                        {app.learningMode && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-500/30">
+                            {app.learningMode === 'online'
+                              ? 'Online · Rp 50.000/bln'
+                              : 'Offline · Rp 100.000/bln'}
+                          </span>
+                        )}
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                             isVerified
@@ -522,6 +542,30 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                           <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                           <span>{app.address}</span>
                         </p>
+                      )}
+
+                      {app.transferProofDataUrl && (
+                        <div className="pt-2 flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewProof({
+                                name: app.name,
+                                studentCode: app.studentCode,
+                                learningMode: app.learningMode,
+                                url: app.transferProofDataUrl!,
+                              })
+                            }
+                            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-500/30 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:opacity-90 cursor-pointer"
+                          >
+                            <img
+                              src={app.transferProofDataUrl}
+                              alt={`Bukti transfer ${app.name}`}
+                              className="w-6 h-6 rounded object-cover border border-emerald-300/60"
+                            />
+                            <span>Lihat Bukti Transfer</span>
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -760,6 +804,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                       <th className="py-3.5 px-3 whitespace-nowrap">Nama Orang Tua</th>
                       <th className="py-3.5 px-3 whitespace-nowrap">No HP Orang Tua</th>
                       <th className="py-3.5 px-3 whitespace-nowrap">Alamat</th>
+                      <th className="py-3.5 px-3 whitespace-nowrap">Mode &amp; Subs</th>
                       <th className="py-3.5 px-3 whitespace-nowrap">Tgl Daftar</th>
                       <th className="py-3.5 pl-3 pr-4 text-right whitespace-nowrap">Aksi</th>
                     </tr>
@@ -767,6 +812,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                   <tbody className="divide-y divide-slate-200/70 dark:divide-white/[0.06]">
                     {filteredStudents.map((stu, idx) => {
                       const age = computeAgeFromBirthDate(stu.birthDate);
+                      const sub = evaluateStudentSubscription(stu);
                       return (
                       <tr
                         key={stu.id}
@@ -861,12 +907,42 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                           {stu.address || '-'}
                         </td>
 
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          {!sub.isEnforced ? (
+                            <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#131314] text-[10px] font-semibold text-slate-600 dark:text-neutral-300">
+                              {stu.learningMode === 'offline' ? 'Offline' : 'Reguler'}
+                            </span>
+                          ) : sub.kind === 'expired' ? (
+                            <span className="inline-block px-2 py-0.5 rounded-md bg-red-100 dark:bg-red-950/50 text-[10px] font-bold text-[#B91C1C] dark:text-[#FCA5A5]">
+                              Non-Aktif · Berakhir {formatSubscriptionDateId(sub.expiresAtIso)}
+                            </span>
+                          ) : sub.kind === 'expiring-soon' ? (
+                            <span className="inline-block px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/50 text-[10px] font-bold text-[#B45309] dark:text-[#FCD34D]">
+                              Online · H-{sub.remainingDays} Reminder
+                            </span>
+                          ) : (
+                            <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                              Online · Aktif ({sub.remainingDays} hr)
+                            </span>
+                          )}
+                        </td>
+
                         <td className="py-3 px-3 font-mono text-[11px] text-slate-500 dark:text-neutral-400 whitespace-nowrap tabular-nums">
                           {formatDateTime(stu.createdAt)}
                         </td>
 
                         <td className="py-3 pl-3 pr-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
+                            {onRenewSubscription && sub.isEnforced && (
+                              <button
+                                type="button"
+                                onClick={() => onRenewSubscription(stu.id)}
+                                title="Aktifkan / Perpanjang Langganan 30 Hari"
+                                className="h-8 px-2.5 rounded-lg border border-emerald-300/80 dark:border-emerald-500/35 bg-emerald-50 dark:bg-emerald-950/35 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:opacity-90 cursor-pointer"
+                              >
+                                +30 Hari
+                              </button>
+                            )}
                             {onViewPublicReport && (
                               <button
                                 type="button"
@@ -899,6 +975,50 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Modal Preview Bukti Transfer */}
+      {previewProof && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewProof(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/15 overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-slate-100 dark:border-white/10 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-[#1E293B] dark:text-white">
+                  Bukti Transfer — {previewProof.name}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                  {previewProof.studentCode ? `${previewProof.studentCode} · ` : ''}
+                  {previewProof.learningMode === 'online'
+                    ? 'Program Online (Rp 50.000/bulan)'
+                    : previewProof.learningMode === 'offline'
+                      ? 'Program Offline (Rp 100.000/bulan)'
+                      : 'Bukti Pembayaran'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewProof(null)}
+                aria-label="Tutup pratinjau"
+                className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/15 flex items-center justify-center text-slate-500 hover:text-[#1E293B] dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-50 dark:bg-[#131314] flex items-center justify-center max-h-[75vh] overflow-auto">
+              <img
+                src={previewProof.url}
+                alt={`Bukti transfer ${previewProof.name}`}
+                className="max-w-full max-h-[68vh] rounded-xl object-contain"
+              />
+            </div>
+          </div>
         </div>
       )}
     </div>

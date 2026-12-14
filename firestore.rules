@@ -31,15 +31,24 @@ rules_version = '2';
 //      - email: string (required, 3..160 chars)
 //      - phoneNumber: string (required, 4..40 chars)
 //      - photoDataUrl: string | null (optional, <= 400000 chars)
+//      - learningMode: string | null (optional, 'online' | 'offline')
+//      - monthlyFee: number | null (optional, 50000 | 100000)
+//      - transferProofDataUrl: string | null (optional, <= 400000 chars)
+//      - transferUploadedAt: string | null (optional, <= 64 chars)
+//      - agreedToTerms: bool | null (optional)
+//      - agreedMonthlyFee: bool | null (optional)
 //      - submittedAt: string (required, 1..64 chars, immutable on update)
 //      - verificationStatus: string | null (optional, 'pending' | 'verified')
 //      - verifiedAt: string | null (optional, <= 64 chars)
+//      - subscriptionStartDate: string | null (optional, <= 64 chars)
+//      - subscriptionExpiresAt: string | null (optional, <= 64 chars)
 //
 // 2. Collection: students
 //    Document ID: {studentId}
 //    Fields:
 //      - id: string (required, 1..128 chars, immutable on update)
 //      - studentCode: string (required, 1..40 chars)
+//      - accessPin: string | null (optional, <= 12 chars)
 //      - name: string (required, 1..120 chars)
 //      - email: string (required, 3..160 chars)
 //      - batch: int (required, 1..10)
@@ -59,8 +68,16 @@ rules_version = '2';
 //      - structuredAddress: map | null (optional, allowed keys, <= 5 entries)
 //      - phoneNumber: string | null (optional, <= 40 chars)
 //      - photoDataUrl: string | null (optional, <= 400000 chars)
+//      - learningMode: string | null (optional, 'online' | 'offline')
+//      - monthlyFee: number | null (optional, 50000 | 100000)
+//      - transferProofDataUrl: string | null (optional, <= 400000 chars)
+//      - transferUploadedAt: string | null (optional, <= 64 chars)
+//      - agreedToTerms: bool | null (optional)
+//      - agreedMonthlyFee: bool | null (optional)
 //      - graduated: bool | null (optional)
 //      - lastVerifiedAt: string | null (optional, <= 64 chars)
+//      - subscriptionStartDate: string | null (optional, <= 64 chars)
+//      - subscriptionExpiresAt: string | null (optional, <= 64 chars)
 //      - bestTypingWpm: number | null (optional, 0..500)
 //      - bestTypingScore: number | null (optional, 0..100)
 //      - lastTypingSession: map | null (optional, <= 15 entries)
@@ -118,9 +135,17 @@ service cloud.firestore {
                'email',
                'phoneNumber',
                'photoDataUrl',
+               'learningMode',
+               'monthlyFee',
+               'transferProofDataUrl',
+               'transferUploadedAt',
+               'agreedToTerms',
+               'agreedMonthlyFee',
                'submittedAt',
                'verificationStatus',
-               'verifiedAt'
+               'verifiedAt',
+               'subscriptionStartDate',
+               'subscriptionExpiresAt'
              ]) &&
              data.keys().hasAll([
                'id',
@@ -152,18 +177,33 @@ service cloud.firestore {
              data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
              data.phoneNumber is string && data.phoneNumber.size() >= 4 && data.phoneNumber.size() <= 40 &&
              (!('photoDataUrl' in data) || data.photoDataUrl == null || (data.photoDataUrl is string && data.photoDataUrl.size() <= 400000)) &&
+             (!('learningMode' in data) ||
+              data.learningMode == null ||
+              (data.learningMode is string &&
+               data.learningMode in ['online', 'offline'])) &&
+             (!('monthlyFee' in data) ||
+              data.monthlyFee == null ||
+              ((data.monthlyFee is int || data.monthlyFee is float) &&
+               (data.monthlyFee == 50000 || data.monthlyFee == 100000))) &&
+             (!('transferProofDataUrl' in data) || data.transferProofDataUrl == null || (data.transferProofDataUrl is string && data.transferProofDataUrl.size() <= 400000)) &&
+             (!('transferUploadedAt' in data) || data.transferUploadedAt == null || (data.transferUploadedAt is string && data.transferUploadedAt.size() <= 64)) &&
+             (!('agreedToTerms' in data) || data.agreedToTerms == null || data.agreedToTerms is bool) &&
+             (!('agreedMonthlyFee' in data) || data.agreedMonthlyFee == null || data.agreedMonthlyFee is bool) &&
              data.submittedAt is string && data.submittedAt.size() >= 1 && data.submittedAt.size() <= 64 &&
              (!('verificationStatus' in data) ||
               data.verificationStatus == null ||
               (data.verificationStatus is string &&
                data.verificationStatus in ['pending', 'verified'])) &&
-             (!('verifiedAt' in data) || data.verifiedAt == null || (data.verifiedAt is string && data.verifiedAt.size() <= 64));
+             (!('verifiedAt' in data) || data.verifiedAt == null || (data.verifiedAt is string && data.verifiedAt.size() <= 64)) &&
+             (!('subscriptionStartDate' in data) || data.subscriptionStartDate == null || (data.subscriptionStartDate is string && data.subscriptionStartDate.size() <= 64)) &&
+             (!('subscriptionExpiresAt' in data) || data.subscriptionExpiresAt == null || (data.subscriptionExpiresAt is string && data.subscriptionExpiresAt.size() <= 64));
     }
 
     function isValidStudent(data) {
       return data.keys().hasOnly([
                'id',
                'studentCode',
+               'accessPin',
                'name',
                'birthPlace',
                'birthDate',
@@ -176,6 +216,12 @@ service cloud.firestore {
                'email',
                'phoneNumber',
                'photoDataUrl',
+               'learningMode',
+               'monthlyFee',
+               'transferProofDataUrl',
+               'transferUploadedAt',
+               'agreedToTerms',
+               'agreedMonthlyFee',
                'batch',
                'pcNumber',
                'level',
@@ -184,6 +230,8 @@ service cloud.firestore {
                'mentorNote',
                'graduated',
                'lastVerifiedAt',
+               'subscriptionStartDate',
+               'subscriptionExpiresAt',
                'bestTypingWpm',
                'bestTypingScore',
                'lastTypingSession',
@@ -212,6 +260,7 @@ service cloud.firestore {
              ]) &&
              data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
              data.studentCode is string && data.studentCode.size() >= 1 && data.studentCode.size() <= 40 &&
+             (!('accessPin' in data) || data.accessPin == null || (data.accessPin is string && data.accessPin.size() <= 12)) &&
              data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
              data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
              data.batch is int && data.batch >= 1 && data.batch <= 10 &&
@@ -235,8 +284,22 @@ service cloud.firestore {
                data.structuredAddress.size() <= 5)) &&
              (!('phoneNumber' in data) || data.phoneNumber == null || (data.phoneNumber is string && data.phoneNumber.size() <= 40)) &&
              (!('photoDataUrl' in data) || data.photoDataUrl == null || (data.photoDataUrl is string && data.photoDataUrl.size() <= 400000)) &&
+             (!('learningMode' in data) ||
+              data.learningMode == null ||
+              (data.learningMode is string &&
+               data.learningMode in ['online', 'offline'])) &&
+             (!('monthlyFee' in data) ||
+              data.monthlyFee == null ||
+              ((data.monthlyFee is int || data.monthlyFee is float) &&
+               (data.monthlyFee == 50000 || data.monthlyFee == 100000))) &&
+             (!('transferProofDataUrl' in data) || data.transferProofDataUrl == null || (data.transferProofDataUrl is string && data.transferProofDataUrl.size() <= 400000)) &&
+             (!('transferUploadedAt' in data) || data.transferUploadedAt == null || (data.transferUploadedAt is string && data.transferUploadedAt.size() <= 64)) &&
+             (!('agreedToTerms' in data) || data.agreedToTerms == null || data.agreedToTerms is bool) &&
+             (!('agreedMonthlyFee' in data) || data.agreedMonthlyFee == null || data.agreedMonthlyFee is bool) &&
              (!('graduated' in data) || data.graduated == null || data.graduated is bool) &&
              (!('lastVerifiedAt' in data) || data.lastVerifiedAt == null || (data.lastVerifiedAt is string && data.lastVerifiedAt.size() <= 64)) &&
+             (!('subscriptionStartDate' in data) || data.subscriptionStartDate == null || (data.subscriptionStartDate is string && data.subscriptionStartDate.size() <= 64)) &&
+             (!('subscriptionExpiresAt' in data) || data.subscriptionExpiresAt == null || (data.subscriptionExpiresAt is string && data.subscriptionExpiresAt.size() <= 64)) &&
              (!('bestTypingWpm' in data) ||
               data.bestTypingWpm == null ||
               (data.bestTypingWpm is number && data.bestTypingWpm >= 0 && data.bestTypingWpm <= 500)) &&

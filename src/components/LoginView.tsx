@@ -1,15 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
-  Check,
   CheckCircle2,
   Download,
+  Eye,
+  EyeOff,
   KeyRound,
+  Lock,
   Mail,
   ShieldAlert,
   ShieldCheck,
   UserCheck,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -18,14 +21,7 @@ import {
   MENTOR_ACCESS_PIN,
   TEST_ACCOUNT,
 } from '../data/mockData';
-import {
-  confirmRealEmailVerification,
-  resendRealEmailVerification,
-  sendRealPasswordResetEmail,
-  signInMentorOrTesterAccount,
-  signInOrSendRealEmailVerification,
-  signInWithRealGoogleAccount,
-} from '../services/firebaseAuth';
+import { signInMentorOrTesterAccount } from '../services/firebaseAuth';
 import {
   ApplicantRecord,
   AuthUser,
@@ -44,7 +40,10 @@ interface LoginViewProps {
   allowNewRegistration: boolean;
   registrationLocked?: boolean;
   initialRole?: UserRole;
+  initialPortalMode?: SignInPortalMode;
+  preselectedStudent?: StudentRecord | null;
   onAuthenticated: (user: AuthUser) => void;
+  onSaveStudentPin?: (studentId: string, pin: string) => Promise<void> | void;
   onSubmitApplicant: (
     input: NewStudentInput
   ) => Promise<ApplicantRecord> | ApplicantRecord;
@@ -53,26 +52,14 @@ interface LoginViewProps {
 
 type SignInPortalMode = 'active-student' | 'applicant' | 'mentor';
 
-const GoogleIcon: React.FC = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-    <path
-      fill="#4285F4"
-      d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
-    />
-    <path
-      fill="#34A853"
-      d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
-    />
-    <path
-      fill="#FBBC05"
-      d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.57.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"
-    />
-    <path
-      fill="#EA4335"
-      d="M12 4.76c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1C6.23 6.87 8.88 4.76 12 4.76z"
-    />
-  </svg>
-);
+function getInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('');
+}
 
 export const LoginView: React.FC<LoginViewProps> = ({
   students,
@@ -80,20 +67,28 @@ export const LoginView: React.FC<LoginViewProps> = ({
   allowNewRegistration,
   registrationLocked = false,
   initialRole = 'student',
+  initialPortalMode,
+  preselectedStudent = null,
   onAuthenticated,
+  onSaveStudentPin,
   onSubmitApplicant,
   onBackToPublic,
 }) => {
   const [portalMode, setPortalMode] = useState<SignInPortalMode>(
-    initialRole === 'mentor'
-      ? 'mentor'
-      : allowNewRegistration && students.length === 0
-        ? 'applicant'
-        : 'active-student'
+    initialPortalMode ??
+      (initialRole === 'mentor'
+        ? 'mentor'
+        : allowNewRegistration && students.length === 0
+          ? 'applicant'
+          : 'active-student')
   );
   const [selectedBatch, setSelectedBatch] = useState<LabBatchSelection | null>(
-    1
+    preselectedStudent?.batch ?? 1
   );
+  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(
+    preselectedStudent?.id ?? null
+  );
+  const [studentPickerQuery, setStudentPickerQuery] = useState('');
   const [mentorEmailInput, setMentorEmailInput] = useState('');
   const [mentorPinInput, setMentorPinInput] = useState('');
   const [batch10PinInput, setBatch10PinInput] = useState('');
@@ -103,29 +98,65 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    setPortalMode(
-      initialRole === 'mentor'
-        ? 'mentor'
-        : allowNewRegistration && students.length === 0
-          ? 'applicant'
-          : 'active-student'
-    );
-    setErrorMessage(null);
-  }, [initialRole]);
-
-  // Email + Password Real Verification Modal (for Active Student without Google Popup)
-  const [emailAuthOpen, setEmailAuthOpen] = useState(false);
-  const [emailInput, setEmailInput] = useState('');
-  const [passwordInput, setPasswordInput] = useState('');
-  const [emailAuthError, setEmailAuthError] = useState<string | null>(null);
-  const [emailAuthNotice, setEmailAuthNotice] = useState<string | null>(null);
+  // Student Email Login + 6-Digit PIN Creation / Verification Dialog
+  const [emailInput, setEmailInput] = useState(preselectedStudent?.email ?? '');
   const [isRejectedStudentAttempt, setIsRejectedStudentAttempt] =
     useState(false);
-  const [verificationSentTo, setVerificationSentTo] = useState<string | null>(
+  const [pinDialogStudent, setPinDialogStudent] = useState<StudentRecord | null>(
     null
   );
-  const [verificationStudentName, setVerificationStudentName] = useState('');
+  const [pinInput, setPinInput] = useState('');
+  const [confirmPinInput, setConfirmPinInput] = useState('');
+  const [showPinDigits, setShowPinDigits] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
+
+  const selectedStudent = useMemo(
+    () =>
+      selectedStudentId
+        ? students.find((s) => s.id === selectedStudentId) ?? null
+        : null,
+    [students, selectedStudentId]
+  );
+
+  const filteredPickerStudents = useMemo(() => {
+    const q = studentPickerQuery.trim().toLowerCase();
+    if (!q) return students;
+    return students.filter((s) =>
+      [s.name, s.studentCode, s.schoolOrigin, s.email]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
+    );
+  }, [students, studentPickerQuery]);
+
+  useEffect(() => {
+    setPortalMode(
+      initialPortalMode ??
+        (initialRole === 'mentor'
+          ? 'mentor'
+          : allowNewRegistration && students.length === 0
+            ? 'applicant'
+            : 'active-student')
+    );
+    if (preselectedStudent) {
+      setSelectedStudentId(preselectedStudent.id);
+      setSelectedBatch(preselectedStudent.batch);
+      setEmailInput(preselectedStudent.email ?? '');
+    } else {
+      setSelectedStudentId(null);
+      setEmailInput('');
+    }
+    setErrorMessage(null);
+    setIsRejectedStudentAttempt(false);
+    setPinDialogStudent(null);
+  }, [initialRole, initialPortalMode, preselectedStudent]);
+
+  const handleSelectStudentCard = (stu: StudentRecord) => {
+    setSelectedStudentId(stu.id);
+    setSelectedBatch(stu.batch);
+    setEmailInput(stu.email ?? '');
+    setErrorMessage(null);
+    setIsRejectedStudentAttempt(false);
+  };
 
   const handleDirectBatch10ExclusiveSignIn = async () => {
     if (batch10PinInput.trim() !== MENTOR_ACCESS_PIN) {
@@ -136,7 +167,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
     }
     setSelectedBatch(10);
     setErrorMessage(null);
-    setEmailAuthError(null);
     setIsRejectedStudentAttempt(false);
     setIsLoading(true);
     try {
@@ -144,7 +174,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
         batch: 10,
         role: 'student',
       });
-      setEmailAuthOpen(false);
       onAuthenticated(result.user);
     } catch (err) {
       setErrorMessage(
@@ -157,137 +186,103 @@ export const LoginView: React.FC<LoginViewProps> = ({
     }
   };
 
-  const handleActiveStudentGoogleClick = async () => {
-    if (!selectedBatch) {
-      setErrorMessage('Pilih Batch terlebih dahulu.');
-      return;
-    }
-
+  const handleStudentEmailLogin = (e: React.FormEvent) => {
+    e.preventDefault();
     setErrorMessage(null);
     setIsRejectedStudentAttempt(false);
 
     if (selectedBatch === 10) {
-      await handleDirectBatch10ExclusiveSignIn();
+      void handleDirectBatch10ExclusiveSignIn();
       return;
     }
 
-    setIsLoading(true);
-    try {
-      const result = await signInWithRealGoogleAccount({
-        students,
-        selectedBatch,
-      });
-      onAuthenticated(result.user);
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Gagal memverifikasi akun Google siswa.';
-      setErrorMessage(msg);
-      if (msg.includes('belum terdaftar')) {
-        setIsRejectedStudentAttempt(true);
-      }
-    } finally {
-      setIsLoading(false);
+    const normalizedEmail = emailInput.trim().toLowerCase();
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setErrorMessage('Masukkan alamat email siswa yang valid.');
+      return;
     }
+
+    const matched = students.find(
+      (s) => s.email.trim().toLowerCase() === normalizedEmail
+    );
+
+    if (!matched) {
+      setIsRejectedStudentAttempt(true);
+      setErrorMessage(
+        `Email "${normalizedEmail}" belum terdaftar sebagai Siswa Aktif. Jika belum mendaftar, silakan isi tab Pendaftar.`
+      );
+      return;
+    }
+
+    // Sinkronkan pilihan siswa & Batch sesuai database
+    setSelectedStudentId(matched.id);
+    setSelectedBatch(matched.batch);
+    setPinInput('');
+    setConfirmPinInput('');
+    setShowPinDigits(false);
+    setPinError(null);
+    setPinDialogStudent(matched);
   };
 
-  const handleOpenEmailAuthModal = () => {
-    setErrorMessage(null);
-    setEmailAuthError(null);
-    setEmailAuthNotice(null);
-    setIsRejectedStudentAttempt(false);
-    setVerificationSentTo(null);
-    setEmailInput('');
-    setPasswordInput('');
-    setEmailAuthOpen(true);
-  };
-
-  const handleEmailAuthSubmit = async (e: React.FormEvent) => {
+  const handlePinDialogSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setEmailAuthError(null);
-    setEmailAuthNotice(null);
-    setIsRejectedStudentAttempt(false);
-    setIsLoading(true);
-    try {
-      const res = await signInOrSendRealEmailVerification({
-        email: emailInput,
-        password: passwordInput,
-        students,
-      });
-      if (res.status === 'authenticated') {
-        setEmailAuthOpen(false);
-        onAuthenticated(res.user);
+    if (!pinDialogStudent) return;
+    setPinError(null);
+
+    const isFirstTimeSetup = !pinDialogStudent.accessPin;
+    const cleanPin = pinInput.replace(/\D/g, '');
+    const cleanConfirm = confirmPinInput.replace(/\D/g, '');
+
+    if (!/^\d{6}$/.test(cleanPin)) {
+      setPinError('PIN wajib tepat 6 angka (contoh: 123456).');
+      return;
+    }
+
+    if (isFirstTimeSetup) {
+      if (cleanPin !== cleanConfirm) {
+        setPinError('Verifikasi PIN tidak cocok. Ketik ulang 6 angka yang sama.');
         return;
       }
-      setVerificationSentTo(res.sentTo);
-      setVerificationStudentName(res.studentName);
-      setEmailAuthNotice(
-        `Email verifikasi asli telah dikirim ke ${res.sentTo}. Buka inbox/spam email Anda dan klik link verifikasi sebelum menekan tombol konfirmasi di bawah.`
-      );
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Gagal memproses verifikasi email.';
-      setEmailAuthError(msg);
-      if (msg.includes('belum terdaftar')) {
-        setIsRejectedStudentAttempt(true);
+      setIsLoading(true);
+      try {
+        await onSaveStudentPin?.(pinDialogStudent.id, cleanPin);
+        const loggedInStudent = pinDialogStudent;
+        setPinDialogStudent(null);
+        onAuthenticated({
+          id: loggedInStudent.id,
+          name: loggedInStudent.name,
+          email: loggedInStudent.email,
+          role: 'student',
+          batch: loggedInStudent.batch,
+          authProvider: 'email-code',
+          studentRecordId: loggedInStudent.id,
+          canUseMentorTools: false,
+        });
+      } finally {
+        setIsLoading(false);
       }
-    } finally {
-      setIsLoading(false);
+      return;
     }
-  };
 
-  const handleCheckVerifiedAndEnter = async () => {
-    setEmailAuthError(null);
-    setIsLoading(true);
-    try {
-      const user = await confirmRealEmailVerification(students);
-      setEmailAuthOpen(false);
-      setVerificationSentTo(null);
-      onAuthenticated(user);
-    } catch (err) {
-      setEmailAuthError(
-        err instanceof Error ? err.message : 'Email belum terverifikasi.'
+    if (cleanPin !== pinDialogStudent.accessPin) {
+      setPinError(
+        'PIN 6 angka salah. Periksa kembali PIN Anda atau hubungi Mentor jika lupa PIN.'
       );
-    } finally {
-      setIsLoading(false);
+      return;
     }
-  };
 
-  const handleResendVerificationEmail = async () => {
-    setEmailAuthError(null);
-    setEmailAuthNotice(null);
-    setIsLoading(true);
-    try {
-      const sentTo = await resendRealEmailVerification();
-      setEmailAuthNotice(
-        `Link verifikasi baru sudah dikirim ulang ke ${sentTo}. Periksa Inbox atau folder Spam.`
-      );
-    } catch (err) {
-      setEmailAuthError(
-        err instanceof Error ? err.message : 'Gagal mengirim ulang email verifikasi.'
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleSendPasswordReset = async () => {
-    setEmailAuthError(null);
-    setEmailAuthNotice(null);
-    setIsLoading(true);
-    try {
-      const sentTo = await sendRealPasswordResetEmail(emailInput);
-      setEmailAuthNotice(
-        `Email reset kata sandi telah dikirim ke ${sentTo}. Silakan cek Inbox/Spam.`
-      );
-    } catch (err) {
-      setEmailAuthError(
-        err instanceof Error ? err.message : 'Gagal mengirim email reset sandi.'
-      );
-    } finally {
-      setIsLoading(false);
-    }
+    const loggedInStudent = pinDialogStudent;
+    setPinDialogStudent(null);
+    onAuthenticated({
+      id: loggedInStudent.id,
+      name: loggedInStudent.name,
+      email: loggedInStudent.email,
+      role: 'student',
+      batch: loggedInStudent.batch,
+      authProvider: 'email-code',
+      studentRecordId: loggedInStudent.id,
+      canUseMentorTools: false,
+    });
   };
 
   const handleMentorEmailSubmit = async (e: React.FormEvent) => {
@@ -416,20 +411,105 @@ export const LoginView: React.FC<LoginViewProps> = ({
             {portalMode === 'applicant' &&
               (registrationLocked
                 ? 'Pendaftaran baru sedang ditutup sementara oleh Mentor/Owner.'
-                : 'Lengkapi formulir biodata siswa baru di bawah ini, lalu tekan Simpan untuk menunggu verifikasi Owner / Mentor.')}
+                : 'Lengkapi formulir pendaftaran siswa baru di bawah ini, lalu tekan Daftar.')}
             {portalMode === 'mentor' &&
               `Masukkan email akses (${TEST_ACCOUNT.email}) untuk masuk langsung ke halaman Mentor / Owner.`}
           </p>
         </div>
 
-        {/* MODE 1: SISWA AKTIF (Batch 1–10 + Email & Verifikasi; Batch 10 langsung test) */}
+        {/* MODE 1: SISWA AKTIF (Pilih Foto/Nama -> Batch Default Database -> Login dengan Email -> PIN 6 Angka) */}
         {portalMode === 'active-student' && (
           <>
+            {/* Pilihan Foto / Nama Siswa Aktif */}
+            {selectedStudent ? (
+              <div className="mb-5 p-4 rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  {selectedStudent.photoDataUrl ? (
+                    <img
+                      src={selectedStudent.photoDataUrl}
+                      alt={`Foto ${selectedStudent.name}`}
+                      className="w-12 h-12 rounded-xl object-cover border border-slate-200 dark:border-white/15 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-xl bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 border border-[#C81E1E]/25 dark:border-[#E5B94C]/30 flex items-center justify-center font-bold text-sm text-[#B91C1C] dark:text-[#E5B94C] shrink-0">
+                      {getInitials(selectedStudent.name)}
+                    </div>
+                  )}
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-sm font-bold text-[#1E293B] dark:text-white truncate">
+                      {selectedStudent.name}
+                    </p>
+                    <p className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 truncate">
+                      {selectedStudent.studentCode} · Batch {selectedStudent.batch}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedStudentId(null);
+                    setEmailInput('');
+                    setErrorMessage(null);
+                  }}
+                  className="h-8 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-[11px] font-semibold text-slate-600 dark:text-neutral-300 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] cursor-pointer shrink-0"
+                >
+                  Ganti Siswa
+                </button>
+              </div>
+            ) : (
+              students.length > 0 && (
+                <div className="mb-5 p-4 rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-neutral-300 inline-flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
+                      <span>Pilih Foto / Nama Siswa ({students.length})</span>
+                    </span>
+                    <input
+                      type="search"
+                      value={studentPickerQuery}
+                      onChange={(e) => setStudentPickerQuery(e.target.value)}
+                      placeholder="Cari nama..."
+                      className="w-32 sm:w-36 h-7 px-2.5 rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 text-[11px] text-[#1E293B] dark:text-white focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-44 overflow-y-auto pr-1">
+                    {filteredPickerStudents.map((stu) => (
+                      <button
+                        key={stu.id}
+                        type="button"
+                        onClick={() => handleSelectStudentCard(stu)}
+                        className="p-2 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/10 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] flex items-center gap-2 text-left transition-colors cursor-pointer min-w-0"
+                      >
+                        {stu.photoDataUrl ? (
+                          <img
+                            src={stu.photoDataUrl}
+                            alt={stu.name}
+                            className="w-8 h-8 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-white/10"
+                          />
+                        ) : (
+                          <span className="w-8 h-8 rounded-lg bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 text-[10px] font-bold text-[#B91C1C] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
+                            {getInitials(stu.name)}
+                          </span>
+                        )}
+                        <span className="min-w-0">
+                          <span className="block text-[11px] font-semibold text-[#1E293B] dark:text-white truncate">
+                            {stu.name}
+                          </span>
+                          <span className="block text-[10px] font-mono text-slate-400 dark:text-neutral-500">
+                            Batch {stu.batch}
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )
+            )}
+
             <div className="mb-6 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-slate-500 dark:text-neutral-400">
-                  Pilih Batch (1–10){' '}
-                  <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+                  Batch Sesuai Data Base (1–10)
                 </span>
                 <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-neutral-400">
                   {selectedBatch ? BATCH_TIME_MAP[selectedBatch] : 'Wajib dipilih'}
@@ -517,37 +597,62 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </div>
             )}
 
-            <div className="space-y-3">
+            <form onSubmit={handleStudentEmailLogin} className="space-y-4">
+              {selectedBatch !== 10 && (
+                <div>
+                  <label
+                    htmlFor="student-login-email-input"
+                    className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
+                  >
+                    Email Siswa Terdaftar{' '}
+                    <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="student-login-email-input"
+                      type="email"
+                      required
+                      value={emailInput}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setEmailInput(val);
+                        const trimmed = val.trim().toLowerCase();
+                        const autoMatched = students.find(
+                          (s) => s.email.trim().toLowerCase() === trimmed
+                        );
+                        if (autoMatched) {
+                          setSelectedStudentId(autoMatched.id);
+                          setSelectedBatch(autoMatched.batch);
+                        }
+                        if (errorMessage) {
+                          setErrorMessage(null);
+                          setIsRejectedStudentAttempt(false);
+                        }
+                      }}
+                      placeholder="nama.siswa@gmail.com"
+                      className="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                    />
+                  </div>
+                </div>
+              )}
+
               <button
-                type="button"
+                type="submit"
                 disabled={isLoading}
-                onClick={handleActiveStudentGoogleClick}
-                className="w-full h-12 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] font-semibold text-sm flex items-center justify-center gap-3 transition-colors cursor-pointer disabled:opacity-60"
+                className="w-full h-12 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60"
               >
-                <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0">
-                  <GoogleIcon />
-                </span>
+                <Mail className="w-4 h-4" />
                 <span className="whitespace-nowrap">
                   {isLoading
-                    ? 'Memverifikasi Akun...'
+                    ? 'Memproses Login...'
                     : selectedBatch === 10
                       ? 'Masuk Mode Uji Batch 10 (Dengan PIN)'
-                      : 'Verifikasi & Masuk dengan Akun Google'}
+                      : 'Login dengan Email'}
                 </span>
+                <ArrowRight className="w-4 h-4" />
               </button>
-
-              {selectedBatch !== 10 && (
-                <button
-                  type="button"
-                  disabled={isLoading}
-                  onClick={handleOpenEmailAuthModal}
-                  className="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#131314] hover:border-[#C81E1E]/50 dark:hover:border-[#E5B94C]/50 text-xs font-semibold text-slate-700 dark:text-neutral-200 flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-                >
-                  <Mail className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C]" />
-                  <span>Atau Verifikasi via Email &amp; Kata Sandi</span>
-                </button>
-              )}
-            </div>
+            </form>
           </>
         )}
 
@@ -737,204 +842,174 @@ export const LoginView: React.FC<LoginViewProps> = ({
         )}
       </div>
 
-      {/* Real Email Verification & Password Modal (Firebase Auth Email Verification) */}
-      {emailAuthOpen && (
+      {/* Dialog Pembuatan & Verifikasi PIN 6 Angka Siswa */}
+      {pinDialogStudent && (
         <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="email-auth-modal-title"
+          aria-labelledby="student-pin-modal-title"
         >
-          <div className="w-full max-w-[450px] bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.1] p-6 sm:p-7 space-y-5">
+          <div className="w-full max-w-[440px] bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.1] p-6 sm:p-7 space-y-5 shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3">
                 <span className="w-9 h-9 rounded-xl bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 text-[#C81E1E] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
-                  <Mail className="w-4 h-4" />
+                  <Lock className="w-4 h-4" />
                 </span>
                 <div>
                   <h2
-                    id="email-auth-modal-title"
+                    id="student-pin-modal-title"
                     className="text-base font-bold text-[#1E293B] dark:text-white"
                   >
-                    Verifikasi Asli Email Siswa
+                    {!pinDialogStudent.accessPin
+                      ? 'Buat PIN 6 Angka Siswa'
+                      : 'Verifikasi PIN 6 Angka'}
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-neutral-400">
-                    Link verifikasi dikirim langsung ke kotak masuk email Anda
+                    {!pinDialogStudent.accessPin
+                      ? 'Buat dan verifikasi 6 angka PIN untuk masuk ke Dashboard Siswa'
+                      : 'Masukkan PIN 6 angka Anda untuk masuk ke Dashboard Siswa'}
                   </p>
                 </div>
               </div>
 
               <button
                 type="button"
-                onClick={() => setEmailAuthOpen(false)}
-                aria-label="Tutup pop-up verifikasi email"
+                onClick={() => setPinDialogStudent(null)}
+                aria-label="Tutup dialog PIN siswa"
                 className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:text-neutral-500 dark:hover:text-neutral-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {emailAuthError && (
+            {/* Ringkasan Identitas Siswa */}
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 flex items-center gap-3">
+              {pinDialogStudent.photoDataUrl ? (
+                <img
+                  src={pinDialogStudent.photoDataUrl}
+                  alt={pinDialogStudent.name}
+                  className="w-11 h-11 rounded-xl object-cover border border-slate-200 dark:border-white/15 shrink-0"
+                />
+              ) : (
+                <div className="w-11 h-11 rounded-xl bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 text-xs font-bold text-[#B91C1C] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
+                  {getInitials(pinDialogStudent.name)}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-[#1E293B] dark:text-white truncate">
+                  {pinDialogStudent.name}
+                </p>
+                <p className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 truncate">
+                  {pinDialogStudent.studentCode} · Batch {pinDialogStudent.batch}
+                </p>
+              </div>
+            </div>
+
+            {pinError && (
               <div
                 role="alert"
-                className="px-4 py-3 rounded-xl bg-red-50 dark:bg-red-950/35 border border-red-200/80 dark:border-red-500/25 text-xs font-medium text-[#B91C1C] dark:text-[#FCA5A5] space-y-2.5"
+                className="px-4 py-3 rounded-xl bg-red-50 dark:bg-red-950/35 border border-red-200/80 dark:border-red-500/25 text-xs font-medium text-[#B91C1C] dark:text-[#FCA5A5] flex items-start gap-2"
               >
-                <div className="flex items-start gap-2">
-                  <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{emailAuthError}</span>
-                </div>
-                {isRejectedStudentAttempt && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEmailAuthOpen(false);
-                      setPortalMode('applicant');
-                    }}
-                    className="inline-flex items-center gap-1 font-semibold underline hover:opacity-80 cursor-pointer"
-                  >
-                    <span>Daftar sebagai Pendaftar Baru</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{pinError}</span>
               </div>
             )}
 
-            {emailAuthNotice && (
-              <div className="px-4 py-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-500/30 text-xs font-medium text-emerald-800 dark:text-emerald-300 leading-relaxed">
-                {emailAuthNotice}
-              </div>
-            )}
-
-            {verificationSentTo ? (
-              <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.08] space-y-1.5 text-xs">
-                  <p className="font-semibold text-[#1E293B] dark:text-white">
-                    {verificationStudentName}
-                  </p>
-                  <p className="font-mono text-slate-600 dark:text-neutral-300">
-                    {verificationSentTo}
-                  </p>
-                  <p className="text-slate-500 dark:text-neutral-400 pt-1 leading-relaxed">
-                    1. Buka Gmail / kotak masuk email Anda (cek juga folder Spam).
-                    <br />
-                    2. Klik tautan verifikasi resmi dari Firebase.
-                    <br />
-                    3. Kembali ke halaman ini lalu klik tombol konfirmasi di bawah.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={isLoading}
-                  onClick={handleCheckVerifiedAndEnter}
-                  className="w-full h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>
-                    {isLoading
-                      ? 'Mengecek Status Email...'
-                      : 'Saya Sudah Klik Link di Email → Masuk Lab'}
-                  </span>
-                </button>
-
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <button
-                    type="button"
-                    disabled={isLoading}
-                    onClick={handleResendVerificationEmail}
-                    className="font-semibold text-[#C81E1E] dark:text-[#E5B94C] hover:underline cursor-pointer"
-                  >
-                    Kirim Ulang Link Verifikasi
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setVerificationSentTo(null)}
-                    className="text-slate-500 hover:text-slate-700 dark:text-neutral-400 dark:hover:text-neutral-200 cursor-pointer"
-                  >
-                    Ganti Email
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleEmailAuthSubmit} className="space-y-4">
-                <div>
+            <form onSubmit={handlePinDialogSubmit} className="space-y-4">
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
                   <label
-                    htmlFor="student-email-input"
-                    className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
+                    htmlFor="student-pin-input"
+                    className="block text-xs font-semibold text-slate-600 dark:text-neutral-300"
                   >
-                    Email Siswa Aktif Terdaftar
+                    {!pinDialogStudent.accessPin
+                      ? 'Buat PIN (6 Angka)'
+                      : 'Masukkan PIN (6 Angka)'}
                   </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="student-email-input"
-                      type="email"
-                      autoFocus
-                      required
-                      value={emailInput}
-                      onChange={(e) => {
-                        setEmailInput(e.target.value);
-                        if (emailAuthError) {
-                          setEmailAuthError(null);
-                          setIsRejectedStudentAttempt(false);
-                        }
-                      }}
-                      placeholder="nama.siswa@gmail.com"
-                      className="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
-                    />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowPinDigits((v) => !v)}
+                    className="text-[11px] font-medium text-slate-500 hover:text-[#1E293B] dark:text-neutral-400 dark:hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {showPinDigits ? (
+                      <>
+                        <EyeOff className="w-3.5 h-3.5" />
+                        <span>Sembunyikan</span>
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Lihat Angka</span>
+                      </>
+                    )}
+                  </button>
                 </div>
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="student-pin-input"
+                    type={showPinDigits ? 'text' : 'password'}
+                    inputMode="numeric"
+                    autoFocus
+                    required
+                    maxLength={6}
+                    value={pinInput}
+                    onChange={(e) => {
+                      setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                      if (pinError) setPinError(null);
+                    }}
+                    placeholder="••••••"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-base font-mono tracking-[0.35em] text-[#1E293B] dark:text-[#E3E3E3] placeholder:tracking-normal placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                  />
+                </div>
+              </div>
 
+              {!pinDialogStudent.accessPin && (
                 <div>
                   <label
-                    htmlFor="student-password-input"
+                    htmlFor="student-pin-confirm-input"
                     className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
                   >
-                    Kata Sandi Akun Siswa (min. 6 karakter; dibuat otomatis saat login pertama)
+                    Verifikasi Ulang PIN (Ketik 6 Angka yang Sama)
                   </label>
                   <div className="relative">
                     <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
-                      id="student-password-input"
-                      type="password"
+                      id="student-pin-confirm-input"
+                      type={showPinDigits ? 'text' : 'password'}
+                      inputMode="numeric"
                       required
-                      minLength={6}
-                      value={passwordInput}
+                      maxLength={6}
+                      value={confirmPinInput}
                       onChange={(e) => {
-                        setPasswordInput(e.target.value);
-                        if (emailAuthError) setEmailAuthError(null);
+                        setConfirmPinInput(
+                          e.target.value.replace(/\D/g, '').slice(0, 6)
+                        );
+                        if (pinError) setPinError(null);
                       }}
-                      placeholder="Minimal 6 karakter"
-                      className="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                      placeholder="••••••"
+                      className="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-base font-mono tracking-[0.35em] text-[#1E293B] dark:text-[#E3E3E3] placeholder:tracking-normal placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
                     />
                   </div>
                 </div>
+              )}
 
-                <div className="flex items-center justify-end">
-                  <button
-                    type="button"
-                    disabled={isLoading || !emailInput.trim()}
-                    onClick={handleSendPasswordReset}
-                    className="text-xs font-medium text-slate-500 hover:text-[#C81E1E] dark:text-neutral-400 dark:hover:text-[#E5B94C] cursor-pointer disabled:opacity-40"
-                  >
-                    Kirim Reset Sandi ke Email
-                  </button>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="w-full h-11 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-                >
-                  <span>
-                    {isLoading
-                      ? 'Mengirim Verifikasi ke Email...'
-                      : 'Masuk & Verifikasi ke Email Asli'}
-                  </span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </form>
-            )}
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full h-11 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <span>
+                  {isLoading
+                    ? 'Memverifikasi PIN...'
+                    : !pinDialogStudent.accessPin
+                      ? 'Simpan PIN & Masuk Dashboard Siswa'
+                      : 'Verifikasi PIN & Masuk Dashboard Siswa'}
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
           </div>
         </div>
       )}

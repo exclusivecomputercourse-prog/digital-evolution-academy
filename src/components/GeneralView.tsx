@@ -1,17 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Award,
   Briefcase,
-  Calendar,
   Camera,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Download,
+  Eye,
   GraduationCap,
   Heart,
-  Layers,
-  LogIn,
+  IdCard,
+  Lock,
   MessageCircle,
   Pause,
   Phone,
@@ -38,24 +40,37 @@ import {
 } from '../data/mockData';
 import {
   AuthUser,
+  CurriculumLevel,
   PublicSectionKey,
   StudentRecord,
   UserRole,
 } from '../types/lms';
 import { ParentsPortalView } from './ParentsPortalView';
+import { KtsCardPreview } from './KtsCardPreview';
+import { downloadKtsPng } from '../utils/ktsGenerator';
+import {
+  downloadCertificatePng,
+  renderCertificateDataUrl,
+} from '../utils/certificateGenerator';
 
 interface GeneralViewProps {
   students: StudentRecord[];
   trackedStudentId: string | null;
   user: AuthUser | null;
   openSection: PublicSectionKey | null;
+  homeClickNonce?: number;
   onSelectSection: (section: PublicSectionKey | null) => void;
   onSelectTrackedStudent: (studentId: string) => void;
-  onSignIn: (role: UserRole) => void;
+  onSignIn: (
+    role: UserRole,
+    portalMode?: 'active-student' | 'applicant' | 'mentor',
+    preselectedStudent?: StudentRecord | null
+  ) => void;
   onOpenLab: () => void;
 }
 
 const SECTION_LABELS: Record<PublicSectionKey, string> = {
+  'visi-misi': 'Visi & Misi Resmi IDS Lab',
   kurikulum: `Peta Kurikulum 3 Tahun (Level 0–${MAX_LEVEL})`,
   'daftar-siswa': 'Direktori Siswa Aktif IDS Lab',
   fasilitas: 'Fasilitas Lab & Ruang Belajar',
@@ -77,6 +92,7 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
   trackedStudentId,
   user,
   openSection,
+  homeClickNonce = 0,
   onSelectSection,
   onSelectTrackedStudent,
   onSignIn,
@@ -84,8 +100,41 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
 }) => {
   const [selectedLevel, setSelectedLevel] = useState<number>(0);
   const [studentQuery, setStudentQuery] = useState('');
+  const [selectedPortfolioStudentId, setSelectedPortfolioStudentId] = useState<
+    string | null
+  >(null);
+  const [certPreviewLevel, setCertPreviewLevel] =
+    useState<CurriculumLevel | null>(null);
+  const [certPreviewUrl, setCertPreviewUrl] = useState<string | null>(null);
+  const [isGeneratingCertPreview, setIsGeneratingCertPreview] = useState(false);
+  const [downloadingCertLevel, setDownloadingCertLevel] = useState<
+    number | null
+  >(null);
+  const [downloadingKts, setDownloadingKts] = useState(false);
+  const [parentStartMode, setParentStartMode] = useState<'list' | 'report'>('list');
+  const [parentNavSeq, setParentNavSeq] = useState<number>(0);
   const [facilitySlideIdx, setFacilitySlideIdx] = useState<number>(0);
   const [facilityAutoPlay, setFacilityAutoPlay] = useState<boolean>(true);
+  const [heroSlideIdx, setHeroSlideIdx] = useState<number>(0);
+  const [isHeroHovered, setIsHeroHovered] = useState<boolean>(false);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (homeClickNonce > 0) {
+      setHeroSlideIdx(0);
+    }
+  }, [homeClickNonce]);
+
+  useEffect(() => {
+    if (openSection !== 'detail-progress-level') {
+      setParentStartMode('list');
+    }
+    if (openSection !== 'daftar-siswa') {
+      setSelectedPortfolioStudentId(null);
+      setCertPreviewLevel(null);
+      setCertPreviewUrl(null);
+    }
+  }, [openSection]);
 
   useEffect(() => {
     if (openSection !== 'fasilitas' || !facilityAutoPlay) return;
@@ -96,6 +145,27 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
     }, 5000);
     return () => window.clearInterval(timer);
   }, [openSection, facilityAutoPlay]);
+
+  useEffect(() => {
+    if (openSection !== null || isHeroHovered) return;
+    const timer = window.setInterval(() => {
+      setHeroSlideIdx((prev) => (prev + 1) % 8);
+    }, 6500);
+    return () => window.clearInterval(timer);
+  }, [openSection, isHeroHovered]);
+
+  useEffect(() => {
+    if (openSection !== null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') {
+        setHeroSlideIdx((prev) => (prev - 1 + 8) % 8);
+      } else if (e.key === 'ArrowRight') {
+        setHeroSlideIdx((prev) => (prev + 1) % 8);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [openSection]);
 
   const activeFacilitySlide =
     FACILITY_PHOTO_SLIDES[facilitySlideIdx] ?? FACILITY_PHOTO_SLIDES[0];
@@ -141,123 +211,289 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
     return uniqueStudents[0].id;
   }, [uniqueStudents, trackedStudentId]);
 
+  const heroSlides = useMemo(
+    () => [
+      {
+        id: 'main-page',
+        menuLabel: 'Main Page',
+        kicker: 'VISI & MISI · INFORMATICS & DIGITAL SKILLS LAB',
+        displayWord: 'MAIN PAGE',
+        kpiValue: 'IDS WORLD',
+        kpiMeta: `${TOTAL_LEVEL_COUNT} Level · ${TOTAL_MEETINGS_COUNT} Pertemuan`,
+        description:
+          'Pusat pembekalan informatika, Office, olah data, kolaborasi AI, hingga Vibe Coding dalam satu ekosistem lab terpadu.',
+        ctaLabel: 'BUKA VISI & MISI',
+        imageUrl: '/hero-slides/slide-main.webp?v=opsia2',
+        visualKind: 'cutout' as const,
+        bgGradient:
+          'radial-gradient(circle at 55% 44%, #4D173A 0%, #240B23 52%, #0C0610 100%)',
+        glowColor: 'rgba(245, 158, 11, 0.24)',
+        onPrimaryAction: () => onSelectSection('visi-misi'),
+      },
+      {
+        id: 'curriculum',
+        menuLabel: 'Curriculum',
+        kicker: 'PETA KURIKULUM 3 TAHUN',
+        displayWord: 'CURRICULUM',
+        kpiValue: `LEVEL 0–${MAX_LEVEL}`,
+        kpiMeta: 'Terstruktur · L0-P1 s.d. L10-P144',
+        description:
+          'Alur belajar bertahap dari fondasi komputer, Google Workspace, analisis data bisnis, hingga aplikasi Vibe Coding.',
+        ctaLabel: 'BUKA KURIKULUM',
+        imageUrl: '/hero-slides/slide-curriculum.webp?v=opsia2',
+        visualKind: 'cutout' as const,
+        bgGradient:
+          'radial-gradient(circle at 52% 45%, #34216B 0%, #171038 54%, #080614 100%)',
+        glowColor: 'rgba(139, 92, 246, 0.28)',
+        onPrimaryAction: () => onSelectSection('kurikulum'),
+      },
+      {
+        id: 'students',
+        menuLabel: 'Students',
+        kicker: 'DIREKTORI PESERTA AKTIF',
+        displayWord: 'STUDENTS',
+        kpiValue: `${uniqueStudents.length} SISWA`,
+        kpiMeta: 'Terdaftar Resmi · ID & Batch Lab',
+        description:
+          'Daftar peserta aktif Informatics & Digital Skills Lab. Klik nama siswa untuk melihat Kartu ID dan sertifikat yang telah diraih.',
+        ctaLabel: 'LIHAT DATA SISWA',
+        imageUrl: '/hero-slides/slide-students.webp?v=opsia2',
+        visualKind: 'cutout' as const,
+        bgGradient:
+          'radial-gradient(circle at 54% 44%, #153966 0%, #0A1D38 54%, #050B16 100%)',
+        glowColor: 'rgba(56, 189, 248, 0.24)',
+        onPrimaryAction: () => onSelectSection('daftar-siswa'),
+      },
+      {
+        id: 'facilities',
+        menuLabel: 'Facilities',
+        kicker: 'RUANG PRAKTIK & KEAMANAN CCTV',
+        displayWord: 'FACILITIES',
+        kpiValue: `${MAX_LAB_PC} UNIT PC`,
+        kpiMeta: 'Ergonomis · Audio-Visual · CCTV Aktif',
+        description:
+          'Lingkungan belajar nyaman dengan deretan workstation seragam, area parkir luas, dan pantauan CCTV aktif.',
+        ctaLabel: 'LIHAT FASILITAS',
+        imageUrl: '/hero-slides/slide-facilities.webp?v=opsia2',
+        visualKind: 'cutout-wide' as const,
+        bgGradient:
+          'radial-gradient(circle at 54% 45%, #462E17 0%, #21150B 55%, #0A0704 100%)',
+        glowColor: 'rgba(229, 185, 76, 0.26)',
+        onPrimaryAction: () => onSelectSection('fasilitas'),
+      },
+      {
+        id: 'parent',
+        menuLabel: 'Parent',
+        kicker: 'PORTAL ORANG TUA · LIVE PROGRESS',
+        displayWord: 'PARENT',
+        kpiValue: 'REAL-TIME',
+        kpiMeta: 'Pantau Skor, Absensi & Level Anak',
+        description:
+          'Orang tua dapat memantau perkembangan belajar, skor mingguan, serta catatan evaluasi mentor secara langsung.',
+        ctaLabel: 'LIHAT PROGRESS ANAK',
+        imageUrl: '/hero-slides/slide-parent.webp?v=opsia2',
+        visualKind: 'cutout' as const,
+        bgGradient:
+          'radial-gradient(circle at 54% 45%, #114335 0%, #09241D 55%, #040E0B 100%)',
+        glowColor: 'rgba(52, 211, 153, 0.24)',
+        onPrimaryAction: () => {
+          setParentStartMode('list');
+          setParentNavSeq((n) => n + 1);
+          onSelectSection('detail-progress-level');
+        },
+      },
+      {
+        id: 'register',
+        menuLabel: 'Register',
+        kicker: 'PENDAFTARAN PESERTA BARU',
+        displayWord: 'REGISTER',
+        kpiValue: 'KTS & ID LAB',
+        kpiMeta: 'Pendaftar Baru · Verifikasi Otomatis',
+        description:
+          'Daftar menjadi siswa baru IDS Lab, unggah pasfoto resmi, dan dapatkan Kartu Tanda Siswa serta Nomor ID Lab.',
+        ctaLabel: 'DAFTAR SEKARANG',
+        imageUrl: '/hero-slides/slide-register.webp?v=opsia2',
+        visualKind: 'cutout' as const,
+        bgGradient:
+          'radial-gradient(circle at 54% 45%, #591420 0%, #2C0911 55%, #0F0407 100%)',
+        glowColor: 'rgba(220, 38, 38, 0.28)',
+        onPrimaryAction: () => onSignIn('student', 'applicant'),
+      },
+      {
+        id: 'lab',
+        menuLabel: 'Lab',
+        kicker: 'PINTU MASUK DASHBOARD SISWA',
+        displayWord: 'LAB ACCESS',
+        kpiValue: 'DASHBOARD',
+        kpiMeta: 'Ketik 10 Jari · Tugas · Digital Library',
+        description:
+          'Pintu masuk siswa terdaftar untuk latihan mengetik 10 jari, mengerjakan tugas level, chat room, dan unduh sertifikat.',
+        ctaLabel: 'MASUK LAB SISWA',
+        imageUrl: '/hero-slides/slide-lab.webp?v=opsia2',
+        visualKind: 'cutout' as const,
+        bgGradient:
+          'radial-gradient(circle at 54% 45%, #1A3247 0%, #0E1C29 55%, #060B11 100%)',
+        glowColor: 'rgba(229, 185, 76, 0.22)',
+        onPrimaryAction: () =>
+          user && user.role === 'student'
+            ? onOpenLab()
+            : onSignIn('student', 'active-student'),
+      },
+      {
+        id: 'owner-mentor',
+        menuLabel: 'Owner & Mentor',
+        kicker: 'PINTU MASUK OWNER & PROFIL MENTOR',
+        displayWord: 'MENTOR',
+        kpiValue: 'MUSLIH SOLIHIN, SE',
+        kpiMeta: 'Founder & Lead Mentor IDS Lab',
+        description:
+          'Akses panel Owner & Mentor untuk verifikasi tugas, kontrol pendaftar baru, serta manajemen batch dan evaluasi.',
+        ctaLabel: 'MASUK OWNER & MENTOR',
+        imageUrl: '/hero-slides/slide-mentor.webp?v=opsia2',
+        visualKind: 'cutout-portrait' as const,
+        bgGradient:
+          'radial-gradient(circle at 54% 45%, #422B12 0%, #211509 55%, #0B0704 100%)',
+        glowColor: 'rgba(245, 158, 11, 0.28)',
+        onPrimaryAction: () =>
+          user && user.role === 'mentor'
+            ? onOpenLab()
+            : onSignIn('mentor', 'mentor'),
+        secondaryAction: {
+          label: 'Profil Lengkap Mentor',
+          onClick: () => onSelectSection('mentor'),
+        },
+      },
+    ],
+    [uniqueStudents, user, onOpenLab, onSignIn, onSelectSection]
+  );
+
+  const activeHeroSlide = heroSlides[heroSlideIdx] ?? heroSlides[0];
+
+  const handleHeroPrev = () => {
+    setHeroSlideIdx((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
+  };
+
+  const handleHeroNext = () => {
+    setHeroSlideIdx((prev) => (prev + 1) % heroSlides.length);
+  };
+
   return (
-    <div id="top" className="relative w-full min-h-screen">
-      {/* FIXED FULL-PAGE SAMURAI WALLPAPER ACROSS ALL MAIN LANDING SECTIONS */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
+    <div id="top" className="relative w-full min-h-screen bg-[#F8FAFC] dark:bg-[#131314]">
+      {/* ULTRA-CLEAN FULL-SCREEN EDITORIAL HERO SLIDER (FLOAT LAYOUT) */}
+      <section
+        aria-label="Slide Menu Utama IDS World"
+        onMouseEnter={() => setIsHeroHovered(true)}
+        onMouseLeave={() => setIsHeroHovered(false)}
+        onTouchStart={(e) => setTouchStartX(e.touches[0]?.clientX ?? null)}
+        onTouchEnd={(e) => {
+          if (touchStartX === null) return;
+          const endX = e.changedTouches[0]?.clientX ?? touchStartX;
+          const delta = endX - touchStartX;
+          if (delta > 50) handleHeroPrev();
+          else if (delta < -50) handleHeroNext();
+          setTouchStartX(null);
+        }}
+        style={{ backgroundImage: activeHeroSlide.bgGradient }}
+        className="relative z-10 w-full min-h-screen pt-20 pb-8 flex flex-col justify-center overflow-hidden text-white transition-all duration-700 select-none"
       >
-        <img
-          src={BRAND_INFO.wallpaperPath}
-          alt=""
-          className="w-full h-full object-cover object-right opacity-85 dark:opacity-65 select-none"
+        {/* Subtle Corner Dot Matrix Texture & Ambient Glow (Pure CSS, Zero Load) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 right-0 w-72 h-72 opacity-25"
+          style={{
+            backgroundImage:
+              'radial-gradient(rgba(255,255,255,0.45) 1px, transparent 1px)',
+            backgroundSize: '12px 12px',
+            maskImage: 'radial-gradient(circle at top right, black, transparent 70%)',
+          }}
         />
         <div
-          className={`absolute inset-0 transition-colors duration-300 ${
-            openSection !== null
-              ? 'bg-[#F8FAFC]/82 dark:bg-[#0B0F1A]/80 backdrop-blur-[2px]'
-              : 'bg-gradient-to-r from-[#F8FAFC]/94 via-[#F8FAFC]/78 to-[#F8FAFC]/20 dark:from-[#0B0F1A]/94 dark:via-[#0D1326]/78 dark:to-[#1E1438]/25'
-          }`}
+          aria-hidden="true"
+          style={{ background: activeHeroSlide.glowColor }}
+          className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[380px] sm:w-[560px] h-[280px] sm:h-[380px] rounded-full blur-[95px] transition-all duration-700"
         />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_78%_42%,rgba(124,58,237,0.14),rgba(245,158,11,0.10)_45%,transparent_72%)] dark:bg-[radial-gradient(ellipse_at_78%_42%,rgba(139,92,246,0.26),rgba(245,158,11,0.14)_46%,transparent_72%)]" />
-      </div>
 
-      {/* FULL-BLEED LANDING HERO (Default Beranda View, Starts Strictly at Top Edge y=0) */}
-      <section className="relative z-10 w-full pt-20 min-h-screen flex items-center overflow-hidden">
+        {/* Center Stage: Giant Uppercase Typography Behind + Floating 3D Cutout Front */}
+        <div className="relative z-20 flex-1 flex items-center justify-center px-4 sm:px-14">
+          {/* Left Circular Arrow */}
+          <button
+            type="button"
+            onClick={handleHeroPrev}
+            aria-label="Slide sebelumnya"
+            className="flex absolute left-3 sm:left-6 lg:left-10 top-1/2 -translate-y-1/2 z-30 w-11 h-11 sm:w-16 sm:h-16 lg:w-20 lg:h-20 rounded-full border border-white/15 hover:border-white/50 hover:bg-white/10 items-center justify-center text-white/80 hover:text-white transition-all cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 stroke-[1.5]" />
+          </button>
 
-        <div className="relative z-10 w-full px-4 sm:px-6 lg:px-8 py-14 sm:py-20 flex flex-col lg:flex-row lg:items-end justify-between gap-12">
-          {/* Left Hero Column */}
-          <div className="max-w-2xl xl:max-w-3xl space-y-8">
-            <div className="space-y-4">
-              <div className="mb-2">
-                <img
-                  src="/ids-symbol-light.png"
-                  alt="Simbol IDS"
-                  className="h-16 sm:h-20 w-auto object-contain dark:hidden select-none"
-                />
-                <img
-                  src="/ids-symbol-dark.png"
-                  alt="Simbol IDS"
-                  className="h-16 sm:h-20 w-auto object-contain hidden dark:block select-none"
-                />
-              </div>
-              <h1 className="text-4xl sm:text-5xl xl:text-6xl font-extrabold tracking-tight text-[#0F172A] dark:text-white leading-[1.08] text-balance">
-                INFORMATICS &amp; DIGITAL SKILLS LAB
-              </h1>
-
-              <div className="flex flex-wrap items-center gap-4">
-                <p className="text-base sm:text-lg font-medium tracking-wide text-[#9A4206] dark:text-neutral-200">
-                  {BRAND_INFO.tagline} · {BRAND_INFO.indonesianName}
-                </p>
-                <span
-                  aria-hidden="true"
-                  className="h-[2px] w-20 sm:w-36 bg-gradient-to-r from-[#C81E1E] dark:from-[#F59E0B] via-amber-400/70 to-transparent shrink-0"
-                />
-              </div>
-            </div>
-
-            {/* 3 Minimalist Circular Feature Badges */}
-            <div className="flex flex-wrap items-start gap-7 sm:gap-10 pt-1">
-              <div className="flex flex-col items-center text-center gap-2.5">
-                <div className="w-14 h-14 rounded-full border-2 border-slate-700/35 dark:border-white/55 bg-white/40 dark:bg-white/[0.04] backdrop-blur-xs flex items-center justify-center text-[#0F172A] dark:text-white">
-                  <Calendar className="w-6 h-6 stroke-[1.75]" />
-                </div>
-                <span className="text-[11px] font-mono font-semibold tracking-wider uppercase text-slate-700 dark:text-neutral-200 whitespace-nowrap">
-                  3 Tahun Kurikulum
-                </span>
-              </div>
-
-              <div className="flex flex-col items-center text-center gap-2.5">
-                <div className="w-14 h-14 rounded-full border-2 border-slate-700/35 dark:border-white/55 bg-white/40 dark:bg-white/[0.04] backdrop-blur-xs flex items-center justify-center text-[#0F172A] dark:text-white">
-                  <Layers className="w-6 h-6 stroke-[1.75]" />
-                </div>
-                <span className="text-[11px] font-mono font-semibold tracking-wider uppercase text-slate-700 dark:text-neutral-200 whitespace-nowrap">
-                  {TOTAL_LEVEL_COUNT} Level
-                </span>
-              </div>
-
-              <div className="flex flex-col items-center text-center gap-2.5">
-                <div className="w-14 h-14 rounded-full border-2 border-slate-700/35 dark:border-white/55 bg-white/40 dark:bg-white/[0.04] backdrop-blur-xs flex items-center justify-center text-[#0F172A] dark:text-white">
-                  <Users className="w-6 h-6 stroke-[1.75]" />
-                </div>
-                <span className="text-[11px] font-mono font-semibold tracking-wider uppercase text-slate-700 dark:text-neutral-200 whitespace-nowrap">
-                  Pendampingan Intensif
-                </span>
-              </div>
-            </div>
-
-            <p className="text-base sm:text-lg text-slate-700 dark:text-neutral-300 leading-relaxed max-w-2xl">
-              Pusat pembekalan siswa dengan kompetensi teknologi yang utuh dan aplikatif agar mahir mengoperasikan sistem, produktivitas Office, analisis data, kolaborasi AI, hingga menciptakan karya melalui Vibe Coding.
+          {/* Centerpiece Layer */}
+          <div className="relative w-full max-w-5xl flex flex-col items-center justify-center py-4">
+            <p className="mb-3 sm:mb-4 text-[10px] sm:text-[11px] font-mono tracking-[0.28em] uppercase text-white/50 text-center">
+              {activeHeroSlide.kicker}
             </p>
 
-            {/* Unified Sign In CTA Button */}
-            <div className="flex flex-wrap items-center gap-3.5 pt-2">
-              {!user ? (
-                <button
-                  type="button"
-                  onClick={() => onSignIn('student')}
-                  className="h-12 px-8 rounded-full bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#F59E0B] dark:hover:bg-[#D97706] text-white dark:text-[#0B0F1A] text-xs sm:text-sm font-bold tracking-wider uppercase inline-flex items-center gap-2.5 transition-all cursor-pointer whitespace-nowrap shadow-lg shadow-[#C81E1E]/20 dark:shadow-[#F59E0B]/20"
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>Sign In</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onOpenLab}
-                  className="h-12 px-8 rounded-full bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#F59E0B] dark:hover:bg-[#D97706] text-white dark:text-[#0B0F1A] text-xs sm:text-sm font-bold tracking-wider uppercase inline-flex items-center gap-2.5 transition-all cursor-pointer whitespace-nowrap shadow-lg shadow-[#C81E1E]/20 dark:shadow-[#F59E0B]/20"
-                >
-                  <span>Buka {user.role === 'mentor' ? 'Lab Mentor' : 'Lab Siswa'}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+            {/* Giant Backdrop Word */}
+            <h1
+              aria-label={activeHeroSlide.displayWord}
+              className="relative z-10 text-center font-black uppercase text-white/95 tracking-[0.14em] leading-none text-[11.5vw] sm:text-[9.5vw] lg:text-[7.5rem] xl:text-[9rem] whitespace-nowrap drop-shadow-[0_12px_36px_rgba(0,0,0,0.45)]"
+            >
+              {activeHeroSlide.displayWord}
+            </h1>
+
+            {/* Floating Sculptural Object / Cutout Intersecting the Text */}
+            <button
+              type="button"
+              onClick={activeHeroSlide.onPrimaryAction}
+              aria-label={`Buka ${activeHeroSlide.menuLabel}`}
+              className="group relative z-20 -mt-8 sm:-mt-14 lg:-mt-20 flex flex-col items-center cursor-pointer focus:outline-none"
+            >
+              {activeHeroSlide.visualKind === 'cutout' && (
+                <img
+                  key={activeHeroSlide.id}
+                  src={activeHeroSlide.imageUrl}
+                  alt={activeHeroSlide.menuLabel}
+                  className="animate-hero-float w-60 sm:w-72 md:w-84 lg:w-[360px] xl:w-[400px] max-h-[370px] object-contain drop-shadow-[0_34px_44px_rgba(0,0,0,0.78)] transition-transform duration-300 group-hover:scale-105"
+                />
               )}
-            </div>
+
+              {activeHeroSlide.visualKind === 'cutout-wide' && (
+                <img
+                  key={activeHeroSlide.id}
+                  src={activeHeroSlide.imageUrl}
+                  alt={activeHeroSlide.menuLabel}
+                  className="animate-hero-float w-72 sm:w-[420px] md:w-[500px] lg:w-[560px] max-h-[380px] object-contain drop-shadow-[0_34px_44px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover:scale-105"
+                />
+              )}
+
+              {activeHeroSlide.visualKind === 'cutout-portrait' && (
+                <img
+                  key={activeHeroSlide.id}
+                  src={activeHeroSlide.imageUrl}
+                  alt={activeHeroSlide.menuLabel}
+                  className="animate-hero-float w-56 sm:w-64 md:w-72 lg:w-[310px] max-h-[410px] object-contain drop-shadow-[0_34px_44px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover:scale-105"
+                />
+              )}
+
+              {/* Soft Ground Reflection Shadow */}
+              <div
+                aria-hidden="true"
+                className="mt-3 w-48 sm:w-64 h-4 rounded-full bg-black/55 blur-md opacity-80"
+              />
+            </button>
           </div>
+
+          {/* Right Circular Arrow */}
+          <button
+            type="button"
+            onClick={handleHeroNext}
+            aria-label="Slide berikutnya"
+            className="flex absolute right-3 sm:right-6 lg:right-10 top-1/2 -translate-y-1/2 z-30 w-11 h-11 sm:w-16 sm:h-16 lg:w-20 lg:h-20 rounded-full border border-white/15 hover:border-white/50 hover:bg-white/10 items-center justify-center text-white/80 hover:text-white transition-all cursor-pointer"
+          >
+            <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 stroke-[1.5]" />
+          </button>
         </div>
       </section>
 
-      {/* MENU CONTENT AREA — HIDDEN BY DEFAULT, OPENS ONLY WHEN TOP-LEFT MENU IS CLICKED */}
+      {/* MENU CONTENT AREA — HIDDEN BY DEFAULT, OPENS ONLY WHEN TOP-LEFT MENU OR SLIDE CTA IS CLICKED */}
       {openSection !== null && (
         <div
           id="active-menu-panel"
@@ -283,6 +519,60 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
               <span>Kembali ke Beranda</span>
             </button>
           </div>
+
+          {/* MENU 0: VISI & MISI (DARI SLIDE MAIN PAGE) */}
+          {openSection === 'visi-misi' && (
+            <div className="space-y-8">
+              <div className="rounded-2xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-6 sm:p-8 space-y-5">
+                <div className="space-y-1.5 pb-5 border-b border-slate-100 dark:border-white/[0.07]">
+                  <p className="text-[11px] font-mono font-bold text-[#B45309] dark:text-[#FCD34D] uppercase tracking-wider">
+                    Visi IDS Lab
+                  </p>
+                  <p className="text-base sm:text-xl font-medium text-[#0F172A] dark:text-white leading-relaxed">
+                    “{PROGRAM_VISION_MISSION.vision}”
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {PROGRAM_VISION_MISSION.missions.map((mission, idx) => (
+                    <div
+                      key={mission.title}
+                      className="rounded-xl bg-slate-50/80 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.07] p-5 space-y-2"
+                    >
+                      <p className="text-[11px] font-mono font-bold text-[#C81E1E] dark:text-[#FCD34D]">
+                        MISI 0{idx + 1}
+                      </p>
+                      <h3 className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-white leading-snug">
+                        {mission.title}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-400 leading-relaxed">
+                        {mission.description}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-6">
+                <div className="space-y-1">
+                  <h3 className="text-base font-bold text-[#1E293B] dark:text-white">
+                    {BRAND_INFO.fullName} ({BRAND_INFO.shortName})
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400">
+                    {BRAND_INFO.tagline} · {BRAND_INFO.indonesianName} · {TOTAL_LEVEL_COUNT} Level ({TOTAL_MEETINGS_COUNT} Pertemuan)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectSection('kurikulum')}
+                  className="h-10 px-5 rounded-full bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <span>Lihat Peta Kurikulum</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* MENU 1: KURIKULUM (+ Visi & Misi + 5 Pilar Kompetensi) */}
           {openSection === 'kurikulum' && (
@@ -469,7 +759,327 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
           )}
 
           {/* MENU 2: SISWA */}
-          {openSection === 'daftar-siswa' && (
+          {openSection === 'daftar-siswa' && (() => {
+            const selectedPortfolioStudent = selectedPortfolioStudentId
+              ? uniqueStudents.find((s) => s.id === selectedPortfolioStudentId) ?? null
+              : null;
+
+            if (selectedPortfolioStudent) {
+              const earnedCertificates = CURRICULUM_LEVELS.filter(
+                (lvl) =>
+                  Boolean(selectedPortfolioStudent.graduated) ||
+                  lvl.level < selectedPortfolioStudent.level
+              ).map((lvl) => {
+                const rawScore =
+                  typeof selectedPortfolioStudent.levelScores[lvl.level] === 'number'
+                    ? selectedPortfolioStudent.levelScores[lvl.level]
+                    : selectedPortfolioStudent.graduated
+                      ? selectedPortfolioStudent.level === lvl.level
+                        ? selectedPortfolioStudent.score || 95
+                        : 92
+                      : 90;
+                return {
+                  levelMeta: lvl,
+                  score: Math.max(PASSING_SCORE_THRESHOLD, rawScore),
+                };
+              });
+
+              const ktsData = {
+                studentCode: selectedPortfolioStudent.studentCode,
+                name: selectedPortfolioStudent.name,
+                email: selectedPortfolioStudent.email,
+                schoolOrigin: selectedPortfolioStudent.schoolOrigin,
+                gradeClass: selectedPortfolioStudent.gradeClass,
+                batchLabel: `BATCH ${selectedPortfolioStudent.batch}`,
+                pcLabel: `PC-${String(selectedPortfolioStudent.pcNumber).padStart(2, '0')}`,
+                photoDataUrl: selectedPortfolioStudent.photoDataUrl,
+                joinedAtIso: selectedPortfolioStudent.createdAt,
+              };
+
+              return (
+                <section className="space-y-6">
+                  {/* Header Aksi: Kembali + Masuk Lab Latihan */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPortfolioStudentId(null)}
+                      className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] text-xs font-semibold text-[#1E293B] dark:text-neutral-200 transition-colors cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Kembali ke Daftar Siswa</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectTrackedStudent(selectedPortfolioStudent.id);
+                        if (
+                          user &&
+                          user.role === 'student' &&
+                          user.studentRecordId === selectedPortfolioStudent.id
+                        ) {
+                          onOpenLab();
+                        } else {
+                          onSignIn(
+                            'student',
+                            'active-student',
+                            selectedPortfolioStudent
+                          );
+                        }
+                      }}
+                      className="h-10 px-4 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <span>Masuk Lab Latihan (Login)</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Profil Singkat Siswa */}
+                  <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0">
+                      {selectedPortfolioStudent.photoDataUrl ? (
+                        <img
+                          src={selectedPortfolioStudent.photoDataUrl}
+                          alt={`Foto ${selectedPortfolioStudent.name}`}
+                          className="w-16 h-16 rounded-2xl object-cover border border-slate-200 dark:border-white/15 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-16 h-16 rounded-2xl bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 border border-[#C81E1E]/25 dark:border-[#E5B94C]/30 flex items-center justify-center font-bold text-base text-[#B91C1C] dark:text-[#E5B94C] shrink-0">
+                          {getInitials(selectedPortfolioStudent.name)}
+                        </div>
+                      )}
+                      <div className="min-w-0 space-y-1">
+                        <h2 className="text-lg sm:text-xl font-bold text-[#1E293B] dark:text-white truncate">
+                          {selectedPortfolioStudent.name}
+                        </h2>
+                        <p className="text-xs text-slate-500 dark:text-neutral-400 truncate">
+                          {selectedPortfolioStudent.schoolOrigin || '-'} · Kelas{' '}
+                          {selectedPortfolioStudent.gradeClass || '-'}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          <span className="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 font-mono text-[11px] font-semibold text-[#C81E1E] dark:text-[#E5B94C]">
+                            {selectedPortfolioStudent.studentCode}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold tabular-nums">
+                            Batch {selectedPortfolioStudent.batch} ·{' '}
+                            {selectedPortfolioStudent.graduated
+                              ? 'Lulus Level 0–10'
+                              : `Progres Level ${selectedPortfolioStudent.level}`}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 text-xs font-semibold px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-[#E5B94C]/30 text-[#92400E] dark:text-[#E5B94C] shrink-0 self-start sm:self-center">
+                      <Award className="w-4 h-4" />
+                      <span>{earnedCertificates.length} Sertifikat Diraih</span>
+                    </div>
+                  </div>
+
+                  {/* Dua Kolom: ID (KTS) & Sertifikat yang Diraih */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    {/* Kolom Kiri: ID Siswa (KTS) */}
+                    <div className="lg:col-span-5 bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 space-y-4 flex flex-col items-center">
+                      <div className="w-full flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-[#1E293B] dark:text-white inline-flex items-center gap-2">
+                          <IdCard className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C]" />
+                          <span>Kartu ID Siswa</span>
+                        </h3>
+                        <span className="font-mono text-[11px] font-semibold text-slate-400 dark:text-neutral-500">
+                          {selectedPortfolioStudent.studentCode}
+                        </span>
+                      </div>
+
+                      <KtsCardPreview compact student={ktsData} />
+
+                      <button
+                        type="button"
+                        disabled={downloadingKts}
+                        onClick={async () => {
+                          setDownloadingKts(true);
+                          try {
+                            await downloadKtsPng(ktsData);
+                          } finally {
+                            setDownloadingKts(false);
+                          }
+                        }}
+                        className="w-full h-10 px-4 rounded-xl bg-[#0D274A] hover:bg-[#12335E] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>
+                          {downloadingKts ? 'Menyiapkan ID...' : 'Download ID (PNG)'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Kolom Kanan: Sertifikat yang Diraih */}
+                    <div className="lg:col-span-7 bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 space-y-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-bold text-[#1E293B] dark:text-white inline-flex items-center gap-2">
+                          <Award className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C]" />
+                          <span>Sertifikat yang Diraih</span>
+                        </h3>
+                        <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-neutral-500">
+                          {earnedCertificates.length} / {TOTAL_LEVEL_COUNT} Level
+                        </span>
+                      </div>
+
+                      {earnedCertificates.length === 0 ? (
+                        <div className="rounded-xl bg-slate-50 dark:bg-[#131314] border border-dashed border-slate-200 dark:border-white/10 p-6 text-center space-y-2.5">
+                          <div className="w-10 h-10 rounded-full bg-amber-100/80 dark:bg-amber-950/40 text-[#B45309] dark:text-[#E5B94C] flex items-center justify-center mx-auto">
+                            <Lock className="w-4 h-4" />
+                          </div>
+                          <p className="text-sm font-semibold text-[#1E293B] dark:text-white">
+                            Belum Ada Sertifikat yang Diraih
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-neutral-400 max-w-md mx-auto leading-relaxed">
+                            Saat ini siswa sedang berprogres pada{' '}
+                            <strong className="text-[#1E293B] dark:text-neutral-200">
+                              Level {selectedPortfolioStudent.level} (
+                              {CURRICULUM_LEVELS[selectedPortfolioStudent.level]?.title ??
+                                'Fondasi'}
+                              )
+                            </strong>
+                            . Sertifikat resmi akan otomatis tampil di sini setelah menuntaskan Level {selectedPortfolioStudent.level} dan terverifikasi mentor.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {earnedCertificates.map(({ levelMeta, score }) => (
+                            <article
+                              key={levelMeta.id}
+                              className="rounded-xl border border-[#C69C43]/45 dark:border-[#E5B94C]/35 bg-amber-50/35 dark:bg-[#131314] p-4 space-y-3"
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="space-y-0.5 min-w-0">
+                                  <p className="text-[11px] font-mono text-slate-500 dark:text-neutral-400">
+                                    Level {levelMeta.level} · {levelMeta.semesterTag}
+                                  </p>
+                                  <h4 className="text-sm font-bold text-[#1E293B] dark:text-white">
+                                    {levelMeta.title}
+                                  </h4>
+                                </div>
+                                <span className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 whitespace-nowrap shrink-0">
+                                  Lulus · {score}%
+                                </span>
+                              </div>
+
+                              <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed">
+                                {levelMeta.summarySkill}
+                              </p>
+
+                              <div className="flex flex-wrap items-center gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    setCertPreviewLevel(levelMeta);
+                                    setCertPreviewUrl(null);
+                                    setIsGeneratingCertPreview(true);
+                                    try {
+                                      const url = await renderCertificateDataUrl({
+                                        student: selectedPortfolioStudent,
+                                        levelMeta,
+                                        score,
+                                        issuedDateIso:
+                                          selectedPortfolioStudent.lastVerifiedAt,
+                                      });
+                                      setCertPreviewUrl(url);
+                                    } finally {
+                                      setIsGeneratingCertPreview(false);
+                                    }
+                                  }}
+                                  className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-xs font-semibold text-[#1E293B] dark:text-neutral-200 inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>Pratinjau</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={downloadingCertLevel === levelMeta.level}
+                                  onClick={async () => {
+                                    setDownloadingCertLevel(levelMeta.level);
+                                    try {
+                                      await downloadCertificatePng({
+                                        student: selectedPortfolioStudent,
+                                        levelMeta,
+                                        score,
+                                        issuedDateIso:
+                                          selectedPortfolioStudent.lastVerifiedAt,
+                                      });
+                                    } finally {
+                                      setDownloadingCertLevel(null);
+                                    }
+                                  }}
+                                  className="h-9 px-3.5 rounded-lg bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  <span>
+                                    {downloadingCertLevel === levelMeta.level
+                                      ? 'Menyiapkan...'
+                                      : 'Download Sertifikat (PNG)'}
+                                  </span>
+                                </button>
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Modal Pratinjau Sertifikat */}
+                  {certPreviewLevel && (
+                    <div
+                      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+                      role="dialog"
+                      aria-modal="true"
+                      onClick={() => setCertPreviewLevel(null)}
+                    >
+                      <div
+                        className="w-full max-w-3xl bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/15 p-5 space-y-4"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                              Sertifikat {selectedPortfolioStudent.name}
+                            </p>
+                            <h3 className="text-base font-bold text-[#1E293B] dark:text-white">
+                              Level {certPreviewLevel.level} — {certPreviewLevel.title}
+                            </h3>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setCertPreviewLevel(null)}
+                            aria-label="Tutup pratinjau sertifikat"
+                            className="w-8 h-8 rounded-lg text-slate-400 hover:text-[#1E293B] dark:hover:text-white flex items-center justify-center cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <div className="aspect-[16/11] w-full rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 flex items-center justify-center overflow-hidden">
+                          {isGeneratingCertPreview || !certPreviewUrl ? (
+                            <p className="text-xs text-slate-500 dark:text-neutral-400">
+                              Menyiapkan pratinjau sertifikat...
+                            </p>
+                          ) : (
+                            <img
+                              src={certPreviewUrl}
+                              alt={`Sertifikat Level ${certPreviewLevel.level}`}
+                              className="w-full h-full object-contain"
+                            />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              );
+            }
+
+            return (
             <section className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <p className="text-sm text-slate-500 dark:text-neutral-400 tabular-nums">
@@ -477,7 +1087,7 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
                   <strong className="font-semibold text-[#1E293B] dark:text-white">
                     {uniqueStudents.length} siswa
                   </strong>{' '}
-                  · Klik kartu siswa untuk menampilkan rapor progress level
+                  · Klik nama siswa untuk melihat Kartu ID &amp; sertifikat yang diraih
                 </p>
 
                 <div className="relative w-full sm:w-72 shrink-0">
@@ -531,7 +1141,7 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
                         type="button"
                         onClick={() => {
                           onSelectTrackedStudent(stu.id);
-                          onSelectSection('detail-progress-level');
+                          setSelectedPortfolioStudentId(stu.id);
                         }}
                         className={`bg-white dark:bg-[#1E1F20] rounded-2xl border p-5 flex flex-col items-center text-center gap-3.5 transition-all cursor-pointer ${
                           isSelected
@@ -569,7 +1179,8 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
                 </div>
               )}
             </section>
-          )}
+            );
+          })()}
 
           {/* MENU 3: FASILITAS */}
           {openSection === 'fasilitas' && (
@@ -922,6 +1533,8 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
                 students={uniqueStudents}
                 trackedStudentId={trackedStudentId}
                 onSelectTrackedStudent={onSelectTrackedStudent}
+                initialViewMode={parentStartMode}
+                viewResetKey={parentNavSeq}
               />
             </section>
           )}

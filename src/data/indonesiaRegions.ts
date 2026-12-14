@@ -206,6 +206,56 @@ export const INDONESIA_REGION_TREE: ProvinceOption[] = [
         name: 'Kabupaten Sukabumi',
         districts: [
           {
+            name: 'Kabandungan',
+            villages: [
+              'Cianaga',
+              'Cihamerang',
+              'Cipeuteuy',
+              'Kabandungan',
+              'Mekarjaya',
+              'Tugubandung',
+            ],
+          },
+          {
+            name: 'Kalapanunggal',
+            villages: [
+              'Gunung Endut',
+              'Kadununggal',
+              'Kalapanunggal',
+              'Makasari',
+              'Palasari Girang',
+              'Pulosari',
+              'Walangsari',
+            ],
+          },
+          {
+            name: 'Cikidang',
+            villages: [
+              'Bumisari',
+              'Cicareuh',
+              'Cijambe',
+              'Cikarae Thoyyibah',
+              'Cikidang',
+              'Cikiray',
+              'Gunungmalang',
+              'Mekarnangka',
+              'Nangkakoneng',
+              'Pangkalan',
+              'Sampora',
+              'Tamansari',
+            ],
+          },
+          {
+            name: 'Bojong Genteng',
+            villages: [
+              'Berekah',
+              'Bojonggaling',
+              'Bojonggenteng',
+              'Cibodas',
+              'Cipanengah',
+            ],
+          },
+          {
             name: 'Cicurug',
             villages: [
               'Bangbayang',

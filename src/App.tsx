@@ -10,6 +10,11 @@ import { LoginView } from './components/LoginView';
 import { OwnerOverviewView } from './components/OwnerOverviewView';
 import { ScheduleView } from './components/ScheduleView';
 import { StudentOnboardingView } from './components/StudentOnboardingView';
+import {
+  ScreenTimeStatusAndOverlay,
+  SubscriptionExpiredLockScreen,
+  SubscriptionReminderBanner,
+} from './components/StudentSecurityGuards';
 import { StudentsView } from './components/StudentsView';
 import { TopBar } from './components/TopBar';
 import { INITIAL_STUDENTS, MAX_LEVEL, MIN_LEVEL, TEST_ACCOUNT, getLevelMeta } from './data/mockData';
@@ -57,6 +62,19 @@ import {
   normalizeTaskStatus,
   recordStudentLoginAttendance,
 } from './utils/taskStatus';
+import {
+  addDaysIso,
+  evaluateStudentSubscription,
+  SUBSCRIPTION_DAYS,
+} from './utils/subscription';
+import {
+  advanceScreenTimeTick,
+  clearScreenTimeLockByMentor,
+  dismissScreenTimeMilestone,
+  getActiveBreakReminderMilestone,
+  readScreenTimeRecord,
+  ScreenTimeRecord,
+} from './utils/screenTimeGuard';
 
 const STUDENTS_STORAGE_KEY = 'dea_students_v3';
 const APPLICANTS_STORAGE_KEY = 'dea_applicants_v1';
@@ -178,7 +196,13 @@ export default function App() {
   );
   const [openPublicSection, setOpenPublicSection] =
     useState<PublicSectionKey | null>(null);
+  const [homeClickNonce, setHomeClickNonce] = useState(0);
   const [loginRoleIntent, setLoginRoleIntent] = useState<UserRole>('student');
+  const [loginPortalIntent, setLoginPortalIntent] = useState<
+    'active-student' | 'applicant' | 'mentor' | undefined
+  >(undefined);
+  const [preselectedLoginStudent, setPreselectedLoginStudent] =
+    useState<StudentRecord | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [cloudSyncWarning, setCloudSyncWarning] = useState<string | null>(null);
 
@@ -501,6 +525,85 @@ export default function App() {
     );
   }, [user, students]);
 
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const screenTimeStudentKey =
+    user && user.role === 'student' && !isExclusiveTester(user)
+      ? currentLabStudent?.id ?? user.id
+      : '';
+  const [screenTimeRecord, setScreenTimeRecord] = useState<ScreenTimeRecord>(() =>
+    readScreenTimeRecord(screenTimeStudentKey, getLocalDateKey())
+  );
+
+  const currentSubscriptionState = useMemo(
+    () => evaluateStudentSubscription(currentLabStudent, nowMs),
+    [currentLabStudent, nowMs]
+  );
+
+  const isSubscriptionLockedStudent = Boolean(
+    activePage === 'lab' &&
+      user &&
+      user.role === 'student' &&
+      !isExclusiveTester(user) &&
+      !needsStudentOnboarding &&
+      currentLabStudent &&
+      currentSubscriptionState.kind === 'expired'
+  );
+
+  useEffect(() => {
+    if (!screenTimeStudentKey) return;
+    const todayKey = getLocalDateKey();
+    setScreenTimeRecord(readScreenTimeRecord(screenTimeStudentKey, todayKey));
+  }, [screenTimeStudentKey]);
+
+  useEffect(() => {
+    if (
+      activePage !== 'lab' ||
+      !user ||
+      user.role !== 'student' ||
+      isExclusiveTester(user) ||
+      needsStudentOnboarding ||
+      isSubscriptionLockedStudent ||
+      !screenTimeStudentKey
+    ) {
+      return;
+    }
+
+    const tickInterval = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      setNowMs(now);
+      setScreenTimeRecord(
+        advanceScreenTimeTick(screenTimeStudentKey, getLocalDateKey(), 15, now)
+      );
+    }, 15000);
+
+    return () => window.clearInterval(tickInterval);
+  }, [
+    activePage,
+    user,
+    needsStudentOnboarding,
+    isSubscriptionLockedStudent,
+    screenTimeStudentKey,
+  ]);
+
+  useEffect(() => {
+    if (!screenTimeRecord.lockedUntilMs) return;
+    const lockTimer = window.setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+      if (
+        screenTimeStudentKey &&
+        screenTimeRecord.lockedUntilMs !== null &&
+        now >= screenTimeRecord.lockedUntilMs
+      ) {
+        setScreenTimeRecord(
+          readScreenTimeRecord(screenTimeStudentKey, getLocalDateKey(), now)
+        );
+      }
+    }, 1000);
+    return () => window.clearInterval(lockTimer);
+  }, [screenTimeRecord.lockedUntilMs, screenTimeStudentKey]);
+
   const handleAuthenticated = (authenticatedUser: AuthUser) => {
     const matched =
       authenticatedUser.role === 'student'
@@ -607,6 +710,18 @@ export default function App() {
     levelScores[input.initialLevel] = 0;
 
     const startMeta = getLevelMeta(input.initialLevel);
+    const createdAtIso = new Date().toISOString();
+    const shouldStartSub =
+      input.learningMode === 'online' ||
+      Boolean(input.subscriptionStartDate) ||
+      Boolean(input.subscriptionExpiresAt);
+    const resolvedSubStart = shouldStartSub
+      ? input.subscriptionStartDate || input.transferUploadedAt || createdAtIso
+      : undefined;
+    const resolvedSubExpires = resolvedSubStart
+      ? input.subscriptionExpiresAt || addDaysIso(resolvedSubStart, SUBSCRIPTION_DAYS)
+      : undefined;
+
     const newRecord: StudentRecord = {
       id: `stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       studentCode: nextCode,
@@ -624,6 +739,24 @@ export default function App() {
       email: input.email,
       phoneNumber: normalizePhoneNumber(input.phoneNumber),
       photoDataUrl: input.photoDataUrl,
+      ...(input.learningMode ? { learningMode: input.learningMode } : {}),
+      ...(input.monthlyFee ? { monthlyFee: input.monthlyFee } : {}),
+      ...(input.transferProofDataUrl
+        ? { transferProofDataUrl: input.transferProofDataUrl }
+        : {}),
+      ...(input.transferUploadedAt
+        ? { transferUploadedAt: input.transferUploadedAt }
+        : {}),
+      ...(resolvedSubStart ? { subscriptionStartDate: resolvedSubStart } : {}),
+      ...(resolvedSubExpires
+        ? { subscriptionExpiresAt: resolvedSubExpires }
+        : {}),
+      ...(input.agreedToTerms !== undefined
+        ? { agreedToTerms: input.agreedToTerms }
+        : {}),
+      ...(input.agreedMonthlyFee !== undefined
+        ? { agreedMonthlyFee: input.agreedMonthlyFee }
+        : {}),
       batch: input.batch,
       pcNumber: input.pcNumber,
       level: input.initialLevel,
@@ -632,7 +765,7 @@ export default function App() {
       mentorNote: `Siswa baru terdaftar pada Level ${input.initialLevel} (${startMeta.title}). Siap memulai sesi praktik mingguan.`,
       lastSessionDate: getLocalDateKey(),
       attendanceDates: [getLocalDateKey()],
-      createdAt: new Date().toISOString(),
+      createdAt: createdAtIso,
     };
 
     setStudents((prev) => [...prev, newRecord]);
@@ -686,6 +819,26 @@ export default function App() {
       email: input.email,
       phoneNumber: normalizePhoneNumber(input.phoneNumber),
       photoDataUrl: input.photoDataUrl,
+      ...(input.learningMode ? { learningMode: input.learningMode } : {}),
+      ...(input.monthlyFee ? { monthlyFee: input.monthlyFee } : {}),
+      ...(input.transferProofDataUrl
+        ? { transferProofDataUrl: input.transferProofDataUrl }
+        : {}),
+      ...(input.transferUploadedAt
+        ? { transferUploadedAt: input.transferUploadedAt }
+        : {}),
+      ...(input.subscriptionStartDate
+        ? { subscriptionStartDate: input.subscriptionStartDate }
+        : {}),
+      ...(input.subscriptionExpiresAt
+        ? { subscriptionExpiresAt: input.subscriptionExpiresAt }
+        : {}),
+      ...(input.agreedToTerms !== undefined
+        ? { agreedToTerms: input.agreedToTerms }
+        : {}),
+      ...(input.agreedMonthlyFee !== undefined
+        ? { agreedMonthlyFee: input.agreedMonthlyFee }
+        : {}),
       submittedAt: new Date().toISOString(),
       verificationStatus: 'pending',
     };
@@ -739,6 +892,14 @@ export default function App() {
       email: target.email,
       phoneNumber: target.phoneNumber,
       photoDataUrl: target.photoDataUrl,
+      learningMode: target.learningMode,
+      monthlyFee: target.monthlyFee,
+      transferProofDataUrl: target.transferProofDataUrl,
+      transferUploadedAt: target.transferUploadedAt,
+      subscriptionStartDate: target.subscriptionStartDate,
+      subscriptionExpiresAt: target.subscriptionExpiresAt,
+      agreedToTerms: target.agreedToTerms,
+      agreedMonthlyFee: target.agreedMonthlyFee,
       batch: assignment.batch,
       pcNumber: assignment.pcNumber,
       initialLevel: assignment.initialLevel,
@@ -757,6 +918,25 @@ export default function App() {
     photoDataUrl: string | undefined
   ) => {
     updateStudentAndSync(studentId, (s) => ({ ...s, photoDataUrl }));
+  };
+
+  const handleUploadRenewalProof = (studentId: string, proofDataUrl: string) => {
+    const nowIso = new Date().toISOString();
+    updateStudentAndSync(studentId, (s) => ({
+      ...s,
+      transferProofDataUrl: proofDataUrl,
+      transferUploadedAt: nowIso,
+    }));
+  };
+
+  const handleRenewStudentSubscription = (studentId: string) => {
+    const nowIso = new Date().toISOString();
+    const expiresIso = addDaysIso(nowIso, SUBSCRIPTION_DAYS);
+    updateStudentAndSync(studentId, (s) => ({
+      ...s,
+      subscriptionStartDate: nowIso,
+      subscriptionExpiresAt: expiresIso,
+    }));
   };
 
   const handleDeleteStudent = (studentId: string) => {
@@ -1253,10 +1433,23 @@ export default function App() {
     }
   };
 
-  const handleOpenSignIn = (role: UserRole) => {
+  const handleOpenSignIn = (
+    role: UserRole,
+    portalMode?: 'active-student' | 'applicant' | 'mentor',
+    preselectedStudent?: StudentRecord | null
+  ) => {
     setLoginRoleIntent(role);
+    setLoginPortalIntent(portalMode);
+    setPreselectedLoginStudent(preselectedStudent ?? null);
     setActivePage('lab');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSaveStudentAccessPin = (studentId: string, pin: string) => {
+    updateStudentAndSync(studentId, (student) => ({
+      ...student,
+      accessPin: pin,
+    }));
   };
 
   const handleViewParentsReport = (studentId: string) => {
@@ -1309,7 +1502,10 @@ export default function App() {
         activeLabMenu={activeLabMenu}
         pendingApplicantsCount={applicants.length}
         theme={theme}
-        onGoToPublic={() => handleSelectPublicSection(null)}
+        onGoToPublic={() => {
+          setHomeClickNonce((n) => n + 1);
+          handleSelectPublicSection(null);
+        }}
         onSelectPublicSection={handleSelectPublicSection}
         onSelectLabMenu={setActiveLabMenu}
         onSwitchRole={handleSwitchRole}
@@ -1334,6 +1530,7 @@ export default function App() {
             trackedStudentId={trackedStudentId}
             user={user}
             openSection={openPublicSection}
+            homeClickNonce={homeClickNonce}
             onSelectSection={handleSelectPublicSection}
             onSelectTrackedStudent={setTrackedStudentId}
             onSignIn={handleOpenSignIn}
@@ -1366,7 +1563,10 @@ export default function App() {
               allowNewRegistration={allowNewRegistration}
               registrationLocked={registrationMode === 'locked'}
               initialRole={loginRoleIntent}
+              initialPortalMode={loginPortalIntent}
+              preselectedStudent={preselectedLoginStudent}
               onAuthenticated={handleAuthenticated}
+              onSaveStudentPin={handleSaveStudentAccessPin}
               onSubmitApplicant={handleSubmitApplicant}
               onBackToPublic={() => handleSelectPublicSection(null)}
             />
@@ -1386,8 +1586,62 @@ export default function App() {
         </main>
       )}
 
-      {activePage === 'lab' && user && !needsStudentOnboarding && (
-        <main className="flex-1 min-w-0 w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      {activePage === 'lab' &&
+        user &&
+        !needsStudentOnboarding &&
+        isSubscriptionLockedStudent &&
+        currentLabStudent && (
+          <main className="flex-1">
+            <SubscriptionExpiredLockScreen
+              student={currentLabStudent}
+              subscription={currentSubscriptionState}
+              onUploadRenewalProof={handleUploadRenewalProof}
+              onLogout={handleLogout}
+              onBackToPublic={() => handleSelectPublicSection(null)}
+            />
+          </main>
+        )}
+
+      {activePage === 'lab' &&
+        user &&
+        !needsStudentOnboarding &&
+        !isSubscriptionLockedStudent && (
+          <main className="flex-1 min-w-0 w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+            {user.role === 'student' && !isExclusiveTester(user) && (
+              <>
+                <SubscriptionReminderBanner
+                  subscription={currentSubscriptionState}
+                />
+                <ScreenTimeStatusAndOverlay
+                  activeMinutes={Math.floor(screenTimeRecord.activeSeconds / 60)}
+                  activeReminderMilestone={getActiveBreakReminderMilestone(
+                    screenTimeRecord
+                  )}
+                  lockedUntilMs={screenTimeRecord.lockedUntilMs}
+                  nowMs={nowMs}
+                  onDismissReminder={(milestone) => {
+                    if (!screenTimeStudentKey) return;
+                    setScreenTimeRecord(
+                      dismissScreenTimeMilestone(
+                        screenTimeStudentKey,
+                        getLocalDateKey(),
+                        milestone
+                      )
+                    );
+                  }}
+                  onMentorUnlock={() => {
+                    if (!screenTimeStudentKey) return;
+                    setScreenTimeRecord(
+                      clearScreenTimeLockByMentor(
+                        screenTimeStudentKey,
+                        getLocalDateKey()
+                      )
+                    );
+                  }}
+                  onLogout={handleLogout}
+                />
+              </>
+            )}
             {activeLabMenu === 'owner-dashboard' && (
               <OwnerOverviewView
                 students={students}
@@ -1499,6 +1753,7 @@ export default function App() {
                 onAssignApplicantToBatch={handleAssignApplicantToBatch}
                 onDeleteApplicant={handleDeleteApplicant}
                 onViewPublicReport={handleViewParentsReport}
+                onRenewSubscription={handleRenewStudentSubscription}
                 onDeleteStudent={handleDeleteStudent}
               />
             )}
