@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   BookMarked,
@@ -7,6 +7,7 @@ import {
   Clock,
   Database,
   Download,
+  Gamepad2,
   Home,
   Languages,
   LayoutDashboard,
@@ -14,6 +15,8 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  Share,
+  Smartphone,
   Users,
   X,
 } from 'lucide-react';
@@ -50,6 +53,7 @@ const OWNER_LAB_ITEMS: {
   { id: 'owner-dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'applicants', label: 'Data Base', icon: Database },
   { id: 'mentor', label: 'Panel Mentor', icon: Users },
+  { id: 'games', label: 'Game Lab', icon: Gamepad2 },
   { id: 'schedule', label: 'Jadwal Batch', icon: CalendarClock },
   { id: 'certificates', label: 'Badge & Sertifikat', icon: Award },
   { id: 'library', label: 'Digital Library', icon: BookMarked },
@@ -63,6 +67,7 @@ const STUDENT_LAB_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'practice', label: 'Ruang Belajar', icon: LayoutGrid },
+  { id: 'games', label: 'Game Lab', icon: Gamepad2 },
   { id: 'library', label: 'Digital Library', icon: BookMarked },
   { id: 'english', label: 'English', icon: Languages },
   { id: 'schedule', label: 'Jadwal Batch', icon: CalendarClock },
@@ -114,39 +119,88 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [installPromptEvent, setInstallPromptEvent] = useState<
     (Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }) | null
-  >(null);
+  >(() =>
+    typeof window !== 'undefined'
+      ? ((
+          window as Window & {
+            __idsDeferredInstallPrompt?: Event & {
+              prompt: () => Promise<void>;
+              userChoice: Promise<{ outcome: string }>;
+            };
+          }
+        ).__idsDeferredInstallPrompt ?? null)
+      : null
+  );
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [isStandalone, setIsStandalone] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
     (window.matchMedia?.('(display-mode: standalone)').matches ||
       (window.navigator as Navigator & { standalone?: boolean }).standalone === true)
   );
 
+  const mobilePlatform = useMemo<'ios' | 'inapp' | 'android' | 'desktop'>(() => {
+    if (typeof navigator === 'undefined') return 'desktop';
+    const ua = navigator.userAgent || '';
+    if (/WhatsApp|Instagram|FBAN|FBAV|Line/i.test(ua)) return 'inapp';
+    if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+    if (/Android/i.test(ua)) return 'android';
+    return 'desktop';
+  }, []);
+
   useEffect(() => {
+    const syncDeferredPrompt = () => {
+      const deferred = (
+        window as Window & {
+          __idsDeferredInstallPrompt?: Event & {
+            prompt: () => Promise<void>;
+            userChoice: Promise<{ outcome: string }>;
+          };
+        }
+      ).__idsDeferredInstallPrompt;
+      if (deferred) setInstallPromptEvent(deferred);
+    };
     const onBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
-      setInstallPromptEvent(
-        event as Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
-      );
+      const promptEv = event as Event & {
+        prompt: () => Promise<void>;
+        userChoice: Promise<{ outcome: string }>;
+      };
+      (
+        window as Window & { __idsDeferredInstallPrompt?: typeof promptEv }
+      ).__idsDeferredInstallPrompt = promptEv;
+      setInstallPromptEvent(promptEv);
     };
     const onAppInstalled = () => {
+      (
+        window as Window & { __idsDeferredInstallPrompt?: unknown }
+      ).__idsDeferredInstallPrompt = null;
       setInstallPromptEvent(null);
+      setInstallGuideOpen(false);
       setIsStandalone(true);
     };
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+    window.addEventListener('ids-install-prompt-ready', syncDeferredPrompt);
     window.addEventListener('appinstalled', onAppInstalled);
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+      window.removeEventListener('ids-install-prompt-ready', syncDeferredPrompt);
       window.removeEventListener('appinstalled', onAppInstalled);
     };
   }, []);
 
   const handleInstallApp = async () => {
-    if (!installPromptEvent) return;
-    await installPromptEvent.prompt();
-    const choice = await installPromptEvent.userChoice.catch(() => null);
-    if (choice?.outcome === 'accepted') {
-      setInstallPromptEvent(null);
+    if (installPromptEvent) {
+      await installPromptEvent.prompt();
+      const choice = await installPromptEvent.userChoice.catch(() => null);
+      if (choice?.outcome === 'accepted') {
+        (
+          window as Window & { __idsDeferredInstallPrompt?: unknown }
+        ).__idsDeferredInstallPrompt = null;
+        setInstallPromptEvent(null);
+        return;
+      }
     }
+    setInstallGuideOpen(true);
   };
 
   useEffect(() => {
@@ -215,16 +269,16 @@ export const TopBar: React.FC<TopBarProps> = ({
                     : '/ids-symbol-light.png'
                 }
                 alt="Logo IDS"
-                className="h-8 w-auto object-contain transition-transform duration-150 group-hover:scale-105"
+                className="h-7 sm:h-8 w-auto object-contain transition-transform duration-150 group-hover:scale-105"
               />
               <span
-                className={`text-xs font-mono font-bold tracking-[0.26em] uppercase transition-colors ${
+                className={`text-[21px] sm:text-[32px] leading-none font-black tracking-[0.06em] uppercase transition-colors ${
                   isTransparentHeroBar
-                    ? 'text-white/90 group-hover:text-white'
+                    ? 'text-white group-hover:text-white'
                     : 'text-[#1E293B] dark:text-white group-hover:text-[#C81E1E] dark:group-hover:text-[#E5B94C]'
                 }`}
               >
-                IDS WORLD
+                WORLD
               </span>
             </button>
           ) : (
@@ -344,7 +398,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             }`}
           >
             <Calendar
-              className={`w-3.5 h-3.5 shrink-0 ${
+              className={`hidden sm:inline w-3.5 h-3.5 shrink-0 ${
                 isTransparentHeroBar
                   ? 'text-[#F59E0B]'
                   : 'text-[#C81E1E] dark:text-[#E5B94C]'
@@ -353,12 +407,12 @@ export const TopBar: React.FC<TopBarProps> = ({
             <span className="hidden 2xl:inline whitespace-nowrap">
               {formatIndonesianDate(now)}
             </span>
-            <span className="2xl:hidden whitespace-nowrap">
+            <span className="hidden sm:inline 2xl:hidden whitespace-nowrap">
               {formatCompactDate(now)}
             </span>
             <span
               aria-hidden="true"
-              className={`h-3.5 w-px shrink-0 ${
+              className={`hidden sm:block h-3.5 w-px shrink-0 ${
                 isTransparentHeroBar
                   ? 'bg-white/25'
                   : 'bg-slate-300/60 dark:bg-white/20'
@@ -376,16 +430,16 @@ export const TopBar: React.FC<TopBarProps> = ({
             </span>
           </div>
 
-          {!isStandalone && installPromptEvent && (
+          {!isStandalone && (
             <button
               type="button"
               onClick={handleInstallApp}
-              title="Install IDS World sebagai aplikasi desktop/HP"
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-semibold bg-[#DC1E25] hover:bg-[#B91C1C] text-white shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+              title="Download / Install IDS World ke HP atau Desktop"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-full text-xs font-semibold bg-[#DC1E25] hover:bg-[#B91C1C] text-white shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Install App</span>
-              <span className="sm:hidden">Install</span>
+              <span className="hidden sm:inline">Download App</span>
+              <span className="sm:hidden">Download</span>
             </button>
           )}
 
@@ -477,6 +531,98 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <span>Keluar Lab</span>
               </button>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Panduan Download / Install PWA untuk Mobile (Android / iOS / In-App Browser) */}
+      {installGuideOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setInstallGuideOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/15 p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 text-[#C81E1E] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
+                  <Smartphone className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-[#1E293B] dark:text-white">
+                    Download / Pasang Aplikasi IDS World
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                    Pasang di layar utama HP tanpa perlu Play Store / App Store
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInstallGuideOpen(false)}
+                aria-label="Tutup panduan install"
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-[#1E293B] dark:hover:text-white flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {mobilePlatform === 'inapp' ? (
+              <div className="rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200/80 dark:border-amber-500/35 p-4 space-y-2 text-xs text-[#78350F] dark:text-amber-200 leading-relaxed">
+                <p className="font-bold">
+                  Terdeteksi dibuka dari browser aplikasi (WhatsApp / IG)
+                </p>
+                <p>
+                  1. Ketuk menu <strong>titik tiga (⋮)</strong> di pojok kanan atas layar.
+                  <br />
+                  2. Pilih <strong>Buka di Chrome</strong> (Android) atau{' '}
+                  <strong>Buka di Safari</strong> (iPhone).
+                  <br />
+                  3. Setelah terbuka, ketuk tombol <strong>Download</strong> di bagian atas.
+                </p>
+              </div>
+            ) : mobilePlatform === 'ios' ? (
+              <div className="rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 p-4 space-y-2 text-xs text-slate-700 dark:text-neutral-200 leading-relaxed">
+                <p className="font-bold inline-flex items-center gap-1.5">
+                  <Share className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
+                  <span>Cara Pasang di iPhone / iPad (Safari)</span>
+                </p>
+                <p>
+                  1. Ketuk ikon <strong>Bagikan / Share (kotak panah ke atas)</strong> di bar bawah Safari.
+                  <br />
+                  2. Geser ke bawah lalu pilih{' '}
+                  <strong>Tambah ke Layar Utama (Add to Home Screen)</strong>.
+                  <br />
+                  3. Ketuk <strong>Tambah</strong>.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 p-4 space-y-2 text-xs text-slate-700 dark:text-neutral-200 leading-relaxed">
+                <p className="font-bold">
+                  Cara Pasang di HP Android (Google Chrome)
+                </p>
+                <p>
+                  1. Ketuk ikon <strong>titik tiga (⋮)</strong> di pojok kanan atas browser Chrome.
+                  <br />
+                  2. Pilih <strong>Tambahkan ke layar utama</strong> atau{' '}
+                  <strong>Install aplikasi</strong>.
+                  <br />
+                  3. Ketuk <strong>Install / Tambah</strong> — ikon IDS World langsung muncul di HP Anda.
+                </p>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setInstallGuideOpen(false)}
+              className="w-full h-10 rounded-xl bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] text-xs font-semibold cursor-pointer"
+            >
+              Mengerti
+            </button>
           </div>
         </div>
       )}

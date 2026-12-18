@@ -37,10 +37,12 @@ import {
   PROGRAM_VISION_MISSION,
   TOTAL_LEVEL_COUNT,
   TOTAL_MEETINGS_COUNT,
+  getRegistrationQuotaStats,
 } from '../data/mockData';
 import {
   AuthUser,
   CurriculumLevel,
+  LabMenu,
   PublicSectionKey,
   StudentRecord,
   UserRole,
@@ -52,9 +54,11 @@ import {
   downloadCertificatePng,
   renderCertificateDataUrl,
 } from '../utils/certificateGenerator';
+import { downloadHeroSlideScreenshotPng } from '../utils/slideScreenshot';
 
 interface GeneralViewProps {
   students: StudentRecord[];
+  applicantsCount?: number;
   trackedStudentId: string | null;
   user: AuthUser | null;
   openSection: PublicSectionKey | null;
@@ -64,9 +68,10 @@ interface GeneralViewProps {
   onSignIn: (
     role: UserRole,
     portalMode?: 'active-student' | 'applicant' | 'mentor',
-    preselectedStudent?: StudentRecord | null
+    preselectedStudent?: StudentRecord | null,
+    targetLabMenuAfterLogin?: LabMenu
   ) => void;
-  onOpenLab: () => void;
+  onOpenLab: (targetMenu?: LabMenu) => void;
 }
 
 const SECTION_LABELS: Record<PublicSectionKey, string> = {
@@ -89,6 +94,7 @@ function getInitials(name: string): string {
 
 export const GeneralView: React.FC<GeneralViewProps> = ({
   students,
+  applicantsCount = 0,
   trackedStudentId,
   user,
   openSection,
@@ -117,6 +123,8 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
   const [facilityAutoPlay, setFacilityAutoPlay] = useState<boolean>(true);
   const [heroSlideIdx, setHeroSlideIdx] = useState<number>(0);
   const [isHeroHovered, setIsHeroHovered] = useState<boolean>(false);
+  const [isHeroPaused, setIsHeroPaused] = useState<boolean>(false);
+  const [isCapturingScreenshot, setIsCapturingScreenshot] = useState<boolean>(false);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
 
   useEffect(() => {
@@ -147,20 +155,20 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
   }, [openSection, facilityAutoPlay]);
 
   useEffect(() => {
-    if (openSection !== null || isHeroHovered) return;
+    if (openSection !== null || isHeroHovered || isHeroPaused) return;
     const timer = window.setInterval(() => {
-      setHeroSlideIdx((prev) => (prev + 1) % 8);
+      setHeroSlideIdx((prev) => (prev + 1) % 9);
     }, 6500);
     return () => window.clearInterval(timer);
-  }, [openSection, isHeroHovered]);
+  }, [openSection, isHeroHovered, isHeroPaused]);
 
   useEffect(() => {
     if (openSection !== null) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'ArrowLeft') {
-        setHeroSlideIdx((prev) => (prev - 1 + 8) % 8);
+        setHeroSlideIdx((prev) => (prev - 1 + 9) % 9);
       } else if (e.key === 'ArrowRight') {
-        setHeroSlideIdx((prev) => (prev + 1) % 8);
+        setHeroSlideIdx((prev) => (prev + 1) % 9);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -210,6 +218,11 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
     }
     return uniqueStudents[0].id;
   }, [uniqueStudents, trackedStudentId]);
+
+  const quotaStats = useMemo(
+    () => getRegistrationQuotaStats(applicantsCount, students.length),
+    [applicantsCount, students.length]
+  );
 
   const heroSlides = useMemo(
     () => [
@@ -307,8 +320,12 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
         menuLabel: 'Register',
         kicker: 'PENDAFTARAN PESERTA BARU',
         displayWord: 'REGISTER',
-        kpiValue: 'KTS & ID LAB',
-        kpiMeta: 'Pendaftar Baru · Verifikasi Otomatis',
+        kpiValue: quotaStats.isFull
+          ? 'ANTRIAN'
+          : `SISA ${quotaStats.remaining} / ${quotaStats.max}`,
+        kpiMeta: quotaStats.isFull
+          ? `Kuota ${quotaStats.max}/${quotaStats.max} Penuh · Masuk Daftar Antrian`
+          : `Kuota Siswa · ${quotaStats.used} Terdaftar (${quotaStats.remaining} Tersisa)`,
         description:
           'Daftar menjadi siswa baru IDS Lab, unggah pasfoto resmi, dan dapatkan Kartu Tanda Siswa serta Nomor ID Lab.',
         ctaLabel: 'DAFTAR SEKARANG',
@@ -336,35 +353,48 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
         glowColor: 'rgba(229, 185, 76, 0.22)',
         onPrimaryAction: () =>
           user && user.role === 'student'
-            ? onOpenLab()
+            ? onOpenLab('practice')
             : onSignIn('student', 'active-student'),
+      },
+      {
+        id: 'games',
+        menuLabel: 'Game Lab',
+        kicker: 'ASAH LOGIKA · 100 LEVEL BERJENJANG',
+        displayWord: 'GAME LAB',
+        kpiValue: '100 LEVEL',
+        kpiMeta: 'Analisis Data · Algoritma · Berpikir Kritis',
+        description:
+          'Permainan logika 100 level bertingkat untuk siswa aktif guna mengasah analisis data, deduksi, dan keingintahuan teknologi.',
+        ctaLabel: 'MAINKAN GAME LAB',
+        imageUrl: '/hero-slides/slide-game.webp?v=game1',
+        visualKind: 'cutout' as const,
+        bgGradient:
+          'radial-gradient(circle at 54% 45%, #3B122C 0%, #1C0818 55%, #090308 100%)',
+        glowColor: 'rgba(239, 68, 68, 0.28)',
+        onPrimaryAction: () =>
+          user
+            ? onOpenLab('games')
+            : onSignIn('student', 'active-student', null, 'games'),
       },
       {
         id: 'owner-mentor',
         menuLabel: 'Owner & Mentor',
-        kicker: 'PINTU MASUK OWNER & PROFIL MENTOR',
+        kicker: 'PROFIL MENTOR & PINTU MASUK OWNER',
         displayWord: 'MENTOR',
         kpiValue: 'MUSLIH SOLIHIN, SE',
         kpiMeta: 'Founder & Lead Mentor IDS Lab',
         description:
-          'Akses panel Owner & Mentor untuk verifikasi tugas, kontrol pendaftar baru, serta manajemen batch dan evaluasi.',
-        ctaLabel: 'MASUK OWNER & MENTOR',
+          'Lihat profil lengkap Founder & Lead Mentor IDS Lab atau masuk ke panel Owner & Mentor untuk manajemen lab.',
+        ctaLabel: 'PROFIL & LOGIN MENTOR',
         imageUrl: '/hero-slides/slide-mentor.webp?v=opsia2',
         visualKind: 'cutout-portrait' as const,
         bgGradient:
           'radial-gradient(circle at 54% 45%, #422B12 0%, #211509 55%, #0B0704 100%)',
         glowColor: 'rgba(245, 158, 11, 0.28)',
-        onPrimaryAction: () =>
-          user && user.role === 'mentor'
-            ? onOpenLab()
-            : onSignIn('mentor', 'mentor'),
-        secondaryAction: {
-          label: 'Profil Lengkap Mentor',
-          onClick: () => onSelectSection('mentor'),
-        },
+        onPrimaryAction: () => onSelectSection('mentor'),
       },
     ],
-    [uniqueStudents, user, onOpenLab, onSignIn, onSelectSection]
+    [uniqueStudents, quotaStats, user, onOpenLab, onSignIn, onSelectSection]
   );
 
   const activeHeroSlide = heroSlides[heroSlideIdx] ?? heroSlides[0];
@@ -394,7 +424,7 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
           setTouchStartX(null);
         }}
         style={{ backgroundImage: activeHeroSlide.bgGradient }}
-        className="relative z-10 w-full min-h-screen pt-20 pb-8 flex flex-col justify-center overflow-hidden text-white transition-all duration-700 select-none"
+        className="relative z-10 w-full min-h-[100svh] pt-20 pb-8 flex flex-col justify-center overflow-hidden text-white transition-all duration-700"
       >
         {/* Subtle Corner Dot Matrix Texture & Ambient Glow (Pure CSS, Zero Load) */}
         <div
@@ -426,32 +456,38 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
           </button>
 
           {/* Centerpiece Layer */}
-          <div className="relative w-full max-w-5xl flex flex-col items-center justify-center py-4">
-            <p className="mb-3 sm:mb-4 text-[10px] sm:text-[11px] font-mono tracking-[0.28em] uppercase text-white/50 text-center">
+          <div className="relative w-full max-w-5xl flex flex-col items-center justify-center py-4 px-10 sm:px-14">
+            <p className="mb-3 sm:mb-4 text-[10px] sm:text-[11px] font-mono tracking-[0.22em] sm:tracking-[0.28em] uppercase text-white/55 text-center">
               {activeHeroSlide.kicker}
             </p>
 
             {/* Giant Backdrop Word */}
             <h1
               aria-label={activeHeroSlide.displayWord}
-              className="relative z-10 text-center font-black uppercase text-white/95 tracking-[0.14em] leading-none text-[11.5vw] sm:text-[9.5vw] lg:text-[7.5rem] xl:text-[9rem] whitespace-nowrap drop-shadow-[0_12px_36px_rgba(0,0,0,0.45)]"
+              className="relative z-10 text-center font-black uppercase text-white/95 tracking-[0.08em] sm:tracking-[0.14em] leading-none text-[10vw] sm:text-[9vw] lg:text-[7.5rem] xl:text-[9rem] whitespace-nowrap drop-shadow-[0_12px_36px_rgba(0,0,0,0.45)]"
             >
               {activeHeroSlide.displayWord}
             </h1>
 
-            {/* Floating Sculptural Object / Cutout Intersecting the Text */}
+            {/* Floating Sculptural Object / Cutout */}
             <button
               type="button"
               onClick={activeHeroSlide.onPrimaryAction}
               aria-label={`Buka ${activeHeroSlide.menuLabel}`}
-              className="group relative z-20 -mt-8 sm:-mt-14 lg:-mt-20 flex flex-col items-center cursor-pointer focus:outline-none"
+              className={`group relative z-20 flex flex-col items-center cursor-pointer focus:outline-none ${
+                activeHeroSlide.visualKind === 'cutout-wide'
+                  ? 'mt-3 sm:-mt-4 lg:-mt-8'
+                  : 'mt-1 sm:-mt-10 lg:-mt-16'
+              }`}
             >
               {activeHeroSlide.visualKind === 'cutout' && (
                 <img
                   key={activeHeroSlide.id}
                   src={activeHeroSlide.imageUrl}
                   alt={activeHeroSlide.menuLabel}
-                  className="animate-hero-float w-60 sm:w-72 md:w-84 lg:w-[360px] xl:w-[400px] max-h-[370px] object-contain drop-shadow-[0_34px_44px_rgba(0,0,0,0.78)] transition-transform duration-300 group-hover:scale-105"
+                  className={`${
+                    isHeroPaused ? 'hero-float-paused' : 'animate-hero-float'
+                  } w-52 sm:w-72 md:w-84 lg:w-[360px] xl:w-[400px] max-h-[340px] sm:max-h-[370px] object-contain drop-shadow-[0_34px_44px_rgba(0,0,0,0.78)] transition-transform duration-300 group-hover:scale-105`}
                 />
               )}
 
@@ -460,7 +496,9 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
                   key={activeHeroSlide.id}
                   src={activeHeroSlide.imageUrl}
                   alt={activeHeroSlide.menuLabel}
-                  className="animate-hero-float w-72 sm:w-[420px] md:w-[500px] lg:w-[560px] max-h-[380px] object-contain drop-shadow-[0_34px_44px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover:scale-105"
+                  className={`${
+                    isHeroPaused ? 'hero-float-paused' : 'animate-hero-float'
+                  } w-[236px] sm:w-[400px] md:w-[480px] lg:w-[540px] max-h-[260px] sm:max-h-[360px] object-contain drop-shadow-[0_34px_44px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover:scale-105`}
                 />
               )}
 
@@ -469,16 +507,63 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
                   key={activeHeroSlide.id}
                   src={activeHeroSlide.imageUrl}
                   alt={activeHeroSlide.menuLabel}
-                  className="animate-hero-float w-56 sm:w-64 md:w-72 lg:w-[310px] max-h-[410px] object-contain drop-shadow-[0_34px_44px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover:scale-105"
+                  className={`${
+                    isHeroPaused ? 'hero-float-paused' : 'animate-hero-float'
+                  } w-48 sm:w-64 md:w-72 lg:w-[310px] max-h-[340px] sm:max-h-[410px] object-contain drop-shadow-[0_34px_44px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover:scale-105`}
                 />
               )}
 
               {/* Soft Ground Reflection Shadow */}
               <div
                 aria-hidden="true"
-                className="mt-3 w-48 sm:w-64 h-4 rounded-full bg-black/55 blur-md opacity-80"
+                className="mt-3 w-44 sm:w-64 h-4 rounded-full bg-black/55 blur-md opacity-80"
               />
             </button>
+
+            {activeHeroSlide.id === 'register' && (
+              <button
+                type="button"
+                onClick={activeHeroSlide.onPrimaryAction}
+                className="relative z-30 mt-2.5 sm:mt-4 w-full max-w-[340px] sm:max-w-md rounded-2xl border border-amber-300/45 bg-black/60 hover:bg-black/75 backdrop-blur-md px-3.5 sm:px-5 py-3 text-left shadow-[0_14px_34px_rgba(0,0,0,0.45)] transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-300/60"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <span className="text-xs font-bold uppercase tracking-wider text-amber-200">
+                    Kuota Siswa
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold tabular-nums whitespace-nowrap ${
+                      quotaStats.isFull
+                        ? 'bg-amber-400 text-[#131314]'
+                        : 'bg-emerald-400/20 text-emerald-200 border border-emerald-400/45'
+                    }`}
+                  >
+                    {quotaStats.isFull
+                      ? 'PENUH · ANTRIAN'
+                      : `SISA ${quotaStats.remaining} / ${quotaStats.max}`}
+                  </span>
+                </div>
+
+                <div className="mt-2 h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      quotaStats.isFull ? 'bg-amber-400' : 'bg-emerald-400'
+                    }`}
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round((quotaStats.used / quotaStats.max) * 100)
+                      )}%`,
+                    }}
+                  />
+                </div>
+
+                <p className="mt-2 text-xs leading-relaxed text-white/95">
+                  {quotaStats.isFull
+                    ? `Kuota Terbatas! ${quotaStats.max} kuota ${quotaStats.max} dari terisi · Masuk daftar antrian.`
+                    : `Kuota Terbatas! ${quotaStats.used} kuota ${quotaStats.max} dari terisi`}
+                </p>
+              </button>
+            )}
           </div>
 
           {/* Right Circular Arrow */}
@@ -489,6 +574,59 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
             className="flex absolute right-3 sm:right-6 lg:right-10 top-1/2 -translate-y-1/2 z-30 w-11 h-11 sm:w-16 sm:h-16 lg:w-20 lg:h-20 rounded-full border border-white/15 hover:border-white/50 hover:bg-white/10 items-center justify-center text-white/80 hover:text-white transition-all cursor-pointer"
           >
             <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 stroke-[1.5]" />
+          </button>
+        </div>
+
+        {/* Bottom Screenshot & Slide Freeze Controls */}
+        <div className="no-print relative z-30 flex items-center justify-center gap-2.5 pt-2 px-4">
+          <span className="font-mono text-[11px] tracking-widest text-white/55 tabular-nums">
+            {String(heroSlideIdx + 1).padStart(2, '0')} / {String(heroSlides.length).padStart(2, '0')}
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsHeroPaused((prev) => !prev)}
+            title={isHeroPaused ? 'Putar ulang animasi & slide' : 'Bekukan slide agar mudah di-screenshot'}
+            className="h-8 px-3 rounded-full border border-white/20 bg-black/25 hover:bg-white/15 text-[11px] font-semibold text-white/90 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            {isHeroPaused ? (
+              <>
+                <Play className="w-3 h-3" />
+                <span>Putar</span>
+              </>
+            ) : (
+              <>
+                <Pause className="w-3 h-3" />
+                <span>Jeda</span>
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            disabled={isCapturingScreenshot}
+            onClick={async () => {
+              setIsCapturingScreenshot(true);
+              try {
+                await downloadHeroSlideScreenshotPng({
+                  id: activeHeroSlide.id,
+                  menuLabel: activeHeroSlide.menuLabel,
+                  kicker: activeHeroSlide.kicker,
+                  displayWord: activeHeroSlide.displayWord,
+                  kpiValue: activeHeroSlide.kpiValue,
+                  kpiMeta: activeHeroSlide.kpiMeta,
+                  description: activeHeroSlide.description,
+                  imageUrl: activeHeroSlide.imageUrl,
+                  bgGradient: activeHeroSlide.bgGradient,
+                  glowColor: activeHeroSlide.glowColor,
+                });
+              } finally {
+                setIsCapturingScreenshot(false);
+              }
+            }}
+            title="Simpan screenshot slide ini sebagai gambar PNG"
+            className="h-8 px-3 rounded-full border border-white/20 bg-white/15 hover:bg-white/25 text-[11px] font-semibold text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <Camera className="w-3.5 h-3.5" />
+            <span>{isCapturingScreenshot ? 'Menyimpan...' : 'Screenshot'}</span>
           </button>
         </div>
       </section>
@@ -510,14 +648,25 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
               </h2>
             </div>
 
-            <button
-              type="button"
-              onClick={() => onSelectSection(null)}
-              className="h-10 px-4 rounded-full border border-slate-300 dark:border-white/15 bg-white dark:bg-[#1E1F20] hover:bg-slate-50 dark:hover:bg-[#28292B] text-xs font-semibold text-slate-700 dark:text-neutral-200 inline-flex items-center gap-2 transition-colors cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>Kembali ke Beranda</span>
-            </button>
+            <div className="no-print flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-10 px-4 rounded-full border border-slate-300 dark:border-white/15 bg-white dark:bg-[#1E1F20] hover:bg-slate-50 dark:hover:bg-[#28292B] text-xs font-semibold text-slate-700 dark:text-neutral-200 inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
+                <span>Screenshot / Simpan PDF</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSelectSection(null)}
+                className="h-10 px-4 rounded-full border border-slate-300 dark:border-white/15 bg-white dark:bg-[#1E1F20] hover:bg-slate-50 dark:hover:bg-[#28292B] text-xs font-semibold text-slate-700 dark:text-neutral-200 inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Kembali ke Beranda</span>
+              </button>
+            </div>
           </div>
 
           {/* MENU 0: VISI & MISI (DARI SLIDE MAIN PAGE) */}
@@ -1358,13 +1507,28 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
           {openSection === 'mentor' && (
             <div className="space-y-10">
               <section className="space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                  <p className="text-sm text-slate-500 dark:text-neutral-400">
-                    Profil Founder &amp; Lead Mentor pembimbing langsung di ruang lab selama sesi praktik mingguan.
-                  </p>
-                  <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-neutral-500 whitespace-nowrap">
-                    Pendampingan Langsung di Kelas
-                  </span>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <p className="text-sm text-slate-500 dark:text-neutral-400">
+                      Profil Founder &amp; Lead Mentor pembimbing langsung di ruang lab selama sesi praktik mingguan.
+                    </p>
+                    <span className="inline-block text-xs font-mono tabular-nums text-slate-400 dark:text-neutral-500">
+                      Pendampingan Langsung di Kelas
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      user && user.role === 'mentor'
+                        ? onOpenLab()
+                        : onSignIn('mentor', 'mentor')
+                    }
+                    className="h-11 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+                  >
+                    <span>Masuk Panel Owner &amp; Mentor</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
 
                 <div className="space-y-6">

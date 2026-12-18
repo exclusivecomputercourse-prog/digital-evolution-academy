@@ -416,7 +416,7 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                   </div>
                   <div className="space-y-0.5">
                     <p className="text-sm font-bold text-[#1E293B] dark:text-white">
-                      Daftar Online
+                      Biaya Bulanan Online
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-neutral-400">
                       Belajar mandiri dengan sistem IDS di perangkat sendiri
@@ -457,7 +457,7 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                   </div>
                   <div className="space-y-0.5">
                     <p className="text-sm font-bold text-[#1E293B] dark:text-white">
-                      Daftar Offline
+                      Biaya Bulanan Offline
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-neutral-400">
                       Tatap muka &amp; bimbingan mentor di IDS Lab
@@ -953,6 +953,19 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                       {transferProofError}
                     </p>
                   )}
+
+                  <p className="text-[11px] sm:text-xs text-slate-600 dark:text-neutral-300 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-500/30 rounded-xl px-3.5 py-2.5 leading-relaxed">
+                    Jika upload bukti transfer gagal, silahkan kirim bukti transfer ke WhatsApp{' '}
+                    <a
+                      href="https://wa.me/6282318639666"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-mono font-bold text-[#C81E1E] dark:text-[#E5B94C] underline hover:opacity-80"
+                    >
+                      082318639666
+                    </a>
+                    .
+                  </p>
                 </div>
               </div>
             )}

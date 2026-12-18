@@ -15,6 +15,7 @@ export type UserRole = 'student' | 'mentor';
 export type LabMenu =
   | 'owner-dashboard'
   | 'practice'
+  | 'games'
   | 'library'
   | 'english'
   | 'schedule'
@@ -389,6 +390,15 @@ export interface LevelQuizResult {
 
 export type LearningMode = 'online' | 'offline';
 
+export interface StudentGameProgress {
+  highestLevelCompleted: number; // 0..100
+  totalSolved: number;
+  totalAttempts: number;
+  level50CompletedAt?: string;
+  level100CompletedAt?: string;
+  lastPlayedAt?: string;
+}
+
 export interface StudentRecord {
   id: string;
   studentCode: string; // e.g. IDS-2026-0001
@@ -423,6 +433,7 @@ export interface StudentRecord {
   quizResults?: Record<number, LevelQuizResult>;
   lastSessionDate?: string; // YYYY-MM-DD of the most recent active lab session
   attendanceDates?: string[]; // Unique YYYY-MM-DD dates when student logged in
+  gameProgress?: StudentGameProgress;
   accessPin?: string; // 6-digit personal dashboard PIN created by student
   learningMode?: LearningMode;
   monthlyFee?: number;
@@ -472,6 +483,7 @@ export interface ApplicantRecord {
   subscriptionExpiresAt?: string;
   agreedToTerms?: boolean;
   agreedMonthlyFee?: boolean;
+  isWaitlist?: boolean;
   submittedAt: string;
   verificationStatus?: 'pending' | 'verified';
   verifiedAt?: string;
@@ -499,6 +511,7 @@ export interface NewStudentInput {
   subscriptionExpiresAt?: string;
   agreedToTerms?: boolean;
   agreedMonthlyFee?: boolean;
+  isWaitlist?: boolean;
   batch: BatchNumber;
   pcNumber: number;
   initialLevel: number;

@@ -1,9 +1,11 @@
-const CACHE_NAME = 'ids-world-shell-v38';
+const CACHE_NAME = 'ids-world-shell-v47';
 
 const PRECACHE_URLS = [
   '/',
+  '/public',
   '/index.html',
   '/manifest.webmanifest',
+  '/manifest-public.webmanifest',
   '/favicon.svg',
   '/pwa-192x192.png',
   '/pwa-512x512.png',

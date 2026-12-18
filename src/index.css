@@ -60,6 +60,24 @@
   will-change: transform;
 }
 
+.hero-float-paused {
+  animation: none !important;
+  transform: none !important;
+}
+
+@media print {
+  header,
+  aside,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-hero-float {
     animation: none;

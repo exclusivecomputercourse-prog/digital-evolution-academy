@@ -984,6 +984,36 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
 // Data siswa dimulai kosong — diisi melalui Onboarding Siswa atau Panel Mentor
 export const INITIAL_STUDENTS: StudentRecord[] = [];
 
+export const REGISTRATION_QUOTA_MAX = 36;
+export const REGISTRATION_EXISTING_BASELINE = 14;
+
+export interface RegistrationQuotaStats {
+  max: number;
+  used: number;
+  remaining: number;
+  isFull: boolean;
+}
+
+/**
+ * Menghitung pemakaian dan sisa kuota pendaftaran siswa baru secara konsisten.
+ */
+export function getRegistrationQuotaStats(
+  applicantCount: number,
+  studentCount: number
+): RegistrationQuotaStats {
+  const used = Math.max(
+    1,
+    applicantCount + Math.max(0, studentCount - REGISTRATION_EXISTING_BASELINE)
+  );
+  const remaining = Math.max(0, REGISTRATION_QUOTA_MAX - used);
+  return {
+    max: REGISTRATION_QUOTA_MAX,
+    used,
+    remaining,
+    isFull: used >= REGISTRATION_QUOTA_MAX,
+  };
+}
+
 export function getLevelMeta(level: number): CurriculumLevel {
   return (
     CURRICULUM_LEVELS.find((item) => item.level === level) ??

@@ -1,17 +1,24 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Award,
+  Building2,
   CheckCircle2,
   ClipboardList,
   Database,
   Download,
   ExternalLink,
+  Gamepad2,
+  Gift,
+  Globe,
+  Lock,
   Mail,
   MapPin,
   Phone,
   Search,
   ShieldCheck,
   Trash2,
+  Trophy,
   User,
   Users,
   X,
@@ -109,14 +116,17 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
   onRenewSubscription,
   onDeleteStudent,
 }) => {
-  const [activeSubMenu, setActiveSubMenu] = useState<'pendaftar' | 'database-siswa'>(
-    applicants.length > 0 ? 'pendaftar' : 'database-siswa'
-  );
+  const [activeSubMenu, setActiveSubMenu] = useState<
+    'pendaftar' | 'database-siswa' | 'progress-game'
+  >(applicants.length > 0 ? 'pendaftar' : 'database-siswa');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'verified'>(
     'all'
   );
   const [studentQuery, setStudentQuery] = useState('');
+  const [studentModeTab, setStudentModeTab] = useState<'offline' | 'online'>(
+    'offline'
+  );
   const [batchFilter, setBatchFilter] = useState<BatchNumber | 'all'>('all');
   const [draftAssignments, setDraftAssignments] = useState<
     Record<string, { batch: BatchNumber; pcNumber: number; initialLevel: number }>
@@ -205,9 +215,82 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
     });
   }, [applicants, query, statusFilter]);
 
-  const filteredStudents = useMemo(() => {
+  const offlineStudents = useMemo(
+    () => students.filter((s) => s.learningMode !== 'online'),
+    [students]
+  );
+
+  const onlineStudents = useMemo(
+    () => students.filter((s) => s.learningMode === 'online'),
+    [students]
+  );
+
+  const gamePlayedStudents = useMemo(
+    () =>
+      students.filter(
+        (s) =>
+          (s.gameProgress?.highestLevelCompleted ?? 0) > 0 ||
+          (s.gameProgress?.totalAttempts ?? 0) > 0
+      ),
+    [students]
+  );
+
+  const firstLevel50Winner = useMemo(() => {
+    return (
+      students
+        .filter((s) => Boolean(s.gameProgress?.level50CompletedAt))
+        .sort((a, b) =>
+          (a.gameProgress?.level50CompletedAt ?? '').localeCompare(
+            b.gameProgress?.level50CompletedAt ?? ''
+          )
+        )[0] ?? null
+    );
+  }, [students]);
+
+  const firstLevel100Winner = useMemo(() => {
+    return (
+      students
+        .filter((s) => Boolean(s.gameProgress?.level100CompletedAt))
+        .sort((a, b) =>
+          (a.gameProgress?.level100CompletedAt ?? '').localeCompare(
+            b.gameProgress?.level100CompletedAt ?? ''
+          )
+        )[0] ?? null
+    );
+  }, [students]);
+
+  const filteredGameStudents = useMemo(() => {
     const q = studentQuery.trim().toLowerCase();
     return students
+      .filter((s) => {
+        if (studentModeTab === 'online' && s.learningMode !== 'online') {
+          return false;
+        }
+        if (studentModeTab === 'offline' && s.learningMode === 'online') {
+          return false;
+        }
+        if (!q) return true;
+        return (
+          s.name.toLowerCase().includes(q) ||
+          s.studentCode.toLowerCase().includes(q) ||
+          (s.schoolOrigin ?? '').toLowerCase().includes(q)
+        );
+      })
+      .sort(
+        (a, b) =>
+          (b.gameProgress?.highestLevelCompleted ?? 0) -
+            (a.gameProgress?.highestLevelCompleted ?? 0) ||
+          (b.gameProgress?.totalSolved ?? 0) - (a.gameProgress?.totalSolved ?? 0) ||
+          a.name.localeCompare(b.name)
+      );
+  }, [students, studentModeTab, studentQuery]);
+
+  const studentsInActiveMode =
+    studentModeTab === 'online' ? onlineStudents : offlineStudents;
+
+  const filteredStudents = useMemo(() => {
+    const q = studentQuery.trim().toLowerCase();
+    return studentsInActiveMode
       .filter((s) => {
         if (batchFilter !== 'all' && s.batch !== batchFilter) return false;
         if (!q) return true;
@@ -226,7 +309,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
           a.pcNumber - b.pcNumber ||
           a.name.localeCompare(b.name)
       );
-  }, [students, studentQuery, batchFilter]);
+  }, [studentsInActiveMode, studentQuery, batchFilter]);
 
   const handleExportCsv = () => {
     const escapeCell = (v: string | number | undefined | null) =>
@@ -321,7 +404,9 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
             aria-label={
               activeSubMenu === 'pendaftar'
                 ? 'Cari pendaftar baru'
-                : 'Cari data base siswa'
+                : activeSubMenu === 'progress-game'
+                  ? 'Cari progress game siswa'
+                  : 'Cari data base siswa'
             }
             className="w-full h-10 pl-10 pr-4 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 text-sm text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
           />
@@ -379,6 +464,30 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
             }`}
           >
             {students.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubMenu === 'progress-game'}
+          onClick={() => setActiveSubMenu('progress-game')}
+          className={`h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-2 border transition-colors cursor-pointer ${
+            activeSubMenu === 'progress-game'
+              ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] border-[#C81E1E] dark:border-[#E5B94C]'
+              : 'bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20'
+          }`}
+        >
+          <Gamepad2 className="w-4 h-4" />
+          <span>Progress Game</span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold tabular-nums ${
+              activeSubMenu === 'progress-game'
+                ? 'bg-white/20 dark:bg-black/15'
+                : 'bg-slate-100 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200'
+            }`}
+          >
+            {gamePlayedStudents.length}
           </span>
         </button>
       </div>
@@ -499,6 +608,11 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                             {app.learningMode === 'online'
                               ? 'Online · Rp 50.000/bln'
                               : 'Offline · Rp 100.000/bln'}
+                          </span>
+                        )}
+                        {app.isWaitlist && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-100 dark:bg-orange-950/50 text-orange-800 dark:text-orange-300 border border-orange-300/70 dark:border-orange-500/35">
+                            Daftar Antrian (Kuota Penuh)
                           </span>
                         )}
                         <span
@@ -722,6 +836,55 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
 
       {activeSubMenu === 'database-siswa' && (
         <div className="space-y-5">
+          {/* 2 Slice Menu: Siswa Offline & Siswa Online */}
+          <div
+            role="tablist"
+            aria-label="Slice Siswa Offline dan Online"
+            className="grid grid-cols-2 max-w-md gap-2 p-1 rounded-xl bg-slate-100 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={studentModeTab === 'offline'}
+              onClick={() => {
+                setStudentModeTab('offline');
+                setBatchFilter('all');
+              }}
+              className={`h-10 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                studentModeTab === 'offline'
+                  ? 'bg-white dark:bg-[#1E1F20] text-[#1E293B] dark:text-white shadow-xs'
+                  : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
+              }`}
+            >
+              <Building2 className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
+              <span>Siswa Offline</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-neutral-200 tabular-nums">
+                {offlineStudents.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={studentModeTab === 'online'}
+              onClick={() => {
+                setStudentModeTab('online');
+                setBatchFilter('all');
+              }}
+              className={`h-10 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                studentModeTab === 'online'
+                  ? 'bg-white dark:bg-[#1E1F20] text-[#1E293B] dark:text-white shadow-xs'
+                  : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
+              }`}
+            >
+              <Globe className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+              <span>Siswa Online</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-neutral-200 tabular-nums">
+                {onlineStudents.length}
+              </span>
+            </button>
+          </div>
+
           {/* Batch Filter Pills + Export CSV */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -734,10 +897,10 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                     : 'bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-white/10'
                 }`}
               >
-                Semua Batch ({students.length})
+                Semua Batch ({studentsInActiveMode.length})
               </button>
               {BATCH_LIST.map((b) => {
-                const count = students.filter((s) => s.batch === b).length;
+                const count = studentsInActiveMode.filter((s) => s.batch === b).length;
                 if (count === 0 && batchFilter !== b) return null;
                 return (
                   <button
@@ -975,6 +1138,271 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {activeSubMenu === 'progress-game' && (
+        <div className="space-y-6">
+          {/* Private Owner/Mentor Notice */}
+          <div className="rounded-2xl border border-amber-300/80 dark:border-amber-500/35 bg-amber-50/80 dark:bg-amber-950/30 px-5 py-4 flex items-start gap-3">
+            <Lock className="w-4 h-4 text-[#B45309] dark:text-[#FCD34D] shrink-0 mt-0.5" />
+            <div className="text-xs space-y-0.5">
+              <p className="font-bold text-[#92400E] dark:text-[#FCD34D]">
+                Panel Rahasia Owner / Mentor — Hadiah Tersembunyi Milestone Game
+              </p>
+              <p className="text-[#78350F] dark:text-amber-200/90 leading-relaxed">
+                Informasi hadiah di bawah ini bersifat rahasia dan tidak ditampilkan pada akun atau menu siswa. Pemenang ditentukan otomatis berdasarkan catatan waktu pertama kali menuntaskan Level 50 dan Level 100.
+              </p>
+            </div>
+          </div>
+
+          {/* Hidden Milestone Winner Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Milestone Level 50: Voucher Pulsa Rp 50.000 */}
+            <div className="rounded-2xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-5 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                    <Gift className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 dark:text-neutral-500">
+                      Siswa Pertama Tuntas Level 50
+                    </p>
+                    <h3 className="text-sm font-bold text-[#1E293B] dark:text-white">
+                      Hadiah Rahasia: Voucher Pulsa Rp 50.000
+                    </h3>
+                  </div>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 dark:bg-[#131314] text-slate-600 dark:text-neutral-300">
+                  Lv. 50
+                </span>
+              </div>
+
+              {firstLevel50Winner ? (
+                <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-500/30 p-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-emerald-800 dark:text-emerald-200 truncate">
+                      {firstLevel50Winner.name} ({firstLevel50Winner.studentCode})
+                    </p>
+                    <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
+                      Batch {firstLevel50Winner.batch} · Tuntas{' '}
+                      {formatDateTime(
+                        firstLevel50Winner.gameProgress?.level50CompletedAt ?? ''
+                      )}
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold shrink-0">
+                    Pemenang #1
+                  </span>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-neutral-400 bg-slate-50 dark:bg-[#131314] rounded-xl px-3.5 py-2.5">
+                  Belum ada siswa yang menyelesaikan Level 50.
+                </p>
+              )}
+            </div>
+
+            {/* Milestone Level 100: Voucher Uang Tunai Rp 100.000 */}
+            <div className="rounded-2xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-5 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-[#B45309] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
+                    <Trophy className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 dark:text-neutral-500">
+                      Siswa Pertama Tuntas Level 100
+                    </p>
+                    <h3 className="text-sm font-bold text-[#1E293B] dark:text-white">
+                      Hadiah Rahasia: Voucher Uang Tunai Rp 100.000
+                    </h3>
+                  </div>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 dark:bg-[#131314] text-slate-600 dark:text-neutral-300">
+                  Lv. 100
+                </span>
+              </div>
+
+              {firstLevel100Winner ? (
+                <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/80 dark:border-[#E5B94C]/40 p-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#92400E] dark:text-[#FCD34D] truncate">
+                      {firstLevel100Winner.name} ({firstLevel100Winner.studentCode})
+                    </p>
+                    <p className="text-[11px] text-[#78350F] dark:text-amber-200/85">
+                      Batch {firstLevel100Winner.batch} · Tuntas{' '}
+                      {formatDateTime(
+                        firstLevel100Winner.gameProgress?.level100CompletedAt ?? ''
+                      )}
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] text-[11px] font-bold shrink-0">
+                    Grand Winner #1
+                  </span>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-neutral-400 bg-slate-50 dark:bg-[#131314] rounded-xl px-3.5 py-2.5">
+                  Belum ada siswa yang menyelesaikan Level 100.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Slice Filter Offline / Online inside Progress Game */}
+          <div
+            role="tablist"
+            aria-label="Filter Mode Siswa pada Progress Game"
+            className="grid grid-cols-2 max-w-md gap-2 p-1 rounded-xl bg-slate-100 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={studentModeTab === 'offline'}
+              onClick={() => setStudentModeTab('offline')}
+              className={`h-10 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                studentModeTab === 'offline'
+                  ? 'bg-white dark:bg-[#1E1F20] text-[#1E293B] dark:text-white shadow-xs'
+                  : 'text-slate-500 dark:text-neutral-400'
+              }`}
+            >
+              <Building2 className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
+              <span>Siswa Offline ({offlineStudents.length})</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={studentModeTab === 'online'}
+              onClick={() => setStudentModeTab('online')}
+              className={`h-10 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                studentModeTab === 'online'
+                  ? 'bg-white dark:bg-[#1E1F20] text-[#1E293B] dark:text-white shadow-xs'
+                  : 'text-slate-500 dark:text-neutral-400'
+              }`}
+            >
+              <Globe className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+              <span>Siswa Online ({onlineStudents.length})</span>
+            </button>
+          </div>
+
+          {/* Tabel Progress Game per Siswa */}
+          <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#131314]/60 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                    <th className="py-3.5 pl-4 pr-2 whitespace-nowrap">No</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Nama Siswa</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">ID</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Batch</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Level Game (0–100)</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Akurasi / Soal</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Tuntas Lv.50 (Pulsa 50rb)</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Tuntas Lv.100 (Tunai 100rb)</th>
+                    <th className="py-3.5 pl-3 pr-4 whitespace-nowrap">Terakhir Main</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/70 dark:divide-white/[0.06]">
+                  {filteredGameStudents.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={9}
+                        className="py-10 text-center text-xs text-slate-500 dark:text-neutral-400"
+                      >
+                        Belum ada data siswa pada kategori ini.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredGameStudents.map((stu, idx) => {
+                      const gp = stu.gameProgress;
+                      const lvl = gp?.highestLevelCompleted ?? 0;
+                      const solved = gp?.totalSolved ?? 0;
+                      const attempts = gp?.totalAttempts ?? 0;
+                      const acc = attempts > 0 ? Math.round((solved / attempts) * 100) : 0;
+                      const isWinner50 = firstLevel50Winner?.id === stu.id;
+                      const isWinner100 = firstLevel100Winner?.id === stu.id;
+
+                      return (
+                        <tr
+                          key={`gp-${stu.id}`}
+                          className="hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors align-middle"
+                        >
+                          <td className="py-3 pl-4 pr-2 font-mono text-slate-400 tabular-nums">
+                            {idx + 1}
+                          </td>
+                          <td className="py-3 px-3 font-semibold text-[#1E293B] dark:text-white whitespace-nowrap">
+                            {stu.name}
+                          </td>
+                          <td className="py-3 px-3 font-mono text-[11px] font-semibold text-[#C81E1E] dark:text-[#E5B94C] whitespace-nowrap">
+                            {stu.studentCode}
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap text-slate-600 dark:text-neutral-300">
+                            Batch {stu.batch}
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap min-w-[160px]">
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 h-2 rounded-full bg-slate-100 dark:bg-[#131314] overflow-hidden">
+                                <div
+                                  className="h-full bg-[#C81E1E] dark:bg-[#E5B94C] rounded-full"
+                                  style={{ width: `${lvl}%` }}
+                                />
+                              </div>
+                              <span className="font-mono text-[11px] font-bold text-[#1E293B] dark:text-white tabular-nums">
+                                {lvl}/100
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 font-mono text-[11px] text-slate-600 dark:text-neutral-300 whitespace-nowrap tabular-nums">
+                            {attempts > 0 ? `${acc}% (${solved}/${attempts})` : '-'}
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap text-[11px]">
+                            {gp?.level50CompletedAt ? (
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold ${
+                                  isWinner50
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                                }`}
+                              >
+                                {isWinner50 ? '★ Pemenang · ' : ''}
+                                {formatDateTime(gp.level50CompletedAt)}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 dark:text-neutral-500">
+                                -
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap text-[11px]">
+                            {gp?.level100CompletedAt ? (
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold ${
+                                  isWinner100
+                                    ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314]'
+                                    : 'bg-amber-50 dark:bg-amber-950/40 text-[#B45309] dark:text-[#FCD34D]'
+                                }`}
+                              >
+                                {isWinner100 ? '★ Grand Winner · ' : ''}
+                                {formatDateTime(gp.level100CompletedAt)}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 dark:text-neutral-500">
+                                -
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 pl-3 pr-4 font-mono text-[11px] text-slate-500 dark:text-neutral-400 whitespace-nowrap">
+                            {gp?.lastPlayedAt ? formatDateTime(gp.lastPlayedAt) : '-'}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 

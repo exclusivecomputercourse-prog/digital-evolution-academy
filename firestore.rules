@@ -42,6 +42,7 @@ rules_version = '2';
 //      - verifiedAt: string | null (optional, <= 64 chars)
 //      - subscriptionStartDate: string | null (optional, <= 64 chars)
 //      - subscriptionExpiresAt: string | null (optional, <= 64 chars)
+//      - isWaitlist: bool | null (optional)
 //
 // 2. Collection: students
 //    Document ID: {studentId}
@@ -89,6 +90,7 @@ rules_version = '2';
 //      - quizResults: map | null (optional, <= 20 entries)
 //      - lastSessionDate: string | null (optional, <= 32 chars)
 //      - attendanceDates: list | null (optional, <= 500 entries)
+//      - gameProgress: map | null (optional, <= 10 entries)
 //
 // 3. Collection: chatMessages
 //    Document ID: {messageId} (create/read/delete only; updates denied)
@@ -145,7 +147,8 @@ service cloud.firestore {
                'verificationStatus',
                'verifiedAt',
                'subscriptionStartDate',
-               'subscriptionExpiresAt'
+               'subscriptionExpiresAt',
+               'isWaitlist'
              ]) &&
              data.keys().hasAll([
                'id',
@@ -196,7 +199,8 @@ service cloud.firestore {
                data.verificationStatus in ['pending', 'verified'])) &&
              (!('verifiedAt' in data) || data.verifiedAt == null || (data.verifiedAt is string && data.verifiedAt.size() <= 64)) &&
              (!('subscriptionStartDate' in data) || data.subscriptionStartDate == null || (data.subscriptionStartDate is string && data.subscriptionStartDate.size() <= 64)) &&
-             (!('subscriptionExpiresAt' in data) || data.subscriptionExpiresAt == null || (data.subscriptionExpiresAt is string && data.subscriptionExpiresAt.size() <= 64));
+             (!('subscriptionExpiresAt' in data) || data.subscriptionExpiresAt == null || (data.subscriptionExpiresAt is string && data.subscriptionExpiresAt.size() <= 64)) &&
+             (!('isWaitlist' in data) || data.isWaitlist == null || data.isWaitlist is bool);
     }
 
     function isValidStudent(data) {
@@ -243,6 +247,7 @@ service cloud.firestore {
                'quizResults',
                'lastSessionDate',
                'attendanceDates',
+               'gameProgress',
                'createdAt'
              ]) &&
              data.keys().hasAll([
@@ -330,7 +335,10 @@ service cloud.firestore {
              (!('lastSessionDate' in data) || data.lastSessionDate == null || (data.lastSessionDate is string && data.lastSessionDate.size() <= 32)) &&
              (!('attendanceDates' in data) ||
               data.attendanceDates == null ||
-              (data.attendanceDates is list && data.attendanceDates.size() <= 500));
+              (data.attendanceDates is list && data.attendanceDates.size() <= 500)) &&
+             (!('gameProgress' in data) ||
+              data.gameProgress == null ||
+              (data.gameProgress is map && data.gameProgress.size() <= 10));
     }
 
     function isValidChatMessage(data) {

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -19,7 +19,9 @@ import {
   BATCH_LIST,
   BATCH_TIME_MAP,
   MENTOR_ACCESS_PIN,
+  REGISTRATION_QUOTA_MAX,
   TEST_ACCOUNT,
+  getRegistrationQuotaStats,
 } from '../data/mockData';
 import { signInMentorOrTesterAccount } from '../services/firebaseAuth';
 import {
@@ -32,13 +34,20 @@ import {
 } from '../types/lms';
 import { KtsCardPreview } from './KtsCardPreview';
 import { downloadKtsPng } from '../utils/ktsGenerator';
-import { StudentOnboardingView } from './StudentOnboardingView';
+
+const StudentOnboardingView = lazy(() =>
+  import('./StudentOnboardingView').then((m) => ({
+    default: m.StudentOnboardingView,
+  }))
+);
 
 interface LoginViewProps {
   students: StudentRecord[];
   existingApplicantEmails?: string[];
   allowNewRegistration: boolean;
   registrationLocked?: boolean;
+  hideMentorMode?: boolean;
+  embedded?: boolean;
   initialRole?: UserRole;
   initialPortalMode?: SignInPortalMode;
   preselectedStudent?: StudentRecord | null;
@@ -66,6 +75,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
   existingApplicantEmails = [],
   allowNewRegistration,
   registrationLocked = false,
+  hideMentorMode = false,
+  embedded = false,
   initialRole = 'student',
   initialPortalMode,
   preselectedStudent = null,
@@ -75,13 +86,21 @@ export const LoginView: React.FC<LoginViewProps> = ({
   onBackToPublic,
 }) => {
   const [portalMode, setPortalMode] = useState<SignInPortalMode>(
-    initialPortalMode ??
-      (initialRole === 'mentor'
+    initialPortalMode && !(hideMentorMode && initialPortalMode === 'mentor')
+      ? initialPortalMode
+      : !hideMentorMode && initialRole === 'mentor'
         ? 'mentor'
         : allowNewRegistration && students.length === 0
           ? 'applicant'
-          : 'active-student')
+          : 'active-student'
   );
+
+  useEffect(() => {
+    if (!initialPortalMode) return;
+    if (hideMentorMode && initialPortalMode === 'mentor') return;
+    setPortalMode(initialPortalMode);
+    setErrorMessage(null);
+  }, [initialPortalMode, hideMentorMode]);
   const [selectedBatch, setSelectedBatch] = useState<LabBatchSelection | null>(
     preselectedStudent?.batch ?? 1
   );
@@ -94,6 +113,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [batch10PinInput, setBatch10PinInput] = useState('');
   const [submittedApplicant, setSubmittedApplicant] =
     useState<ApplicantRecord | null>(null);
+  const [registrationResultPopup, setRegistrationResultPopup] = useState<{
+    name: string;
+    isWaitlist: boolean;
+  } | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -326,38 +349,60 @@ export const LoginView: React.FC<LoginViewProps> = ({
     }
   };
 
+  const {
+    used: accuracyOrQuotaUsed,
+    remaining: remainingRegistrationSlots,
+    isFull: isRegistrationQuotaFull,
+  } = useMemo(
+    () =>
+      getRegistrationQuotaStats(
+        existingApplicantEmails.length,
+        students.length
+      ),
+    [existingApplicantEmails.length, students.length]
+  );
+
   return (
-    <div className="w-full max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14 flex items-center justify-center">
+    <div
+      className={
+        embedded
+          ? 'w-full'
+          : 'w-full max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14 flex items-center justify-center'
+      }
+    >
       <div
-        className={`w-full transition-all duration-200 bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-7 sm:p-10 ${
-          portalMode === 'applicant' ? 'max-w-5xl' : 'max-w-[520px]'
+        className={`w-full transition-all duration-200 bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] ${
+          embedded ? 'p-4 sm:p-6' : 'p-7 sm:p-10'
+        } ${
+          embedded
+            ? 'max-w-none'
+            : portalMode === 'applicant'
+              ? 'max-w-5xl'
+              : 'max-w-[520px]'
         }`}
       >
         {/* Heading + Notice */}
-        <div className="mb-7 space-y-2">
-          <h1 className="text-2xl font-bold tracking-tight text-[#1E293B] dark:text-white">
+        <div className={embedded ? 'mb-5 space-y-1.5' : 'mb-7 space-y-2'}>
+          <h1
+            className={`${
+              embedded ? 'text-lg sm:text-xl' : 'text-2xl'
+            } font-bold tracking-tight text-[#1E293B] dark:text-white`}
+          >
             {portalMode === 'mentor'
               ? 'Sign In Mentor / Owner'
               : portalMode === 'applicant'
                 ? 'Formulir Pendaftaran Siswa Baru'
                 : 'Sign In Siswa Aktif'}
           </h1>
-          <p className="text-sm text-slate-500 dark:text-neutral-400">
-            Pilih jalur masuk sesuai peran Anda. Orang tua dapat memantau progress siswa di{' '}
-            <button
-              type="button"
-              onClick={onBackToPublic}
-              className="font-semibold text-[#C81E1E] dark:text-[#E5B94C] hover:underline cursor-pointer"
-            >
-              Home
-            </button>
-            .
-          </p>
         </div>
 
-        {/* 3 Sign-In Modes: Siswa Aktif | Pendaftar | Mentor / Owner */}
-        <div className="mb-7 max-w-[500px]">
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06]">
+        {/* Sign-In Modes */}
+        <div className={embedded ? 'mb-5' : 'mb-7 max-w-[500px]'}>
+          <div
+            className={`grid ${
+              hideMentorMode ? 'grid-cols-2' : 'grid-cols-3'
+            } gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06]`}
+          >
             <button
               type="button"
               onClick={() => {
@@ -388,26 +433,28 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <UserPlus className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
               <span className="whitespace-nowrap">Pendaftar</span>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPortalMode('mentor');
-                setErrorMessage(null);
-              }}
-              className={`h-12 px-2 rounded-lg text-xs font-semibold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                portalMode === 'mentor'
-                  ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white shadow-xs'
-                  : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
-              <span className="whitespace-nowrap">Mentor / Owner</span>
-            </button>
+            {!hideMentorMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPortalMode('mentor');
+                  setErrorMessage(null);
+                }}
+                className={`h-12 px-2 rounded-lg text-xs font-semibold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                  portalMode === 'mentor'
+                    ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white shadow-xs'
+                    : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
+                <span className="whitespace-nowrap">Mentor / Owner</span>
+              </button>
+            )}
           </div>
 
           <p className="mt-2.5 text-xs text-slate-500 dark:text-neutral-400">
             {portalMode === 'active-student' &&
-              'Untuk siswa aktif yang sudah terdaftar: verifikasi asli langsung via Akun Google atau link verifikasi ke email siswa.'}
+              'Pilih foto atau nama siswa, pastikan Batch sesuai database, lalu Login dengan Email dan PIN 6 angka.'}
             {portalMode === 'applicant' &&
               (registrationLocked
                 ? 'Pendaftaran baru sedang ditutup sementara oleh Mentor/Owner.'
@@ -656,9 +703,43 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </>
         )}
 
-        {/* MODE 2: PENDAFTAR (Tanpa Pilih Batch/PC, Langsung Form Biodata + Simpan Saja) */}
+        {/* MODE 2: PENDAFTAR (Tanpa Pilih Batch/PC, Langsung Form Biodata + Kuota 36) */}
         {portalMode === 'applicant' && (
-          <div>
+          <div className="space-y-5">
+            {!registrationLocked && !submittedApplicant && (
+              <div
+                className={`rounded-2xl border px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                  isRegistrationQuotaFull
+                    ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-300/80 dark:border-amber-500/40 text-[#92400E] dark:text-[#FCD34D]'
+                    : 'bg-slate-50 dark:bg-[#131314] border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-neutral-300'
+                }`}
+              >
+                <div className="space-y-0.5">
+                  <p className="font-bold text-[#1E293B] dark:text-white">
+                    {isRegistrationQuotaFull
+                      ? `Kuota Pendaftaran Penuh (${REGISTRATION_QUOTA_MAX} / ${REGISTRATION_QUOTA_MAX}) — Masuk Daftar Antrian`
+                      : `Kuota Pendaftaran: ${accuracyOrQuotaUsed} / ${REGISTRATION_QUOTA_MAX} Sudah Masuk`}
+                  </p>
+                  <p className="text-[11px] opacity-90">
+                    {isRegistrationQuotaFull
+                      ? `Pendaftaran gelombang ini telah penuh. Pendaftar baru ke-${REGISTRATION_QUOTA_MAX + 1} dan seterusnya akan masuk ke daftar antrian.`
+                      : `Tersisa ${remainingRegistrationSlots} kuota pendaftaran lagi sebelum masuk ke daftar antrian.`}
+                  </p>
+                </div>
+                <span
+                  className={`px-3 py-1 rounded-full font-mono font-bold tabular-nums text-[11px] whitespace-nowrap self-start sm:self-center ${
+                    isRegistrationQuotaFull
+                      ? 'bg-amber-200/80 dark:bg-amber-900/60 text-[#92400E] dark:text-[#FDE68A]'
+                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  }`}
+                >
+                  {isRegistrationQuotaFull
+                    ? 'Penuh · Antrian'
+                    : `Sisa ${remainingRegistrationSlots} Kuota`}
+                </span>
+              </div>
+            )}
+
             {registrationLocked ? (
               <div
                 role="alert"
@@ -748,16 +829,28 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 </div>
               </div>
             ) : (
-              <StudentOnboardingView
-                embedded
-                hideBatchAndPc
-                students={students}
-                blockedEmails={existingApplicantEmails}
-                onCompleteOnboarding={async (input) => {
-                  const saved = await onSubmitApplicant(input);
-                  setSubmittedApplicant(saved);
-                }}
-              />
+              <Suspense
+                fallback={
+                  <div className="py-10 text-center text-xs text-slate-500 dark:text-neutral-400">
+                    Memuat formulir pendaftaran...
+                  </div>
+                }
+              >
+                <StudentOnboardingView
+                  embedded
+                  hideBatchAndPc
+                  students={students}
+                  blockedEmails={existingApplicantEmails}
+                  onCompleteOnboarding={async (input) => {
+                    const saved = await onSubmitApplicant(input);
+                    setSubmittedApplicant(saved);
+                    setRegistrationResultPopup({
+                      name: saved.name,
+                      isWaitlist: Boolean(saved.isWaitlist),
+                    });
+                  }}
+                />
+              </Suspense>
             )}
           </div>
         )}
@@ -1010,6 +1103,61 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Pop-up Konfirmasi Hasil Pendaftaran / Kuota Antrian */}
+      {registrationResultPopup && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="registration-result-popup-title"
+        >
+          <div className="w-full max-w-md bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/15 p-6 sm:p-7 space-y-5 shadow-2xl text-center">
+            <div
+              className={`w-14 h-14 rounded-2xl mx-auto flex items-center justify-center ${
+                registrationResultPopup.isWaitlist
+                  ? 'bg-amber-100 dark:bg-amber-950/50 text-[#B45309] dark:text-[#FCD34D]'
+                  : 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400'
+              }`}
+            >
+              {registrationResultPopup.isWaitlist ? (
+                <ShieldAlert className="w-7 h-7" />
+              ) : (
+                <CheckCircle2 className="w-7 h-7" />
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <h2
+                id="registration-result-popup-title"
+                className="text-lg sm:text-xl font-bold text-[#1E293B] dark:text-white"
+              >
+                {registrationResultPopup.isWaitlist
+                  ? 'Pendaftaran Penuh · Daftar Antrian'
+                  : 'Pendaftaran Berhasil'}
+              </h2>
+              <p className="text-xs font-mono font-semibold text-slate-400 dark:text-neutral-500">
+                {registrationResultPopup.name}
+              </p>
+              <p className="text-sm text-slate-600 dark:text-neutral-200 leading-relaxed pt-1">
+                {registrationResultPopup.isWaitlist
+                  ? 'Pendaftaran sudah penuh dan siswa masuk ke daftar antrian. Terima kasih.'
+                  : 'Selamat pendaftaran berhasil, mohon ditunggu informasi jadwal. Terima kasih.'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setRegistrationResultPopup(null)}
+              className="w-full h-11 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-sm font-semibold cursor-pointer"
+            >
+              {registrationResultPopup.isWaitlist
+                ? 'Mengerti'
+                : 'OK, Lihat Kartu ID (KTS)'}
+            </button>
           </div>
         </div>
       )}

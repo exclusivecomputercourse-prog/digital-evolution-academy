@@ -4,6 +4,7 @@ import {
   BookMarked,
   CalendarClock,
   Database,
+  Gamepad2,
   Languages,
   LayoutDashboard,
   LayoutGrid,
@@ -36,6 +37,7 @@ const OWNER_MENU_ITEMS: {
   { id: 'owner-dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'applicants', label: 'Data Base', icon: Database },
   { id: 'mentor', label: 'Panel Mentor', icon: Users },
+  { id: 'games', label: 'Game Lab', icon: Gamepad2 },
   { id: 'schedule', label: 'Jadwal Batch', icon: CalendarClock },
   { id: 'certificates', label: 'Badge & Sertifikat', icon: Award },
   { id: 'library', label: 'Digital Library', icon: BookMarked },
@@ -48,6 +50,7 @@ const STUDENT_MENU_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'practice', label: 'Ruang Belajar', icon: LayoutGrid },
+  { id: 'games', label: 'Game Lab', icon: Gamepad2 },
   { id: 'library', label: 'Digital Library', icon: BookMarked },
   { id: 'english', label: 'English', icon: Languages },
   { id: 'schedule', label: 'Jadwal Batch', icon: CalendarClock },
