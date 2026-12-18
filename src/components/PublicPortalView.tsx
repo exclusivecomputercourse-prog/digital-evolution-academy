@@ -490,13 +490,13 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
             {/* 2. AREA PROFIL SISWA FULL-BLEED PHOTO CARD (NAMA & URAIAN DI DALAM FOTO) */}
             <section
               aria-label="Profil Siswa Minggu Ini"
-              className="relative overflow-hidden rounded-[24px] border border-black/[0.08] dark:border-white/[0.16] shadow-[0_14px_34px_rgba(0,0,0,0.14)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.58)] h-[240px] sm:h-[260px] flex flex-col justify-end shrink-0 bg-[#0D1622]"
+              className="relative overflow-hidden rounded-[24px] border border-black/[0.08] dark:border-white/[0.16] shadow-[0_14px_34px_rgba(0,0,0,0.14)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.58)] h-[260px] sm:h-[280px] flex flex-col justify-end shrink-0 bg-[#0D1622]"
             >
               {weeklySpotlight.photoDataUrl ? (
                 <img
                   src={weeklySpotlight.photoDataUrl}
                   alt={weeklySpotlight.name}
-                  className="absolute inset-0 w-full h-full object-cover object-top"
+                  className="absolute inset-0 w-full h-full object-cover object-[50%_46%]"
                 />
               ) : (
                 <div className="absolute inset-0 bg-gradient-to-br from-[#007AFF] to-[#5856D6] flex items-center justify-center text-5xl font-extrabold text-white/90">
@@ -504,24 +504,24 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                 </div>
               )}
 
-              {/* Gradient scrim agar teks dalam foto selalu tajam terbaca */}
+              {/* Gradient scrim halus di area bawah saja agar wajah di atas tetap cerah & jelas */}
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-black/92 via-black/38 to-black/15"
+                className="absolute inset-x-0 bottom-0 h-[48%] bg-gradient-to-t from-black/92 via-black/58 to-transparent"
               />
 
               {/* Badge kecil di pojok kiri atas foto */}
-              <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-white/95 text-[8.5px] font-bold uppercase tracking-wider">
+              <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-white/95 text-[8.5px] font-bold uppercase tracking-wider">
                 <Sparkles className="w-2.5 h-2.5 text-[#38BDF8]" />
                 <span>Profil Siswa Minggu Ini</span>
               </span>
 
-              {/* Nama & Uraian di dalam foto bagian bawah */}
-              <div className="relative z-10 px-4 pb-3.5 pt-8 text-left space-y-0.5">
-                <h1 className="text-xl font-extrabold tracking-tight text-white leading-tight drop-shadow-sm">
+              {/* Nama & Uraian di dalam foto bagian paling bawah */}
+              <div className="relative z-10 px-4 pb-3 pt-6 text-left space-y-0.5">
+                <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white leading-tight drop-shadow-sm">
                   {weeklySpotlight.name}
                 </h1>
-                <p className="text-xs leading-snug text-white/90 drop-shadow-sm max-w-[320px]">
+                <p className="text-[11px] sm:text-xs leading-snug text-white/92 drop-shadow-sm max-w-[330px]">
                   {weeklySpotlight.description}
                 </p>
               </div>
@@ -623,9 +623,9 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
             {/* 4. GRID 12 ICON MENU DENGAN BORDER SEPERTI ATAS */}
             <section
               aria-label="Menu Utama"
-              className="rounded-[24px] bg-white/90 dark:bg-[#101A24]/75 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.14] shadow-[0_14px_34px_rgba(0,0,0,0.08)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.45)] px-3 py-3 shrink-0"
+              className="rounded-[24px] bg-white/90 dark:bg-[#101A24]/75 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.14] shadow-[0_14px_34px_rgba(0,0,0,0.08)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.45)] px-3 py-2.5 shrink-0"
             >
-              <div className="grid grid-cols-3 gap-x-2 gap-y-2.5">
+              <div className="grid grid-cols-3 gap-x-2 gap-y-2">
                 {appMenuIcons.map((item) => {
                   const Icon = item.icon;
                   return (
@@ -642,7 +642,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                     >
                       <div className="relative">
                         <div
-                          className={`w-[50px] h-[50px] sm:w-[56px] sm:h-[56px] rounded-[15px] bg-gradient-to-br ${
+                          className={`w-[48px] h-[48px] sm:w-[54px] sm:h-[54px] rounded-[14px] bg-gradient-to-br ${
                             item.gradient
                           } flex items-center justify-center ${
                             item.reserved
@@ -650,7 +650,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                               : 'text-white border border-white/25 shadow-[0_6px_14px_rgba(0,0,0,0.22)] dark:shadow-[0_8px_18px_rgba(0,0,0,0.5)]'
                           }`}
                         >
-                          <Icon className="w-6 h-6 stroke-[1.9]" />
+                          <Icon className="w-5 h-5 sm:w-6 sm:h-6 stroke-[1.9]" />
                         </div>
                         {item.badge && (
                           <span
