@@ -13,8 +13,9 @@ import {
   LogIn,
   Mail,
   MessageCircle,
-  Plus,
+  MessageSquare,
   Radio,
+  Send,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -63,6 +64,7 @@ type PublicSubView =
   | 'info'
   | 'visi-misi'
   | 'tips'
+  | 'forum-ortu'
   | 'news';
 
 interface PublicPortalViewProps {
@@ -140,6 +142,8 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
   const [newsSlideIdx, setNewsSlideIdx] = useState(0);
   const [isNewsPaused, setIsNewsPaused] = useState(false);
   const [newsTouchX, setNewsTouchX] = useState<number | null>(null);
+  const [forumTopic, setForumTopic] = useState<string>('Perkembangan Belajar Anak');
+  const [forumMessage, setForumMessage] = useState<string>('');
   const [installPromptEvent, setInstallPromptEvent] = useState<
     (Event & { prompt: () => Promise<void> }) | null
   >(() =>
@@ -351,11 +355,11 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       onClick: () => openSubView('tips'),
     },
     {
-      id: 'slot-10',
-      label: 'Segera Hadir',
-      icon: Sparkles,
-      gradient: 'from-white/[0.06] to-white/[0.02]',
-      reserved: true,
+      id: 'forum-ortu',
+      label: 'Forum Ortu',
+      icon: MessageSquare,
+      gradient: 'from-[#10B981] to-[#047857]',
+      onClick: () => openSubView('forum-ortu'),
     },
     {
       id: 'slot-11',
@@ -383,6 +387,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
     info: 'Informasi IDS Lab',
     'visi-misi': 'Visi & Misi IDS',
     tips: 'Tips Belajar & Lab',
+    'forum-ortu': 'Forum Ortu & Owner',
     news: 'Berita & Info Update',
   };
 
@@ -832,6 +837,88 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                 </p>
               </article>
             ))}
+          </section>
+        )}
+
+        {/* SUB-VIEW: FORUM ORTU & OWNER */}
+        {subView === 'forum-ortu' && (
+          <section className="space-y-3">
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-5 space-y-2 shadow-sm">
+              <div className="flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-[#10B981]" />
+                <h2 className="text-xs font-extrabold uppercase tracking-widest text-[#10B981]">
+                  Forum Orang Tua ↔ Owner
+                </h2>
+              </div>
+              <p className="text-xs text-[#3A3A3C] dark:text-slate-300 leading-relaxed">
+                Ruang diskusi terbuka bagi orang tua bersama Owner ({ACADEMY_CONTACT.name}) mengenai perkembangan anak, literasi digital keluarga, penggunaan gadget/AI sehat, saran untuk IDS Lab, maupun hal umum lainnya.
+              </p>
+            </div>
+
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 sm:p-5 space-y-3.5 shadow-sm">
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold text-[#1C1C1E] dark:text-white">
+                  Pilih Topik Diskusi
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    'Perkembangan Belajar Anak',
+                    'Parenting & Gadget Sehat',
+                    'Saran & Masukan IDS Lab',
+                    'Karier & Masa Depan IT',
+                    'Diskusi Umum Lainnya',
+                  ].map((topic) => {
+                    const active = forumTopic === topic;
+                    return (
+                      <button
+                        key={topic}
+                        type="button"
+                        onClick={() => setForumTopic(topic)}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#10B981] text-white'
+                            : 'bg-[#F2F2F7] dark:bg-white/[0.07] text-[#3A3A3C] dark:text-slate-300 hover:bg-black/10 dark:hover:bg-white/15'
+                        }`}
+                      >
+                        {topic}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="forum-ortu-msg"
+                  className="block text-[11px] font-bold text-[#1C1C1E] dark:text-white"
+                >
+                  Tulis Pertanyaan / Bahan Diskusi
+                </label>
+                <textarea
+                  id="forum-ortu-msg"
+                  rows={4}
+                  value={forumMessage}
+                  onChange={(e) => setForumMessage(e.target.value)}
+                  placeholder="Contoh: Halo Pak Muslih, saya ingin berdiskusi tentang pendampingan anak menggunakan komputer di rumah..."
+                  className="w-full rounded-2xl bg-[#F2F2F7] dark:bg-[#0B1118] border border-black/10 dark:border-white/12 px-3.5 py-2.5 text-xs text-[#1C1C1E] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#10B981]"
+                />
+              </div>
+
+              <a
+                href={`${ACADEMY_CONTACT.whatsappUrl}?text=${encodeURIComponent(
+                  `[Forum Ortu · ${forumTopic}]\nHalo Pak Muslih, ${
+                    forumMessage.trim() ||
+                    'saya ingin berdiskusi terkait topik tersebut.'
+                  }`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full h-11 rounded-2xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm"
+              >
+                <Send className="w-4 h-4" />
+                <span>Kirim Diskusi ke Owner (WhatsApp)</span>
+              </a>
+            </div>
           </section>
         )}
 
