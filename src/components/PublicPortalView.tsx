@@ -1,14 +1,13 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
+  Building2,
   CalendarClock,
   ChevronLeft,
   ChevronRight,
   Clock,
   Compass,
   Info,
-  Layers,
-  LayoutGrid,
   Lightbulb,
   LogIn,
   Mail,
@@ -27,6 +26,8 @@ import {
 import {
   ACADEMY_CONTACT,
   BRAND_INFO,
+  FACILITY_PHOTO_SLIDES,
+  LAB_FACILITIES,
   MAX_LAB_PC,
   MAX_LEVEL,
   MENTOR_PROFILES,
@@ -65,6 +66,8 @@ type PublicSubView =
   | 'visi-misi'
   | 'tips'
   | 'forum-ortu'
+  | 'fasilitas'
+  | 'jadwal'
   | 'news';
 
 interface PublicPortalViewProps {
@@ -362,18 +365,18 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       onClick: () => openSubView('forum-ortu'),
     },
     {
-      id: 'slot-11',
-      label: 'Segera Hadir',
-      icon: LayoutGrid,
-      gradient: 'from-white/[0.06] to-white/[0.02]',
-      reserved: true,
+      id: 'fasilitas',
+      label: 'Fasilitas',
+      icon: Building2,
+      gradient: 'from-[#3B82F6] to-[#1D4ED8]',
+      onClick: () => openSubView('fasilitas'),
     },
     {
-      id: 'slot-12',
-      label: 'Segera Hadir',
-      icon: Layers,
-      gradient: 'from-white/[0.06] to-white/[0.02]',
-      reserved: true,
+      id: 'jadwal',
+      label: 'Jadwal',
+      icon: CalendarClock,
+      gradient: 'from-[#6366F1] to-[#4338CA]',
+      onClick: () => openSubView('jadwal'),
     },
   ];
 
@@ -388,6 +391,8 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
     'visi-misi': 'Visi & Misi IDS',
     tips: 'Tips Belajar & Lab',
     'forum-ortu': 'Forum Ortu & Owner',
+    fasilitas: 'Fasilitas IDS Lab',
+    jadwal: 'Jadwal Sesi Lab',
     news: 'Berita & Info Update',
   };
 
@@ -984,6 +989,93 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
             <p className="text-xs text-[#6E6E73] dark:text-slate-400 leading-relaxed">
               Halaman ini disiapkan dan akan diisi secara resmi setelah mentor tambahan bergabung di IDS Lab.
             </p>
+          </section>
+        )}
+
+        {/* SUB-VIEW: FASILITAS IDS LAB */}
+        {subView === 'fasilitas' && (
+          <section className="space-y-3">
+            {FACILITY_PHOTO_SLIDES.map((slide) => (
+              <article
+                key={slide.id}
+                className="overflow-hidden rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] shadow-sm"
+              >
+                <img
+                  src={slide.imageUrl}
+                  alt={slide.title}
+                  loading="lazy"
+                  className="w-full h-44 object-cover"
+                />
+                <div className="p-4 space-y-1">
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#007AFF]/10 dark:bg-[#38BDF8]/15 text-[#007AFF] dark:text-[#38BDF8] text-[10px] font-bold">
+                    {slide.tag}
+                  </span>
+                  <h2 className="text-sm font-bold text-[#1C1C1E] dark:text-white leading-snug">
+                    {slide.title}
+                  </h2>
+                  <p className="text-xs text-[#3A3A3C] dark:text-slate-300 leading-relaxed">
+                    {slide.caption}
+                  </p>
+                </div>
+              </article>
+            ))}
+
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 space-y-2.5 shadow-sm">
+              <h2 className="text-xs font-extrabold uppercase tracking-widest text-[#007AFF] dark:text-[#38BDF8]">
+                Ringkasan Fasilitas Lab
+              </h2>
+              {LAB_FACILITIES.map((fac) => (
+                <div
+                  key={fac.id}
+                  className="rounded-2xl bg-[#F2F2F7] dark:bg-white/[0.05] p-3 space-y-1"
+                >
+                  <p className="text-xs font-bold text-[#1C1C1E] dark:text-white">
+                    {fac.title}
+                  </p>
+                  <p className="text-[11px] text-[#3A3A3C] dark:text-slate-300 leading-relaxed">
+                    {fac.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* SUB-VIEW: JADWAL SESI LAB */}
+        {subView === 'jadwal' && (
+          <section className="space-y-3">
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 space-y-1 shadow-sm">
+              <p className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#6366F1] dark:text-[#818CF8]">
+                Waktu Belajar Resmi
+              </p>
+              <h2 className="text-sm font-extrabold text-[#1C1C1E] dark:text-white">
+                {ACADEMY_CONTACT.scheduleSummary}
+              </h2>
+              <p className="text-xs text-[#6E6E73] dark:text-slate-400">
+                Maksimal {MAX_LAB_PC} peserta per sesi lab tatap muka.
+              </p>
+            </div>
+
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 divide-y divide-black/[0.06] dark:divide-white/[0.08] shadow-sm">
+              {SUNDAY_SCHEDULE.map((slot) => (
+                <div
+                  key={slot.id}
+                  className="py-3 first:pt-1 last:pb-1 flex items-start justify-between gap-3 text-xs"
+                >
+                  <div className="space-y-0.5">
+                    <p className="font-extrabold text-[#1C1C1E] dark:text-white">
+                      {slot.batchLabel}
+                    </p>
+                    <p className="text-[11px] text-[#3A3A3C] dark:text-slate-300">
+                      {slot.activeTopic}
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-[#6366F1]/12 dark:bg-[#818CF8]/15 text-[#4F46E5] dark:text-[#A5B4FC] font-mono text-[11px] font-bold whitespace-nowrap">
+                    {slot.time}
+                  </span>
+                </div>
+              ))}
+            </div>
           </section>
         )}
 
