@@ -1,15 +1,19 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
+  Bookmark,
   CalendarClock,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Compass,
   Info,
+  Layers,
+  LayoutGrid,
   LogIn,
   Mail,
   MessageCircle,
-  Newspaper,
   Plus,
+  Radio,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -56,6 +60,7 @@ type PublicSubView =
   | 'mentor'
   | 'daftar-siswa'
   | 'info'
+  | 'visi-misi'
   | 'news';
 
 interface PublicPortalViewProps {
@@ -84,7 +89,7 @@ const WEEKLY_CHARACTER_TRAITS = [
   'Kreatif, ramah dalam bekerja sama, dan selalu menyelesaikan misi tepat waktu.',
 ];
 
-// Anchor epoch so index 0 maps to the current week (2026-12-14 Monday) and advances every 7 days
+// Anchor epoch so index 0 maps to current week (2026-12-14) and rotates every 7 days
 const WEEKLY_ROTATION_ANCHOR_MS = Date.UTC(2026, 11, 14, 0, 0, 0);
 const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -173,7 +178,6 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
     return Array.from(seen.values());
   }, [students]);
 
-  // Weekly automatic student spotlight (changes once every 7 days)
   const weeklySpotlight = useMemo(() => {
     const weekIdx = getCurrentRotationWeekIndex();
     if (uniqueStudents.length === 0) {
@@ -184,7 +188,6 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       };
     }
 
-    // Prioritize Allyshya ("Alysa") as week 0, then rotate weekly through active students
     const ordered = [...uniqueStudents].sort((a, b) => {
       const aIsAlysa = a.name.toUpperCase().includes('ALLYSHYA') ? 0 : 1;
       const bIsAlysa = b.name.toUpperCase().includes('ALLYSHYA') ? 0 : 1;
@@ -214,11 +217,11 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
         id: 'news-quota',
         tag: quotaStats.isFull ? 'ANTRIAN' : 'KUOTA LIVE',
         title: quotaStats.isFull
-          ? `Kuota Terbatas! ${quotaStats.max} kuota ${quotaStats.max} dari terisi (Antrian)`
-          : `Kuota Terbatas! ${quotaStats.used} kuota ${quotaStats.max} dari terisi`,
+          ? `Kuota Terbatas! ${quotaStats.max} dari ${quotaStats.max} Kuota Terisi (Antrian)`
+          : `Kuota Terbatas! ${quotaStats.used} dari ${quotaStats.max} Kuota Terisi`,
         body: quotaStats.isFull
           ? 'Kuota gelombang saat ini sudah penuh. Pendaftar baru otomatis masuk daftar antrian.'
-          : `Tersisa ${quotaStats.remaining} kursi siswa baru (Online Rp 50.000/bln · Offline Rp 100.000/bln).`,
+          : `Tersisa ${quotaStats.remaining} kursi siswa baru (Online Rp 50.000/bln · Offline Rp 100.000/bln)`,
       },
       {
         id: 'news-schedule',
@@ -253,11 +256,10 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
     setInstallHelpOpen(true);
   };
 
-  // 9 iOS-style App Icons (7 active menus + 2 reserved ready slots = 9 total)
+  // 12 iOS-style App Icons (8 active menus including Visi & Misi + 4 ready slots = 3x4 grid)
   const appMenuIcons: {
     id: string;
     label: string;
-    sublabel?: string;
     badge?: string;
     icon: React.ComponentType<{ className?: string }>;
     gradient: string;
@@ -269,7 +271,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       label: 'Log In Siswa Aktif',
       badge: user?.role === 'student' ? 'AKTIF' : undefined,
       icon: LogIn,
-      gradient: 'from-[#34C759] to-[#248A3D]',
+      gradient: 'from-[#34C759] to-[#1E9E42]',
       onClick: () =>
         user && user.role === 'student'
           ? onGoToLabRoot()
@@ -282,29 +284,28 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
         ? 'ANTRIAN'
         : `SISA ${quotaStats.remaining}`,
       icon: UserPlus,
-      gradient: 'from-[#007AFF] to-[#0051B3]',
+      gradient: 'from-[#2B82FF] to-[#155AD0]',
       onClick: () => openSubView('pendaftaran'),
     },
     {
       id: 'profil',
       label: 'Profil',
       icon: UserCheck,
-      gradient: 'from-[#5856D6] to-[#3634A3]',
+      gradient: 'from-[#9A5BFF] to-[#6B32D6]',
       onClick: () => openSubView('profil'),
     },
     {
       id: 'owner',
       label: 'Owner',
       icon: ShieldCheck,
-      gradient: 'from-[#FF9F0A] to-[#CC7A00]',
+      gradient: 'from-[#F5A623] to-[#C87D0A]',
       onClick: () => openSubView('owner'),
     },
     {
       id: 'mentor',
       label: 'Mentor',
-      sublabel: 'Segera',
       icon: Users,
-      gradient: 'from-[#30B0C7] to-[#1D7F91]',
+      gradient: 'from-[#29B6C8] to-[#178191]',
       onClick: () => openSubView('mentor'),
     },
     {
@@ -312,28 +313,49 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       label: 'Daftar Siswa',
       badge: uniqueStudents.length > 0 ? String(uniqueStudents.length) : undefined,
       icon: Users,
-      gradient: 'from-[#32ADE6] to-[#0071A4]',
+      gradient: 'from-[#28B7E8] to-[#0D84B8]',
       onClick: () => openSubView('daftar-siswa'),
     },
     {
       id: 'info',
       label: 'Info',
       icon: Info,
-      gradient: 'from-[#FF375F] to-[#C81E1E]',
+      gradient: 'from-[#FF375F] to-[#D11D42]',
       onClick: () => openSubView('info'),
     },
     {
-      id: 'slot-8',
-      label: 'Segera Hadir',
-      icon: Plus,
-      gradient: 'from-slate-500/40 to-slate-600/40',
-      reserved: true,
+      id: 'visi-misi',
+      label: 'Visi & Misi',
+      icon: Compass,
+      gradient: 'from-[#C81E1E] to-[#E5A93B]',
+      onClick: () => openSubView('visi-misi'),
     },
     {
       id: 'slot-9',
       label: 'Segera Hadir',
+      icon: Plus,
+      gradient: 'from-white/[0.06] to-white/[0.02]',
+      reserved: true,
+    },
+    {
+      id: 'slot-10',
+      label: 'Segera Hadir',
       icon: Sparkles,
-      gradient: 'from-slate-500/40 to-slate-600/40',
+      gradient: 'from-white/[0.06] to-white/[0.02]',
+      reserved: true,
+    },
+    {
+      id: 'slot-11',
+      label: 'Segera Hadir',
+      icon: LayoutGrid,
+      gradient: 'from-white/[0.06] to-white/[0.02]',
+      reserved: true,
+    },
+    {
+      id: 'slot-12',
+      label: 'Segera Hadir',
+      icon: Layers,
+      gradient: 'from-white/[0.06] to-white/[0.02]',
       reserved: true,
     },
   ];
@@ -346,66 +368,73 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
     mentor: 'Tim Mentor IDS Lab',
     'daftar-siswa': 'Daftar Siswa Aktif',
     info: 'Informasi IDS Lab',
+    'visi-misi': 'Visi & Misi IDS',
     news: 'Berita & Info Update',
   };
 
+  const quotaRatioPct = Math.min(
+    100,
+    Math.max(4, Math.round((quotaStats.used / quotaStats.max) * 100))
+  );
+
   return (
-    <div className="min-h-screen bg-[#F2F2F7] dark:bg-[#000000] text-[#1C1C1E] dark:text-[#F5F5F7] pb-10">
-      {/* iOS GLASS TOP BAR */}
-      <header className="sticky top-0 z-40 border-b border-black/[0.08] dark:border-white/[0.10] bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl">
-        <div className="max-w-md mx-auto px-4 h-14 flex items-center justify-between gap-2">
-          {subView !== 'home' ? (
+    <div
+      className="min-h-screen bg-[#EEF2F6] dark:bg-[#060B11] text-[#1C1C1E] dark:text-[#F5F5F7] pb-8"
+      style={
+        theme === 'dark'
+          ? {
+              backgroundImage:
+                'radial-gradient(circle at 50% 16%, rgba(28, 88, 96, 0.36) 0%, rgba(12, 26, 38, 0.28) 38%, rgba(6, 10, 16, 1) 74%)',
+            }
+          : undefined
+      }
+    >
+      {/* SUB-VIEW STICKY BAR (ONLY SHOWN WHEN INSIDE A MENU) */}
+      {subView !== 'home' && (
+        <header className="sticky top-0 z-40 border-b border-black/[0.08] dark:border-white/[0.10] bg-white/80 dark:bg-[#0D141E]/85 backdrop-blur-xl">
+          <div className="max-w-md mx-auto px-4 h-14 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => openSubView('home')}
-              className="inline-flex items-center gap-0.5 text-sm font-semibold text-[#007AFF] dark:text-[#0A84FF] hover:opacity-80 cursor-pointer shrink-0"
+              className="inline-flex items-center gap-0.5 text-sm font-semibold text-[#007AFF] dark:text-[#38BDF8] hover:opacity-80 cursor-pointer shrink-0"
             >
               <ChevronLeft className="w-5 h-5 -ml-1.5" />
               <span>Beranda</span>
             </button>
-          ) : (
-            <div className="w-16 shrink-0" />
-          )}
 
-          <div className="flex items-center justify-center gap-2 min-w-0">
-            <img
-              src={
-                theme === 'dark'
-                  ? '/ids-symbol-dark.png'
-                  : '/ids-symbol-light.png'
-              }
-              alt="Logo IDS"
-              className="h-6 w-auto object-contain shrink-0"
-            />
             <span className="text-sm font-bold tracking-tight truncate">
-              {subView === 'home' ? BRAND_INFO.shortName : subViewTitles[subView]}
+              {subViewTitles[subView]}
             </span>
-          </div>
 
-          <div className="flex items-center justify-end gap-1 w-16 shrink-0">
-            {!isStandalone && (
-              <button
-                type="button"
-                onClick={handleInstallPwa}
-                aria-label="Install Aplikasi"
-                title="Tambahkan ke Layar Utama"
-                className="w-8 h-8 rounded-full flex items-center justify-center text-[#007AFF] dark:text-[#0A84FF] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-              >
-                <Smartphone className="w-4 h-4" />
-              </button>
-            )}
-            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+            <div className="flex items-center justify-end w-14 shrink-0">
+              <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       {/* MAIN iOS MOBILE CANVAS */}
-      <main className="max-w-md mx-auto px-4 pt-4 space-y-4">
+      <main className="max-w-[430px] mx-auto px-4 pt-4 space-y-3.5">
         {subView === 'home' && (
           <>
-            {/* 1. NAMA DAN LOGO IDS (IDENTITAS RINGKAS DI ATAS) */}
-            <div className="flex flex-col items-center text-center pt-1 pb-0.5 space-y-1">
-              <div className="flex items-center gap-2">
+            {/* 1. NAMA DAN LOGO IDS + SMALL FLOATING CONTROLS */}
+            <header className="relative flex flex-col items-center text-center pt-1 pb-0.5">
+              <div className="absolute right-0 top-0 flex items-center gap-0.5">
+                {!isStandalone && (
+                  <button
+                    type="button"
+                    onClick={handleInstallPwa}
+                    aria-label="Install Aplikasi"
+                    title="Tambahkan ke Layar Utama"
+                    className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-300/80 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    <Smartphone className="w-4 h-4" />
+                  </button>
+                )}
+                <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+              </div>
+
+              <div className="flex items-center gap-2 pr-12 sm:pr-0">
                 <img
                   src={
                     theme === 'dark'
@@ -413,78 +442,96 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                       : '/ids-symbol-light.png'
                   }
                   alt="Logo IDS Lab"
-                  className="h-7 w-auto object-contain"
+                  className="h-6 w-auto object-contain shrink-0"
                 />
-                <span className="text-base font-extrabold tracking-tight text-[#1C1C1E] dark:text-white">
+                <span className="text-sm sm:text-base font-extrabold tracking-tight text-[#1C1C1E] dark:text-white">
                   {BRAND_INFO.fullName}
                 </span>
               </div>
-              <p className="text-[11px] text-[#6E6E73] dark:text-[#98989D]">
+              <p className="text-[11px] text-[#6E6E73] dark:text-slate-400 mt-0.5">
                 {BRAND_INFO.tagline}
               </p>
-            </div>
+            </header>
 
-            {/* 2. AREA PROFIL SISWA BESAR (NAMA + URAIAN SAJA, ROTASI 1 MINGGU SEKALI) */}
+            {/* 2. AREA PROFIL SISWA BESAR (FROSTED GLASS HERO CARD) */}
             <section
               aria-label="Profil Siswa Minggu Ini"
-              className="rounded-[28px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.10] shadow-[0_12px_34px_rgba(0,0,0,0.08)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.55)] p-5 sm:p-6 flex flex-col items-center text-center space-y-3.5"
+              className="relative overflow-hidden rounded-[26px] bg-white/90 dark:bg-[#101A24]/75 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.14] shadow-[0_18px_42px_rgba(0,0,0,0.10)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)] px-5 py-6 flex flex-col items-center text-center space-y-3.5"
+              style={
+                theme === 'dark'
+                  ? {
+                      backgroundImage:
+                        'radial-gradient(circle at 50% 0%, rgba(56, 152, 166, 0.22) 0%, rgba(16, 26, 36, 0.72) 65%)',
+                    }
+                  : undefined
+              }
             >
-              <span className="px-3 py-1 rounded-full bg-[#007AFF]/10 dark:bg-[#0A84FF]/15 text-[#007AFF] dark:text-[#0A84FF] text-[10px] font-bold uppercase tracking-widest">
-                Profil Siswa Minggu Ini
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-white/[0.08] border border-slate-200/80 dark:border-white/[0.12] text-[#1C1C1E] dark:text-slate-200 text-[10px] font-bold uppercase tracking-widest">
+                <Sparkles className="w-3 h-3 text-[#007AFF] dark:text-[#38BDF8]" />
+                <span>Profil Siswa Minggu Ini</span>
               </span>
 
               {weeklySpotlight.photoDataUrl ? (
                 <img
                   src={weeklySpotlight.photoDataUrl}
                   alt={weeklySpotlight.name}
-                  className="w-28 h-28 sm:w-32 sm:h-32 rounded-[26px] object-cover ring-4 ring-black/[0.05] dark:ring-white/10 shadow-md"
+                  className="w-28 h-28 rounded-[22px] object-cover border-2 border-white/80 dark:border-white/30 shadow-[0_10px_28px_rgba(0,0,0,0.35)]"
                 />
               ) : (
-                <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-[26px] bg-gradient-to-br from-[#007AFF] to-[#5856D6] flex items-center justify-center text-3xl font-extrabold text-white shadow-md">
+                <div className="w-28 h-28 rounded-[22px] bg-gradient-to-br from-[#007AFF] to-[#5856D6] flex items-center justify-center text-3xl font-extrabold text-white shadow-lg">
                   {getInitials(weeklySpotlight.name)}
                 </div>
               )}
 
-              <div className="space-y-1.5 max-w-xs">
-                <h1 className="text-2xl font-extrabold tracking-tight text-[#1C1C1E] dark:text-white">
+              <div className="space-y-1.5 max-w-[260px]">
+                <h1 className="text-[22px] font-extrabold tracking-tight text-[#1C1C1E] dark:text-white leading-tight">
                   {weeklySpotlight.name}
                 </h1>
-                <p className="text-sm leading-relaxed text-[#3A3A3C] dark:text-[#D1D1D6]">
+                <p className="text-xs sm:text-[13px] leading-relaxed text-[#3A3A3C] dark:text-slate-300">
                   {weeklySpotlight.description}
                 </p>
               </div>
             </section>
 
-            {/* 3. KOTAK NEWS: */}
+            {/* 3. KOTAK NEWS: DENGAN PROGRESS BAR KUOTA */}
             <section aria-label="News">
               <button
                 type="button"
                 onClick={() => openSubView('news')}
-                className="w-full rounded-[22px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.10] px-4 py-3.5 text-left shadow-xs hover:bg-black/[0.02] dark:hover:bg-white/[0.04] transition-colors cursor-pointer space-y-1"
+                className="w-full rounded-[20px] bg-white/90 dark:bg-[#101923]/80 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.12] px-4 py-3 text-left shadow-sm hover:bg-black/[0.02] dark:hover:bg-white/[0.05] transition-colors cursor-pointer space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <Newspaper className="w-3.5 h-3.5 text-[#FF3B30] dark:text-[#FF453A]" />
+                    <Radio className="w-3.5 h-3.5 text-[#0EA5E9] dark:text-[#38BDF8]" />
                     <span className="text-xs font-extrabold tracking-tight text-[#1C1C1E] dark:text-white">
                       News:
                     </span>
                   </div>
-                  <div className="flex items-center gap-1 text-[10px] font-semibold text-[#007AFF] dark:text-[#0A84FF]">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.08] border border-slate-200/70 dark:border-white/[0.10] text-[9px] font-mono font-bold tracking-wider text-slate-600 dark:text-slate-200">
                     <span>{newsItems[0].tag}</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </div>
+                    <ChevronRight className="w-3 h-3" />
+                  </span>
                 </div>
+
                 <p className="text-xs font-bold text-[#1C1C1E] dark:text-white leading-snug">
                   {newsItems[0].title}
                 </p>
-                <p className="text-[11px] text-[#6E6E73] dark:text-[#98989D] leading-snug">
+
+                <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#38BDF8] to-[#34C759] transition-all duration-500"
+                    style={{ width: `${quotaRatioPct}%` }}
+                  />
+                </div>
+
+                <p className="text-[10.5px] text-[#6E6E73] dark:text-slate-400 leading-snug">
                   {newsItems[0].body}
                 </p>
               </button>
             </section>
 
-            {/* 4. GRID 9 ICON MENU (3x3 ALA iOS HOME SCREEN) */}
-            <section aria-label="Menu Utama" className="pt-1 pb-1">
+            {/* 4. GRID 12 ICON MENU (3 KOLOM x 4 BARIS ALA iOS HOME SCREEN) */}
+            <section aria-label="Menu Utama" className="pt-1 pb-2">
               <div className="grid grid-cols-3 gap-x-3 gap-y-4">
                 {appMenuIcons.map((item) => {
                   const Icon = item.icon;
@@ -496,54 +543,47 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                       onClick={item.onClick}
                       className={`group flex flex-col items-center gap-1.5 focus:outline-none ${
                         item.reserved
-                          ? 'opacity-45 cursor-default'
+                          ? 'opacity-65 cursor-default'
                           : 'cursor-pointer active:scale-92 transition-transform'
                       }`}
                     >
                       <div className="relative">
                         <div
-                          className={`w-[64px] h-[64px] sm:w-[68px] sm:h-[68px] rounded-[18px] bg-gradient-to-br ${item.gradient} flex items-center justify-center text-white shadow-[0_8px_18px_rgba(0,0,0,0.16)] dark:shadow-[0_8px_18px_rgba(0,0,0,0.5)] border border-white/25`}
+                          className={`w-[62px] h-[62px] rounded-[18px] bg-gradient-to-br ${
+                            item.gradient
+                          } flex items-center justify-center ${
+                            item.reserved
+                              ? 'text-slate-500 dark:text-slate-400 border border-black/10 dark:border-white/15 bg-white/50 dark:bg-white/[0.04]'
+                              : 'text-white border border-white/25 shadow-[0_8px_18px_rgba(0,0,0,0.22)] dark:shadow-[0_10px_22px_rgba(0,0,0,0.5)]'
+                          }`}
                         >
-                          <Icon className="w-7 h-7 stroke-[2]" />
+                          <Icon className="w-7 h-7 stroke-[1.9]" />
                         </div>
                         {item.badge && (
-                          <span className="absolute -top-1.5 -right-2 px-1.5 py-0.5 rounded-full bg-[#FF3B30] text-white text-[9px] font-bold font-mono leading-none shadow-sm border border-white dark:border-[#1C1C1E]">
+                          <span
+                            className={`absolute -top-1.5 -right-2 px-1.5 py-0.5 rounded-full text-white text-[9px] font-bold font-mono leading-none shadow-sm border border-white dark:border-[#0B1118] ${
+                              item.id === 'pendaftaran'
+                                ? 'bg-[#1D4ED8] dark:bg-[#1E40AF]'
+                                : 'bg-[#0EA5E9] dark:bg-[#0284C7]'
+                            }`}
+                          >
                             {item.badge}
                           </span>
                         )}
                       </div>
-                      <span className="text-[11px] font-semibold leading-tight text-center text-[#1C1C1E] dark:text-[#F5F5F7] max-w-[92px]">
+                      <span
+                        className={`text-[11px] font-semibold leading-tight text-center max-w-[92px] ${
+                          item.reserved
+                            ? 'text-slate-500 dark:text-slate-400'
+                            : 'text-[#1C1C1E] dark:text-slate-100'
+                        }`}
+                      >
                         {item.label}
                       </span>
                     </button>
                   );
                 })}
               </div>
-            </section>
-
-            {/* 5. MISI IDS DI PALING BAWAH */}
-            <section
-              aria-label="Misi IDS"
-              className="rounded-[24px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.10] p-4 space-y-2.5 shadow-xs"
-            >
-              <p className="text-xs font-extrabold uppercase tracking-widest text-center text-[#007AFF] dark:text-[#0A84FF]">
-                Misi IDS
-              </p>
-              <ul className="space-y-2 text-[11px] sm:text-xs text-[#3A3A3C] dark:text-[#D1D1D6] leading-relaxed">
-                {PROGRAM_VISION_MISSION.missions.map((mission, idx) => (
-                  <li key={mission.title} className="flex items-start gap-2">
-                    <span className="w-5 h-5 rounded-full bg-[#007AFF]/10 dark:bg-[#0A84FF]/15 text-[#007AFF] dark:text-[#0A84FF] text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                      {idx + 1}
-                    </span>
-                    <span>
-                      <strong className="text-[#1C1C1E] dark:text-white">
-                        {mission.title}:
-                      </strong>{' '}
-                      {mission.description}
-                    </span>
-                  </li>
-                ))}
-              </ul>
             </section>
           </>
         )}
@@ -552,7 +592,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
         {subView === 'login-siswa' && (
           <Suspense
             fallback={
-              <div className="rounded-[24px] bg-white dark:bg-[#1C1C1E] p-6 text-center text-xs text-[#6E6E73]">
+              <div className="rounded-[24px] bg-white dark:bg-[#101A24] p-6 text-center text-xs text-slate-400">
                 Memuat halaman Log In Siswa...
               </div>
             }
@@ -578,7 +618,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
         {subView === 'pendaftaran' && (
           <Suspense
             fallback={
-              <div className="rounded-[24px] bg-white dark:bg-[#1C1C1E] p-6 text-center text-xs text-[#6E6E73]">
+              <div className="rounded-[24px] bg-white dark:bg-[#101A24] p-6 text-center text-xs text-slate-400">
                 Memuat formulir pendaftaran...
               </div>
             }
@@ -604,7 +644,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
         {subView === 'profil' && (
           <Suspense
             fallback={
-              <div className="rounded-[24px] bg-white dark:bg-[#1C1C1E] p-6 text-center text-xs text-[#6E6E73]">
+              <div className="rounded-[24px] bg-white dark:bg-[#101A24] p-6 text-center text-xs text-slate-400">
                 Memuat progress belajar siswa...
               </div>
             }
@@ -623,7 +663,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
         {subView === 'daftar-siswa' && (
           <Suspense
             fallback={
-              <div className="rounded-[24px] bg-white dark:bg-[#1C1C1E] p-6 text-center text-xs text-[#6E6E73]">
+              <div className="rounded-[24px] bg-white dark:bg-[#101A24] p-6 text-center text-xs text-slate-400">
                 Memuat daftar siswa...
               </div>
             }
@@ -638,9 +678,47 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
           </Suspense>
         )}
 
+        {/* SUB-VIEW: VISI & MISI IDS (DIDALAM MENU, TIDAK DILUAR) */}
+        {subView === 'visi-misi' && (
+          <section className="space-y-3">
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-5 space-y-2 shadow-sm">
+              <div className="flex items-center gap-2">
+                <Bookmark className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C]" />
+                <h2 className="text-xs font-extrabold uppercase tracking-widest text-[#C81E1E] dark:text-[#E5B94C]">
+                  Visi IDS Lab
+                </h2>
+              </div>
+              <p className="text-xs sm:text-[13px] text-[#1C1C1E] dark:text-slate-200 leading-relaxed">
+                {PROGRAM_VISION_MISSION.vision}
+              </p>
+            </div>
+
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-5 space-y-3 shadow-sm">
+              <h2 className="text-xs font-extrabold uppercase tracking-widest text-[#007AFF] dark:text-[#38BDF8]">
+                Misi IDS Lab
+              </h2>
+              <ul className="space-y-3 text-xs text-[#3A3A3C] dark:text-slate-300 leading-relaxed">
+                {PROGRAM_VISION_MISSION.missions.map((mission, idx) => (
+                  <li key={mission.title} className="flex items-start gap-2.5">
+                    <span className="w-5 h-5 rounded-full bg-[#007AFF]/12 dark:bg-[#38BDF8]/15 text-[#007AFF] dark:text-[#38BDF8] text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                      {idx + 1}
+                    </span>
+                    <span>
+                      <strong className="text-[#1C1C1E] dark:text-white block mb-0.5">
+                        {mission.title}
+                      </strong>
+                      {mission.description}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+
         {/* SUB-VIEW: OWNER */}
         {subView === 'owner' && ownerProfile && (
-          <section className="rounded-[26px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.10] p-5 space-y-4 shadow-xs">
+          <section className="rounded-[26px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-5 space-y-4 shadow-sm">
             <div className="flex items-center gap-3.5">
               <img
                 src={ownerProfile.photoUrl}
@@ -654,25 +732,25 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                 <h2 className="text-base font-extrabold text-[#1C1C1E] dark:text-white">
                   {ownerProfile.name}
                 </h2>
-                <p className="text-xs text-[#6E6E73] dark:text-[#98989D]">
+                <p className="text-xs text-[#6E6E73] dark:text-slate-400">
                   {ownerProfile.role}
                 </p>
               </div>
             </div>
 
-            <p className="text-xs text-[#3A3A3C] dark:text-[#D1D1D6] leading-relaxed">
+            <p className="text-xs text-[#3A3A3C] dark:text-slate-300 leading-relaxed">
               {ownerProfile.summary}
             </p>
 
-            <div className="rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] p-3.5 space-y-1.5 text-xs">
+            <div className="rounded-2xl bg-[#F2F2F7] dark:bg-white/[0.05] p-3.5 space-y-1.5 text-xs">
               <p className="font-bold text-[#1C1C1E] dark:text-white">
                 Kontak Resmi Owner
               </p>
-              <p className="text-[#3A3A3C] dark:text-[#D1D1D6] inline-flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-[#007AFF]" />
+              <p className="text-[#3A3A3C] dark:text-slate-300 inline-flex items-center gap-1.5">
+                <Mail className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#38BDF8]" />
                 <span>{ACADEMY_CONTACT.email}</span>
               </p>
-              <p className="text-[#3A3A3C] dark:text-[#D1D1D6] flex items-center gap-1.5">
+              <p className="text-[#3A3A3C] dark:text-slate-300 flex items-center gap-1.5">
                 <MessageCircle className="w-3.5 h-3.5 text-[#34C759]" />
                 <span>WhatsApp: {ACADEMY_CONTACT.phoneDisplay}</span>
               </p>
@@ -690,14 +768,14 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
 
         {/* SUB-VIEW: MENTOR (SLOT MENUNGGU PENGISIAN) */}
         {subView === 'mentor' && (
-          <section className="rounded-[26px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.10] p-6 text-center space-y-3 shadow-xs">
+          <section className="rounded-[26px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-6 text-center space-y-3 shadow-sm">
             <div className="w-14 h-14 mx-auto rounded-[18px] bg-[#30B0C7]/15 text-[#30B0C7] flex items-center justify-center">
               <Clock className="w-7 h-7" />
             </div>
             <h2 className="text-base font-extrabold text-[#1C1C1E] dark:text-white">
               Profil Mentor Pendamping
             </h2>
-            <p className="text-xs text-[#6E6E73] dark:text-[#98989D] leading-relaxed">
+            <p className="text-xs text-[#6E6E73] dark:text-slate-400 leading-relaxed">
               Halaman ini disiapkan dan akan diisi secara resmi setelah mentor tambahan bergabung di IDS Lab.
             </p>
           </section>
@@ -709,23 +787,23 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
             {newsItems.map((n) => (
               <article
                 key={n.id}
-                className="rounded-[22px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.10] p-4 space-y-1.5 shadow-xs"
+                className="rounded-[22px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 space-y-1.5 shadow-sm"
               >
-                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#007AFF]/10 dark:bg-[#0A84FF]/15 text-[#007AFF] dark:text-[#0A84FF] text-[10px] font-bold font-mono">
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#007AFF]/10 dark:bg-[#38BDF8]/15 text-[#007AFF] dark:text-[#38BDF8] text-[10px] font-bold font-mono">
                   {n.tag}
                 </span>
                 <h2 className="text-sm font-bold text-[#1C1C1E] dark:text-white">
                   {n.title}
                 </h2>
-                <p className="text-xs text-[#3A3A3C] dark:text-[#D1D1D6] leading-relaxed">
+                <p className="text-xs text-[#3A3A3C] dark:text-slate-300 leading-relaxed">
                   {n.body}
                 </p>
               </article>
             ))}
 
-            <div className="rounded-[22px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.10] p-4 space-y-2.5 shadow-xs">
+            <div className="rounded-[22px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 space-y-2.5 shadow-sm">
               <div className="flex items-center gap-2">
-                <CalendarClock className="w-4 h-4 text-[#007AFF]" />
+                <CalendarClock className="w-4 h-4 text-[#007AFF] dark:text-[#38BDF8]" />
                 <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#1C1C1E] dark:text-white">
                   Jadwal Sesi Lab
                 </h2>
@@ -740,11 +818,11 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                       <p className="font-bold text-[#1C1C1E] dark:text-white">
                         {slot.batchLabel}
                       </p>
-                      <p className="text-[11px] text-[#6E6E73] dark:text-[#98989D]">
+                      <p className="text-[11px] text-[#6E6E73] dark:text-slate-400">
                         {slot.activeTopic}
                       </p>
                     </div>
-                    <span className="font-mono text-[11px] font-semibold text-[#007AFF] dark:text-[#0A84FF] whitespace-nowrap">
+                    <span className="font-mono text-[11px] font-semibold text-[#007AFF] dark:text-[#38BDF8] whitespace-nowrap">
                       {slot.time}
                     </span>
                   </div>
@@ -757,38 +835,38 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
         {/* SUB-VIEW: INFO IDS */}
         {subView === 'info' && (
           <section className="space-y-3">
-            <div className="rounded-[24px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.10] p-4 space-y-2 shadow-xs">
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 space-y-2 shadow-sm">
               <h2 className="text-sm font-extrabold text-[#1C1C1E] dark:text-white">
                 Tentang {BRAND_INFO.fullName}
               </h2>
-              <p className="text-xs text-[#3A3A3C] dark:text-[#D1D1D6] leading-relaxed">
+              <p className="text-xs text-[#3A3A3C] dark:text-slate-300 leading-relaxed">
                 {PROGRAM_VISION_MISSION.vision}
               </p>
-              <p className="text-[11px] font-semibold text-[#007AFF] dark:text-[#0A84FF]">
+              <p className="text-[11px] font-semibold text-[#007AFF] dark:text-[#38BDF8]">
                 {TOTAL_LEVEL_COUNT} Level (Level 0–{MAX_LEVEL}) · {TOTAL_MEETINGS_COUNT} Pertemuan · {MAX_LAB_PC} PC + CCTV
               </p>
             </div>
 
-            <div className="rounded-[24px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.10] p-4 space-y-3 shadow-xs">
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 space-y-3 shadow-sm">
               <h2 className="text-sm font-extrabold text-[#1C1C1E] dark:text-white">
                 Biaya Bulanan &amp; Kuota ({quotaStats.used}/{quotaStats.max})
               </h2>
               <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] p-3 space-y-1">
+                <div className="rounded-2xl bg-[#F2F2F7] dark:bg-white/[0.05] p-3 space-y-1">
                   <p className="text-[11px] font-bold">Biaya Bulanan Online</p>
-                  <p className="text-base font-extrabold font-mono text-[#007AFF] dark:text-[#0A84FF]">
+                  <p className="text-base font-extrabold font-mono text-[#007AFF] dark:text-[#38BDF8]">
                     Rp 50.000
                   </p>
-                  <p className="text-[10px] text-[#6E6E73] dark:text-[#98989D]">
+                  <p className="text-[10px] text-[#6E6E73] dark:text-slate-400">
                     Belajar mandiri dengan sistem IDS di perangkat sendiri
                   </p>
                 </div>
-                <div className="rounded-2xl bg-[#F2F2F7] dark:bg-[#2C2C2E] p-3 space-y-1">
+                <div className="rounded-2xl bg-[#F2F2F7] dark:bg-white/[0.05] p-3 space-y-1">
                   <p className="text-[11px] font-bold">Biaya Bulanan Offline</p>
                   <p className="text-base font-extrabold font-mono text-[#34C759]">
                     Rp 100.000
                   </p>
-                  <p className="text-[10px] text-[#6E6E73] dark:text-[#98989D]">
+                  <p className="text-[10px] text-[#6E6E73] dark:text-slate-400">
                     Tatap muka &amp; bimbingan mentor di IDS Lab
                   </p>
                 </div>
@@ -812,11 +890,11 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       {/* INSTALL PWA GUIDE */}
       {installHelpOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-sm rounded-[26px] bg-white dark:bg-[#1C1C1E] border border-black/10 dark:border-white/15 p-5 space-y-3">
+          <div className="w-full max-w-sm rounded-[26px] bg-white dark:bg-[#101A24] border border-black/10 dark:border-white/15 p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-extrabold">
                 Install IDS Public di HP
@@ -829,7 +907,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs text-[#3A3A3C] dark:text-[#D1D1D6] leading-relaxed">
+            <p className="text-xs text-[#3A3A3C] dark:text-slate-300 leading-relaxed">
               Di Chrome Android: ketuk menu <strong>⋮</strong> →{' '}
               <strong>Install app / Tambahkan ke Layar Utama</strong>. Di iPhone
               Safari: ketuk tombol <strong>Bagikan</strong> →{' '}
