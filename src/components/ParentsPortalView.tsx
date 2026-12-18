@@ -178,11 +178,11 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
       {/* Main Search + Student Report Card */}
       <section
         className={`bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] ${
-          embedded ? 'p-4 sm:p-6 space-y-5' : 'p-6 sm:p-8 space-y-7'
+          embedded ? 'p-3 sm:p-5 space-y-3.5' : 'p-6 sm:p-8 space-y-7'
         }`}
       >
         {embedded && (
-          <div className="space-y-1 pb-1">
+          <div className="space-y-0.5">
             <p className="text-xs font-semibold text-[#B45309] dark:text-[#E5B94C]">
               Akses Info Publik
             </p>
@@ -195,7 +195,7 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
           </div>
         )}
         {viewMode === 'list' ? (
-          <div className="space-y-6">
+          <div className={embedded ? 'space-y-3' : 'space-y-6'}>
             <div className="relative w-full sm:w-80">
               <Search className="w-4 h-4 text-slate-400 dark:text-neutral-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -237,7 +237,11 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-3.5 sm:gap-5">
+              <div
+                className={`grid grid-cols-2 ${
+                  embedded ? 'gap-2 sm:gap-3' : 'gap-3.5 sm:gap-5'
+                }`}
+              >
                 {filteredActiveStudents.map((stu) => {
                   const isSelected = stu.id === trackedStudent?.id;
                   return (
@@ -249,7 +253,9 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
                         setViewMode('report');
                         setSearchError(null);
                       }}
-                      className={`group rounded-2xl bg-slate-50/70 hover:bg-white dark:bg-[#131314] dark:hover:bg-[#18191B] border p-3.5 sm:p-5 flex flex-col items-center text-center gap-2.5 sm:gap-3 transition-all cursor-pointer ${
+                      className={`group rounded-2xl bg-slate-50/70 hover:bg-white dark:bg-[#131314] dark:hover:bg-[#18191B] border ${
+                        embedded ? 'p-3 sm:p-4 gap-2' : 'p-3.5 sm:p-5 gap-2.5 sm:gap-3'
+                      } flex flex-col items-center text-center transition-all cursor-pointer ${
                         isSelected
                           ? 'border-[#C81E1E] dark:border-[#E5B94C] ring-2 ring-[#C81E1E]/15 dark:ring-[#E5B94C]/20'
                           : 'border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20'
