@@ -239,7 +239,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       {
         id: 'news-schedule',
         tag: 'JADWAL LAB',
-        title: `Sesi Praktik Lab (${ACADEMY_CONTACT.scheduleSummary})`,
+        title: `Sesi Praktik Lab · ${ACADEMY_CONTACT.scheduleSummary}`,
         body: `${SUNDAY_SCHEDULE.length} sesi aktif Batch 1–9 di IDS Lab dengan ${MAX_LAB_PC} unit komputer dan pengawasan CCTV.`,
       },
       {
@@ -395,7 +395,9 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
 
   return (
     <div
-      className="min-h-screen bg-[#EEF2F6] dark:bg-[#060B11] text-[#1C1C1E] dark:text-[#F5F5F7] pb-8"
+      className={`min-h-[100dvh] bg-[#EEF2F6] dark:bg-[#060B11] text-[#1C1C1E] dark:text-[#F5F5F7] ${
+        subView === 'home' ? 'pb-3' : 'pb-8'
+      }`}
       style={
         theme === 'dark'
           ? {
@@ -430,11 +432,17 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       )}
 
       {/* MAIN iOS MOBILE CANVAS */}
-      <main className="max-w-[430px] mx-auto px-4 pt-4 space-y-3.5">
+      <main
+        className={`max-w-[430px] mx-auto px-3.5 ${
+          subView === 'home'
+            ? 'min-h-[100dvh] pt-2.5 pb-3 flex flex-col justify-between gap-2'
+            : 'pt-4 space-y-3.5'
+        }`}
+      >
         {subView === 'home' && (
           <>
             {/* 1. NAMA DAN LOGO IDS + SMALL FLOATING CONTROLS */}
-            <header className="relative flex flex-col items-center text-center pt-1 pb-0.5">
+            <header className="relative flex flex-col items-center text-center pt-0.5 shrink-0">
               <div className="absolute right-0 top-0 flex items-center gap-0.5">
                 {!isStandalone && (
                   <button
@@ -442,15 +450,15 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                     onClick={handleInstallPwa}
                     aria-label="Install Aplikasi"
                     title="Tambahkan ke Layar Utama"
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-300/80 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                    className="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-300/80 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                   >
-                    <Smartphone className="w-4 h-4" />
+                    <Smartphone className="w-3.5 h-3.5" />
                   </button>
                 )}
                 <ThemeToggle theme={theme} onToggle={onToggleTheme} />
               </div>
 
-              <div className="flex items-center gap-2 pr-12 sm:pr-0">
+              <div className="flex items-center gap-2 pr-14 sm:pr-0">
                 <img
                   src={
                     theme === 'dark'
@@ -458,13 +466,13 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                       : '/ids-symbol-light.png'
                   }
                   alt="Logo IDS Lab"
-                  className="h-6 w-auto object-contain shrink-0"
+                  className="h-5 w-auto object-contain shrink-0"
                 />
-                <span className="text-sm sm:text-base font-extrabold tracking-tight text-[#1C1C1E] dark:text-white">
+                <span className="text-sm font-extrabold tracking-tight text-[#1C1C1E] dark:text-white">
                   {BRAND_INFO.fullName}
                 </span>
               </div>
-              <p className="text-[11px] text-[#6E6E73] dark:text-slate-400 mt-0.5">
+              <p className="text-[10px] text-[#6E6E73] dark:text-slate-400">
                 {BRAND_INFO.tagline}
               </p>
             </header>
@@ -472,7 +480,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
             {/* 2. AREA PROFIL SISWA BESAR (FROSTED GLASS HERO CARD) */}
             <section
               aria-label="Profil Siswa Minggu Ini"
-              className="relative overflow-hidden rounded-[26px] bg-white/90 dark:bg-[#101A24]/75 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.14] shadow-[0_18px_42px_rgba(0,0,0,0.10)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)] px-5 py-6 flex flex-col items-center text-center space-y-3.5"
+              className="relative overflow-hidden rounded-[24px] bg-white/90 dark:bg-[#101A24]/75 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.14] shadow-[0_14px_34px_rgba(0,0,0,0.10)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.55)] px-4 py-3.5 flex flex-col items-center text-center space-y-2 shrink-0"
               style={
                 theme === 'dark'
                   ? {
@@ -482,8 +490,8 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                   : undefined
               }
             >
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-white/[0.08] border border-slate-200/80 dark:border-white/[0.12] text-[#1C1C1E] dark:text-slate-200 text-[10px] font-bold uppercase tracking-widest">
-                <Sparkles className="w-3 h-3 text-[#007AFF] dark:text-[#38BDF8]" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.08] border border-slate-200/80 dark:border-white/[0.12] text-[#1C1C1E] dark:text-slate-200 text-[9px] font-bold uppercase tracking-widest">
+                <Sparkles className="w-2.5 h-2.5 text-[#007AFF] dark:text-[#38BDF8]" />
                 <span>Profil Siswa Minggu Ini</span>
               </span>
 
@@ -491,19 +499,19 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                 <img
                   src={weeklySpotlight.photoDataUrl}
                   alt={weeklySpotlight.name}
-                  className="w-28 h-28 rounded-[22px] object-cover border-2 border-white/80 dark:border-white/30 shadow-[0_10px_28px_rgba(0,0,0,0.35)]"
+                  className="w-20 h-20 rounded-[18px] object-cover border-2 border-white/80 dark:border-white/30 shadow-[0_8px_22px_rgba(0,0,0,0.35)]"
                 />
               ) : (
-                <div className="w-28 h-28 rounded-[22px] bg-gradient-to-br from-[#007AFF] to-[#5856D6] flex items-center justify-center text-3xl font-extrabold text-white shadow-lg">
+                <div className="w-20 h-20 rounded-[18px] bg-gradient-to-br from-[#007AFF] to-[#5856D6] flex items-center justify-center text-2xl font-extrabold text-white shadow-lg">
                   {getInitials(weeklySpotlight.name)}
                 </div>
               )}
 
-              <div className="space-y-1.5 max-w-[260px]">
-                <h1 className="text-[22px] font-extrabold tracking-tight text-[#1C1C1E] dark:text-white leading-tight">
+              <div className="space-y-0.5 max-w-[270px]">
+                <h1 className="text-lg font-extrabold tracking-tight text-[#1C1C1E] dark:text-white leading-tight">
                   {weeklySpotlight.name}
                 </h1>
-                <p className="text-xs sm:text-[13px] leading-relaxed text-[#3A3A3C] dark:text-slate-300">
+                <p className="text-[11.5px] leading-snug text-[#3A3A3C] dark:text-slate-300">
                   {weeklySpotlight.description}
                 </p>
               </div>
@@ -524,40 +532,40 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                 }
                 setNewsTouchX(null);
               }}
-              className="rounded-[20px] bg-white/90 dark:bg-[#101923]/80 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.12] px-4 py-3 shadow-sm space-y-2"
+              className="rounded-[20px] bg-white/90 dark:bg-[#101923]/80 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.12] px-3.5 py-2.5 shadow-sm space-y-1.5 shrink-0"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <Radio className="w-3.5 h-3.5 text-[#0EA5E9] dark:text-[#38BDF8]" />
-                  <span className="text-xs font-extrabold tracking-tight text-[#1C1C1E] dark:text-white">
+                  <span className="text-[11px] font-extrabold tracking-tight text-[#1C1C1E] dark:text-white">
                     News:
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
                   <button
                     type="button"
                     aria-label="Berita sebelumnya"
                     onClick={() => setNewsSlideIdx((prev) => (prev + 1) % 2)}
-                    className="w-6 h-6 rounded-full bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.16] flex items-center justify-center text-slate-600 dark:text-slate-200 cursor-pointer"
+                    className="w-5 h-5 rounded-full bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.16] flex items-center justify-center text-slate-600 dark:text-slate-200 cursor-pointer"
                   >
-                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <ChevronLeft className="w-3 h-3" />
                   </button>
                   <button
                     type="button"
                     onClick={() => openSubView('news')}
-                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.08] border border-slate-200/70 dark:border-white/[0.10] text-[9px] font-mono font-bold tracking-wider text-slate-600 dark:text-slate-200 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.08] border border-slate-200/70 dark:border-white/[0.10] text-[9px] font-mono font-bold tracking-wider text-slate-600 dark:text-slate-200 cursor-pointer"
                   >
                     <span>{activeNewsSlide.tag}</span>
-                    <ChevronRight className="w-3 h-3" />
+                    <ChevronRight className="w-2.5 h-2.5" />
                   </button>
                   <button
                     type="button"
                     aria-label="Berita berikutnya"
                     onClick={() => setNewsSlideIdx((prev) => (prev + 1) % 2)}
-                    className="w-6 h-6 rounded-full bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.16] flex items-center justify-center text-slate-600 dark:text-slate-200 cursor-pointer"
+                    className="w-5 h-5 rounded-full bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.16] flex items-center justify-center text-slate-600 dark:text-slate-200 cursor-pointer"
                   >
-                    <ChevronRight className="w-3.5 h-3.5" />
+                    <ChevronRight className="w-3 h-3" />
                   </button>
                 </div>
               </div>
@@ -565,14 +573,14 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               <button
                 type="button"
                 onClick={() => openSubView('news')}
-                className="w-full text-left space-y-1.5 cursor-pointer focus:outline-none"
+                className="w-full text-left space-y-1 cursor-pointer focus:outline-none"
               >
-                <p className="text-xs font-bold text-[#1C1C1E] dark:text-white leading-snug">
+                <p className="text-[11.5px] font-bold text-[#1C1C1E] dark:text-white leading-snug line-clamp-1">
                   {activeNewsSlide.title}
                 </p>
 
                 {newsSlideIdx % 2 === 0 && (
-                  <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                  <div className="h-1 w-full rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-[#38BDF8] to-[#34C759] transition-all duration-500"
                       style={{ width: `${quotaRatioPct}%` }}
@@ -580,39 +588,34 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                   </div>
                 )}
 
-                <p className="text-[10.5px] text-[#6E6E73] dark:text-slate-400 leading-snug">
+                <p className="text-[10px] text-[#6E6E73] dark:text-slate-400 leading-snug line-clamp-2">
                   {activeNewsSlide.body}
                 </p>
               </button>
 
-              <div className="flex items-center justify-between pt-0.5">
-                <div className="flex items-center gap-1.5">
-                  {[0, 1].map((dot) => (
-                    <button
-                      key={dot}
-                      type="button"
-                      aria-label={`Berita ${dot + 1}`}
-                      onClick={() => setNewsSlideIdx(dot)}
-                      className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                        newsSlideIdx % 2 === dot
-                          ? 'w-5 bg-[#38BDF8]'
-                          : 'w-1.5 bg-slate-300 dark:bg-white/20'
-                      }`}
-                    />
-                  ))}
-                </div>
-                <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
-                  {(newsSlideIdx % 2) + 1} / 2
-                </span>
+              <div className="flex items-center justify-center gap-1.5 pt-0.5">
+                {[0, 1].map((dot) => (
+                  <button
+                    key={dot}
+                    type="button"
+                    aria-label={`Berita ${dot + 1}`}
+                    onClick={() => setNewsSlideIdx(dot)}
+                    className={`h-1 rounded-full transition-all cursor-pointer ${
+                      newsSlideIdx % 2 === dot
+                        ? 'w-5 bg-[#38BDF8]'
+                        : 'w-1.5 bg-slate-300 dark:bg-white/20'
+                    }`}
+                  />
+                ))}
               </div>
             </section>
 
             {/* 4. GRID 12 ICON MENU DENGAN BORDER SEPERTI ATAS */}
             <section
               aria-label="Menu Utama"
-              className="rounded-[26px] bg-white/90 dark:bg-[#101A24]/75 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.14] shadow-[0_14px_34px_rgba(0,0,0,0.08)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.45)] p-4 sm:p-5"
+              className="rounded-[24px] bg-white/90 dark:bg-[#101A24]/75 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.14] shadow-[0_14px_34px_rgba(0,0,0,0.08)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.45)] px-3 py-3 shrink-0"
             >
-              <div className="grid grid-cols-3 gap-x-3 gap-y-4">
+              <div className="grid grid-cols-3 gap-x-2 gap-y-2.5">
                 {appMenuIcons.map((item) => {
                   const Icon = item.icon;
                   return (
@@ -621,7 +624,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                       type="button"
                       disabled={item.reserved}
                       onClick={item.onClick}
-                      className={`group flex flex-col items-center gap-1.5 focus:outline-none ${
+                      className={`group flex flex-col items-center gap-1 focus:outline-none ${
                         item.reserved
                           ? 'opacity-65 cursor-default'
                           : 'cursor-pointer active:scale-92 transition-transform'
@@ -629,19 +632,19 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                     >
                       <div className="relative">
                         <div
-                          className={`w-[62px] h-[62px] rounded-[18px] bg-gradient-to-br ${
+                          className={`w-[50px] h-[50px] sm:w-[56px] sm:h-[56px] rounded-[15px] bg-gradient-to-br ${
                             item.gradient
                           } flex items-center justify-center ${
                             item.reserved
                               ? 'text-slate-500 dark:text-slate-400 border border-black/10 dark:border-white/15 bg-white/50 dark:bg-white/[0.04]'
-                              : 'text-white border border-white/25 shadow-[0_8px_18px_rgba(0,0,0,0.22)] dark:shadow-[0_10px_22px_rgba(0,0,0,0.5)]'
+                              : 'text-white border border-white/25 shadow-[0_6px_14px_rgba(0,0,0,0.22)] dark:shadow-[0_8px_18px_rgba(0,0,0,0.5)]'
                           }`}
                         >
-                          <Icon className="w-7 h-7 stroke-[1.9]" />
+                          <Icon className="w-6 h-6 stroke-[1.9]" />
                         </div>
                         {item.badge && (
                           <span
-                            className={`absolute -top-1.5 -right-2 px-1.5 py-0.5 rounded-full text-white text-[9px] font-bold font-mono leading-none shadow-sm border border-white dark:border-[#0B1118] ${
+                            className={`absolute -top-1 -right-2 px-1.5 py-0.5 rounded-full text-white text-[8.5px] font-bold font-mono leading-none shadow-sm border border-white dark:border-[#0B1118] ${
                               item.id === 'pendaftaran'
                                 ? 'bg-[#1D4ED8] dark:bg-[#1E40AF]'
                                 : 'bg-[#0EA5E9] dark:bg-[#0284C7]'
@@ -652,7 +655,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                         )}
                       </div>
                       <span
-                        className={`text-[11px] font-semibold leading-tight text-center max-w-[92px] ${
+                        className={`text-[10.5px] font-semibold leading-tight text-center max-w-[92px] ${
                           item.reserved
                             ? 'text-slate-500 dark:text-slate-400'
                             : 'text-[#1C1C1E] dark:text-slate-100'
