@@ -9,6 +9,7 @@ import {
   Info,
   Layers,
   LayoutGrid,
+  Lightbulb,
   LogIn,
   Mail,
   MessageCircle,
@@ -61,6 +62,7 @@ type PublicSubView =
   | 'daftar-siswa'
   | 'info'
   | 'visi-misi'
+  | 'tips'
   | 'news';
 
 interface PublicPortalViewProps {
@@ -135,6 +137,9 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
   onGoToLabRoot,
 }) => {
   const [subView, setSubView] = useState<PublicSubView>('home');
+  const [newsSlideIdx, setNewsSlideIdx] = useState(0);
+  const [isNewsPaused, setIsNewsPaused] = useState(false);
+  const [newsTouchX, setNewsTouchX] = useState<number | null>(null);
   const [installPromptEvent, setInstallPromptEvent] = useState<
     (Event & { prompt: () => Promise<void> }) | null
   >(() =>
@@ -168,6 +173,14 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       window.removeEventListener('ids-install-prompt-ready', syncPrompt);
     };
   }, []);
+
+  useEffect(() => {
+    if (subView !== 'home' || isNewsPaused) return;
+    const timer = window.setInterval(() => {
+      setNewsSlideIdx((prev) => (prev + 1) % 2);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [subView, isNewsPaused]);
 
   const uniqueStudents = useMemo(() => {
     const seen = new Map<string, StudentRecord>();
@@ -331,11 +344,11 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       onClick: () => openSubView('visi-misi'),
     },
     {
-      id: 'slot-9',
-      label: 'Segera Hadir',
-      icon: Plus,
-      gradient: 'from-white/[0.06] to-white/[0.02]',
-      reserved: true,
+      id: 'tips',
+      label: 'Tips',
+      icon: Lightbulb,
+      gradient: 'from-[#FFD60A] to-[#F59E0B]',
+      onClick: () => openSubView('tips'),
     },
     {
       id: 'slot-10',
@@ -369,8 +382,11 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
     'daftar-siswa': 'Daftar Siswa Aktif',
     info: 'Informasi IDS Lab',
     'visi-misi': 'Visi & Misi IDS',
+    tips: 'Tips Belajar & Lab',
     news: 'Berita & Info Update',
   };
+
+  const activeNewsSlide = newsItems[newsSlideIdx % 2] ?? newsItems[0];
 
   const quotaRatioPct = Math.min(
     100,
@@ -493,45 +509,109 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               </div>
             </section>
 
-            {/* 3. KOTAK NEWS: DENGAN PROGRESS BAR KUOTA */}
-            <section aria-label="News">
-              <button
-                type="button"
-                onClick={() => openSubView('news')}
-                className="w-full rounded-[20px] bg-white/90 dark:bg-[#101923]/80 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.12] px-4 py-3 text-left shadow-sm hover:bg-black/[0.02] dark:hover:bg-white/[0.05] transition-colors cursor-pointer space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <Radio className="w-3.5 h-3.5 text-[#0EA5E9] dark:text-[#38BDF8]" />
-                    <span className="text-xs font-extrabold tracking-tight text-[#1C1C1E] dark:text-white">
-                      News:
-                    </span>
-                  </div>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.08] border border-slate-200/70 dark:border-white/[0.10] text-[9px] font-mono font-bold tracking-wider text-slate-600 dark:text-slate-200">
-                    <span>{newsItems[0].tag}</span>
-                    <ChevronRight className="w-3 h-3" />
+            {/* 3. KOTAK NEWS: 2 SLIDE BERITA (GESER / AUTO-SLIDE) */}
+            <section
+              aria-label="News Slider"
+              onMouseEnter={() => setIsNewsPaused(true)}
+              onMouseLeave={() => setIsNewsPaused(false)}
+              onTouchStart={(e) => setNewsTouchX(e.touches[0]?.clientX ?? null)}
+              onTouchEnd={(e) => {
+                if (newsTouchX === null) return;
+                const endX = e.changedTouches[0]?.clientX ?? newsTouchX;
+                const delta = endX - newsTouchX;
+                if (Math.abs(delta) > 36) {
+                  setNewsSlideIdx((prev) => (prev + 1) % 2);
+                }
+                setNewsTouchX(null);
+              }}
+              className="rounded-[20px] bg-white/90 dark:bg-[#101923]/80 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.12] px-4 py-3 shadow-sm space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Radio className="w-3.5 h-3.5 text-[#0EA5E9] dark:text-[#38BDF8]" />
+                  <span className="text-xs font-extrabold tracking-tight text-[#1C1C1E] dark:text-white">
+                    News:
                   </span>
                 </div>
 
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label="Berita sebelumnya"
+                    onClick={() => setNewsSlideIdx((prev) => (prev + 1) % 2)}
+                    className="w-6 h-6 rounded-full bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.16] flex items-center justify-center text-slate-600 dark:text-slate-200 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openSubView('news')}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.08] border border-slate-200/70 dark:border-white/[0.10] text-[9px] font-mono font-bold tracking-wider text-slate-600 dark:text-slate-200 cursor-pointer"
+                  >
+                    <span>{activeNewsSlide.tag}</span>
+                    <ChevronRight className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Berita berikutnya"
+                    onClick={() => setNewsSlideIdx((prev) => (prev + 1) % 2)}
+                    className="w-6 h-6 rounded-full bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.16] flex items-center justify-center text-slate-600 dark:text-slate-200 cursor-pointer"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => openSubView('news')}
+                className="w-full text-left space-y-1.5 cursor-pointer focus:outline-none"
+              >
                 <p className="text-xs font-bold text-[#1C1C1E] dark:text-white leading-snug">
-                  {newsItems[0].title}
+                  {activeNewsSlide.title}
                 </p>
 
-                <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#38BDF8] to-[#34C759] transition-all duration-500"
-                    style={{ width: `${quotaRatioPct}%` }}
-                  />
-                </div>
+                {newsSlideIdx % 2 === 0 && (
+                  <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#38BDF8] to-[#34C759] transition-all duration-500"
+                      style={{ width: `${quotaRatioPct}%` }}
+                    />
+                  </div>
+                )}
 
                 <p className="text-[10.5px] text-[#6E6E73] dark:text-slate-400 leading-snug">
-                  {newsItems[0].body}
+                  {activeNewsSlide.body}
                 </p>
               </button>
+
+              <div className="flex items-center justify-between pt-0.5">
+                <div className="flex items-center gap-1.5">
+                  {[0, 1].map((dot) => (
+                    <button
+                      key={dot}
+                      type="button"
+                      aria-label={`Berita ${dot + 1}`}
+                      onClick={() => setNewsSlideIdx(dot)}
+                      className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                        newsSlideIdx % 2 === dot
+                          ? 'w-5 bg-[#38BDF8]'
+                          : 'w-1.5 bg-slate-300 dark:bg-white/20'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                  {(newsSlideIdx % 2) + 1} / 2
+                </span>
+              </div>
             </section>
 
-            {/* 4. GRID 12 ICON MENU (3 KOLOM x 4 BARIS ALA iOS HOME SCREEN) */}
-            <section aria-label="Menu Utama" className="pt-1 pb-2">
+            {/* 4. GRID 12 ICON MENU DENGAN BORDER SEPERTI ATAS */}
+            <section
+              aria-label="Menu Utama"
+              className="rounded-[26px] bg-white/90 dark:bg-[#101A24]/75 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.14] shadow-[0_14px_34px_rgba(0,0,0,0.08)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.45)] p-4 sm:p-5"
+            >
               <div className="grid grid-cols-3 gap-x-3 gap-y-4">
                 {appMenuIcons.map((item) => {
                   const Icon = item.icon;
@@ -713,6 +793,42 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                 ))}
               </ul>
             </div>
+          </section>
+        )}
+
+        {/* SUB-VIEW: TIPS BELAJAR & LAB */}
+        {subView === 'tips' && (
+          <section className="space-y-3">
+            {[
+              {
+                title: '1. Kuasai Ketik 10 Jari Tanpa Melihat Keyboard',
+                body: 'Biasakan jari telunjuk kiri di huruf F dan telunjuk kanan di huruf J sebelum mengetik. Konsistensi 5–10 menit tiap sesi jauh lebih efektif daripada mengetik cepat tapi salah posisi jari.',
+              },
+              {
+                title: '2. Target Nilai Lulus Minimal 90 per Level',
+                body: 'Pastikan setiap tugas praktik dikerjakan berurutan dan diselesaikan tuntas sebelum meminta verifikasi mentor agar seluruh sertifikat level terbuka tepat waktu.',
+              },
+              {
+                title: '3. Jaga Kerahasiaan Email & PIN 6 Digit',
+                body: 'Gunakan email pribadi yang aktif dan hafalkan PIN 6 angka Anda. Jangan bagikan PIN ke teman agar progres latihan dan skor tetap aman.',
+              },
+              {
+                title: '4. Manfaatkan Game Lab & Digital Library',
+                body: 'Latih logika analisis lewat Game Lab 100 level dan pelajari bank rumus serta istilah informatika di Digital Library untuk persiapan dunia kerja.',
+              },
+            ].map((tip) => (
+              <article
+                key={tip.title}
+                className="rounded-[22px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 space-y-1.5 shadow-sm"
+              >
+                <h2 className="text-xs sm:text-sm font-extrabold text-[#1C1C1E] dark:text-white">
+                  {tip.title}
+                </h2>
+                <p className="text-xs text-[#3A3A3C] dark:text-slate-300 leading-relaxed">
+                  {tip.body}
+                </p>
+              </article>
+            ))}
           </section>
         )}
 
