@@ -49,13 +49,15 @@ import {
   saveBookPdfBlob,
 } from '../utils/bookStorage';
 
+export type DigitalLibraryTab = 'materi' | DigitalBookMenu;
+
 interface DigitalLibraryViewProps {
   activeLevel: number;
   allowAllLevels?: boolean;
   canManageBooks?: boolean;
+  initialTab?: DigitalLibraryTab;
+  lockBookTabsOnly?: boolean;
 }
-
-type DigitalLibraryTab = 'materi' | DigitalBookMenu;
 type MateriSubMenu =
   | 'materi-lab'
   | 'bank-rumus'
@@ -168,8 +170,18 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
   activeLevel: _activeLevel,
   allowAllLevels: _allowAllLevels = false,
   canManageBooks = false,
+  initialTab = 'materi',
+  lockBookTabsOnly = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<DigitalLibraryTab>('materi');
+  const [activeTab, setActiveTab] = useState<DigitalLibraryTab>(
+    lockBookTabsOnly && initialTab === 'materi' ? 'smp' : initialTab
+  );
+
+  useEffect(() => {
+    const resolved =
+      lockBookTabsOnly && initialTab === 'materi' ? 'smp' : initialTab;
+    setActiveTab(resolved);
+  }, [initialTab, lockBookTabsOnly]);
 
   // State untuk tab Materi dan Promt
   const [activeMateriSubMenu, setActiveMateriSubMenu] =
@@ -655,13 +667,21 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#B45309] dark:text-[#E5B94C]">
             <BookMarked className="w-4 h-4" />
-            <span>Perpustakaan Digital Terkurasi</span>
+            <span>
+              {lockBookTabsOnly
+                ? 'Koleksi Buku Paket Digital'
+                : 'Perpustakaan Digital Terkurasi'}
+            </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white">
-            Digital Library IDS Lab
+            {lockBookTabsOnly
+              ? 'Buku Paket IDS Lab'
+              : 'Digital Library IDS Lab'}
           </h1>
           <p className="text-sm text-slate-500 dark:text-neutral-400 max-w-2xl">
-            Akses Materi Lab terpadu, Bank Rumus Spreadsheet, Bank Promt Gambar &amp; Short Video, Bank Istilah, Google Workspace, serta koleksi Buku Paket SMP, Buku Paket SMA, dan Umum
+            {lockBookTabsOnly
+              ? 'Koleksi Buku Paket SMP, Buku Paket SMA, dan Buku Umum format PDF yang dapat dibaca dan diunduh siswa.'
+              : 'Akses Materi Lab terpadu, Bank Rumus Spreadsheet, Bank Promt Gambar & Short Video, Bank Istilah, Google Workspace, serta koleksi Buku Paket SMP, Buku Paket SMA, dan Umum'}
           </p>
         </div>
 
@@ -684,27 +704,29 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
         aria-label="Menu Digital Library"
         className="flex flex-wrap items-center gap-2 bg-white dark:bg-[#1E1F20] p-2 rounded-2xl border border-slate-200/80 dark:border-white/[0.08]"
       >
-        <button
-          type="button"
-          onClick={() => setActiveTab('materi')}
-          className={`h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
-            activeTab === 'materi'
-              ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314]'
-              : 'text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
-          }`}
-        >
-          <Sparkles className="w-4 h-4" />
-          <span>Materi dan Promt</span>
-          <span
-            className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+        {!lockBookTabsOnly && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('materi')}
+            className={`h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
               activeTab === 'materi'
-                ? 'bg-white/20 dark:bg-black/15'
-                : 'bg-slate-100 dark:bg-[#131314] text-slate-500 dark:text-neutral-400'
+                ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314]'
+                : 'text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
             }`}
           >
-            {TOTAL_MATERI_DAN_PROMT_COUNT}
-          </span>
-        </button>
+            <Sparkles className="w-4 h-4" />
+            <span>Materi dan Promt</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+                activeTab === 'materi'
+                  ? 'bg-white/20 dark:bg-black/15'
+                  : 'bg-slate-100 dark:bg-[#131314] text-slate-500 dark:text-neutral-400'
+              }`}
+            >
+              {TOTAL_MATERI_DAN_PROMT_COUNT}
+            </span>
+          </button>
+        )}
 
         <button
           type="button"

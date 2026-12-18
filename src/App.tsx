@@ -732,9 +732,6 @@ export default function App() {
           }
         : authenticatedUser
     );
-    if (routeMode === 'public-portal') {
-      navigateAppRoute('lab-root');
-    }
     setActivePage('lab');
     const resolvedTarget = pendingLabMenuAfterLogin;
     setPendingLabMenuAfterLogin(null);
@@ -1649,14 +1646,22 @@ export default function App() {
           existingApplicantEmails={applicants.map((a) => a.email)}
           trackedStudentId={trackedStudentId}
           user={user}
+          currentLabStudent={currentLabStudent}
+          chatMessages={chatMessages}
           theme={theme}
           allowNewRegistration={allowNewRegistration}
           registrationLocked={registrationMode === 'locked'}
           onToggleTheme={toggleTheme}
           onSelectTrackedStudent={setTrackedStudentId}
           onAuthenticated={handleAuthenticated}
+          onLogout={handleLogout}
           onSaveStudentPin={handleSaveStudentAccessPin}
           onSubmitApplicant={handleSubmitApplicant}
+          onRecordGameResult={handleRecordStudentGameResult}
+          onUpdateStudentPhoto={handleUpdateStudentPhoto}
+          onSendChatMessage={handleSendChatMessage}
+          onDeleteChatMessage={handleDeleteChatMessage}
+          onClearChatRoom={handleClearChatRoom}
           onGoToLabRoot={() => {
             navigateAppRoute('lab-root');
             if (user) {

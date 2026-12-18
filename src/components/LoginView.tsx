@@ -47,6 +47,8 @@ interface LoginViewProps {
   allowNewRegistration: boolean;
   registrationLocked?: boolean;
   hideMentorMode?: boolean;
+  hidePortalTabs?: boolean;
+  simpleEmailPinMode?: boolean;
   embedded?: boolean;
   initialRole?: UserRole;
   initialPortalMode?: SignInPortalMode;
@@ -76,6 +78,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
   allowNewRegistration,
   registrationLocked = false,
   hideMentorMode = false,
+  hidePortalTabs = false,
+  simpleEmailPinMode = false,
   embedded = false,
   initialRole = 'student',
   initialPortalMode,
@@ -139,6 +143,18 @@ export const LoginView: React.FC<LoginViewProps> = ({
         ? students.find((s) => s.id === selectedStudentId) ?? null
         : null,
     [students, selectedStudentId]
+  );
+
+  const simpleMatchedStudent = useMemo(() => {
+    const normalized = emailInput.trim().toLowerCase();
+    if (!normalized) return null;
+    return (
+      students.find((s) => s.email.trim().toLowerCase() === normalized) ?? null
+    );
+  }, [students, emailInput]);
+
+  const isSimpleCreatePinNeeded = Boolean(
+    simpleMatchedStudent && !simpleMatchedStudent.accessPin
   );
 
   const filteredPickerStudents = useMemo(() => {
@@ -308,6 +324,82 @@ export const LoginView: React.FC<LoginViewProps> = ({
     });
   };
 
+  const handleSimpleStudentSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setIsRejectedStudentAttempt(false);
+
+    const normalizedEmail = emailInput.trim().toLowerCase();
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setErrorMessage('Masukkan alamat email siswa yang terdaftar.');
+      return;
+    }
+
+    const matched = students.find(
+      (s) => s.email.trim().toLowerCase() === normalizedEmail
+    );
+
+    if (!matched) {
+      setIsRejectedStudentAttempt(true);
+      setErrorMessage(
+        `Email "${normalizedEmail}" belum terdaftar sebagai Siswa Aktif. Hubungi Mentor atau daftar di menu Pendaftaran.`
+      );
+      return;
+    }
+
+    const cleanPin = pinInput.replace(/\D/g, '');
+    const cleanConfirm = confirmPinInput.replace(/\D/g, '');
+
+    if (!/^\d{6}$/.test(cleanPin)) {
+      setErrorMessage('PIN wajib tepat 6 angka (contoh: 123456).');
+      return;
+    }
+
+    if (!matched.accessPin) {
+      if (cleanPin !== cleanConfirm) {
+        setErrorMessage(
+          'Konfirmasi PIN tidak cocok. Masukkan kembali 6 angka PIN yang sama.'
+        );
+        return;
+      }
+      setIsLoading(true);
+      try {
+        await onSaveStudentPin?.(matched.id, cleanPin);
+        onAuthenticated({
+          id: matched.id,
+          name: matched.name,
+          email: matched.email,
+          role: 'student',
+          batch: matched.batch,
+          authProvider: 'email-code',
+          studentRecordId: matched.id,
+          canUseMentorTools: false,
+        });
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
+    if (cleanPin !== matched.accessPin) {
+      setErrorMessage(
+        'PIN 6 angka salah. Periksa kembali PIN Anda atau hubungi Mentor jika lupa PIN.'
+      );
+      return;
+    }
+
+    onAuthenticated({
+      id: matched.id,
+      name: matched.name,
+      email: matched.email,
+      role: 'student',
+      batch: matched.batch,
+      authProvider: 'email-code',
+      studentRecordId: matched.id,
+      canUseMentorTools: false,
+    });
+  };
+
   const handleMentorEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const normalized = mentorEmailInput.trim().toLowerCase();
@@ -397,75 +489,236 @@ export const LoginView: React.FC<LoginViewProps> = ({
         </div>
 
         {/* Sign-In Modes */}
-        <div className={embedded ? 'mb-5' : 'mb-7 max-w-[500px]'}>
-          <div
-            className={`grid ${
-              hideMentorMode ? 'grid-cols-2' : 'grid-cols-3'
-            } gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06]`}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setPortalMode('active-student');
-                setErrorMessage(null);
-              }}
-              className={`h-12 px-2 rounded-lg text-xs font-semibold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                portalMode === 'active-student'
-                  ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white shadow-xs'
-                  : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
-              }`}
+        {!hidePortalTabs && (
+          <div className={embedded ? 'mb-5' : 'mb-7 max-w-[500px]'}>
+            <div
+              className={`grid ${
+                hideMentorMode ? 'grid-cols-2' : 'grid-cols-3'
+              } gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06]`}
             >
-              <UserCheck className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
-              <span className="whitespace-nowrap">Siswa Aktif</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPortalMode('applicant');
-                setErrorMessage(null);
-              }}
-              className={`h-12 px-2 rounded-lg text-xs font-semibold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                portalMode === 'applicant'
-                  ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white shadow-xs'
-                  : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
-              }`}
-            >
-              <UserPlus className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
-              <span className="whitespace-nowrap">Pendaftar</span>
-            </button>
-            {!hideMentorMode && (
               <button
                 type="button"
                 onClick={() => {
-                  setPortalMode('mentor');
+                  setPortalMode('active-student');
                   setErrorMessage(null);
                 }}
                 className={`h-12 px-2 rounded-lg text-xs font-semibold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                  portalMode === 'mentor'
+                  portalMode === 'active-student'
                     ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white shadow-xs'
                     : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
                 }`}
               >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
-                <span className="whitespace-nowrap">Mentor / Owner</span>
+                <UserCheck className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
+                <span className="whitespace-nowrap">Siswa Aktif</span>
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => {
+                  setPortalMode('applicant');
+                  setErrorMessage(null);
+                }}
+                className={`h-12 px-2 rounded-lg text-xs font-semibold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                  portalMode === 'applicant'
+                    ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white shadow-xs'
+                    : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
+                }`}
+              >
+                <UserPlus className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
+                <span className="whitespace-nowrap">Pendaftar</span>
+              </button>
+              {!hideMentorMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPortalMode('mentor');
+                    setErrorMessage(null);
+                  }}
+                  className={`h-12 px-2 rounded-lg text-xs font-semibold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                    portalMode === 'mentor'
+                      ? 'bg-white dark:bg-[#28292B] text-[#1E293B] dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
+                  <span className="whitespace-nowrap">Mentor / Owner</span>
+                </button>
+              )}
+            </div>
+
+            <p className="mt-2.5 text-xs text-slate-500 dark:text-neutral-400">
+              {portalMode === 'active-student' &&
+                'Pilih foto atau nama siswa, pastikan Batch sesuai database, lalu Login dengan Email dan PIN 6 angka.'}
+              {portalMode === 'applicant' &&
+                (registrationLocked
+                  ? 'Pendaftaran baru sedang ditutup sementara oleh Mentor/Owner.'
+                  : 'Lengkapi formulir pendaftaran siswa baru di bawah ini, lalu tekan Daftar.')}
+              {portalMode === 'mentor' &&
+                `Masukkan email akses (${TEST_ACCOUNT.email}) untuk masuk langsung ke halaman Mentor / Owner.`}
+            </p>
           </div>
+        )}
 
-          <p className="mt-2.5 text-xs text-slate-500 dark:text-neutral-400">
-            {portalMode === 'active-student' &&
-              'Pilih foto atau nama siswa, pastikan Batch sesuai database, lalu Login dengan Email dan PIN 6 angka.'}
-            {portalMode === 'applicant' &&
-              (registrationLocked
-                ? 'Pendaftaran baru sedang ditutup sementara oleh Mentor/Owner.'
-                : 'Lengkapi formulir pendaftaran siswa baru di bawah ini, lalu tekan Daftar.')}
-            {portalMode === 'mentor' &&
-              `Masukkan email akses (${TEST_ACCOUNT.email}) untuk masuk langsung ke halaman Mentor / Owner.`}
+        {hidePortalTabs && (
+          <p className="mb-5 text-xs text-slate-500 dark:text-neutral-400">
+            {portalMode === 'active-student' && simpleEmailPinMode
+              ? 'Masukkan Email siswa yang terdaftar. Jika belum memiliki PIN, buat PIN 6 angka terlebih dahulu lalu Sign In.'
+              : portalMode === 'applicant'
+                ? registrationLocked
+                  ? 'Pendaftaran baru sedang ditutup sementara oleh Mentor/Owner.'
+                  : 'Lengkapi formulir pendaftaran siswa baru di bawah ini, lalu tekan Daftar.'
+                : ''}
           </p>
-        </div>
+        )}
 
-        {/* MODE 1: SISWA AKTIF (Pilih Foto/Nama -> Batch Default Database -> Login dengan Email -> PIN 6 Angka) */}
-        {portalMode === 'active-student' && (
+        {/* MODE 1: SISWA AKTIF */}
+        {portalMode === 'active-student' && simpleEmailPinMode && (
+          <form onSubmit={handleSimpleStudentSignIn} className="space-y-4">
+            {errorMessage && (
+              <div
+                role="alert"
+                className="px-4 py-3 rounded-xl bg-red-50 dark:bg-red-950/35 border border-red-200/80 dark:border-red-500/25 text-xs font-medium text-[#B91C1C] dark:text-[#FCA5A5]"
+              >
+                {errorMessage}
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="simple-student-email-input"
+                className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
+              >
+                Email Terdaftar{' '}
+                <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="simple-student-email-input"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={emailInput}
+                  onChange={(e) => {
+                    setEmailInput(e.target.value);
+                    if (errorMessage) {
+                      setErrorMessage(null);
+                      setIsRejectedStudentAttempt(false);
+                    }
+                  }}
+                  placeholder="nama.siswa@gmail.com"
+                  className="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                />
+              </div>
+              {simpleMatchedStudent && (
+                <div className="mt-2 px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-300 truncate">
+                    {simpleMatchedStudent.name} · {simpleMatchedStudent.studentCode}
+                  </span>
+                  <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 shrink-0">
+                    {isSimpleCreatePinNeeded ? 'Buat PIN Baru' : 'PIN Aktif'}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="simple-student-pin-input"
+                  className="text-xs font-semibold text-slate-600 dark:text-neutral-300"
+                >
+                  {isSimpleCreatePinNeeded
+                    ? 'Create PIN (Buat PIN 6 Angka)'
+                    : 'Masukkan PIN (6 Angka)'}{' '}
+                  <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowPinDigits((v) => !v)}
+                  className="text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {showPinDigits ? (
+                    <>
+                      <EyeOff className="w-3.5 h-3.5" />
+                      <span>Sembunyikan</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Lihat</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="simple-student-pin-input"
+                  type={showPinDigits ? 'text' : 'password'}
+                  inputMode="numeric"
+                  required
+                  maxLength={6}
+                  value={pinInput}
+                  onChange={(e) => {
+                    setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    if (errorMessage) setErrorMessage(null);
+                  }}
+                  placeholder="6 angka PIN"
+                  className="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-base font-mono tracking-[0.3em] text-[#1E293B] dark:text-[#E3E3E3] placeholder:tracking-normal placeholder:text-xs placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                />
+              </div>
+            </div>
+
+            {isSimpleCreatePinNeeded && (
+              <div>
+                <label
+                  htmlFor="simple-student-pin-confirm"
+                  className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
+                >
+                  Konfirmasi Create PIN (Ketik Ulang 6 Angka){' '}
+                  <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="simple-student-pin-confirm"
+                    type={showPinDigits ? 'text' : 'password'}
+                    inputMode="numeric"
+                    required
+                    maxLength={6}
+                    value={confirmPinInput}
+                    onChange={(e) => {
+                      setConfirmPinInput(
+                        e.target.value.replace(/\D/g, '').slice(0, 6)
+                      );
+                      if (errorMessage) setErrorMessage(null);
+                    }}
+                    placeholder="Ulangi 6 angka PIN"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-base font-mono tracking-[0.3em] text-[#1E293B] dark:text-[#E3E3E3] placeholder:tracking-normal placeholder:text-xs placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                  />
+                </div>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full h-12 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <span>
+                {isLoading
+                  ? 'Memproses...'
+                  : isSimpleCreatePinNeeded
+                    ? 'Create PIN & Sign In'
+                    : 'Sign In'}
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </form>
+        )}
+
+        {/* MODE 1B: SISWA AKTIF LENGKAP (Pilih Foto/Nama -> Batch -> Email -> PIN Modal) */}
+        {portalMode === 'active-student' && !simpleEmailPinMode && (
           <>
             {/* Pilihan Foto / Nama Siswa Aktif */}
             {selectedStudent ? (

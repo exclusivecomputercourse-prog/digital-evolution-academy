@@ -1,5 +1,8 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
+  Award,
+  BookMarked,
+  BookOpen,
   Bookmark,
   Building2,
   CalendarClock,
@@ -7,9 +10,13 @@ import {
   ChevronRight,
   Clock,
   Compass,
+  ExternalLink,
+  Gamepad2,
   Info,
+  Languages,
   Lightbulb,
   LogIn,
+  LogOut,
   Mail,
   MessageCircle,
   MessageSquare,
@@ -40,6 +47,7 @@ import {
 import {
   ApplicantRecord,
   AuthUser,
+  ChatRoomMessage,
   NewStudentInput,
   StudentRecord,
   ThemeMode,
@@ -54,9 +62,43 @@ const LoginView = lazy(() =>
   import('./LoginView').then((m) => ({ default: m.LoginView }))
 );
 
+const LogicGameView = lazy(() =>
+  import('./LogicGameView').then((m) => ({ default: m.LogicGameView }))
+);
+
+const DigitalLibraryView = lazy(() =>
+  import('./DigitalLibraryView').then((m) => ({
+    default: m.DigitalLibraryView,
+  }))
+);
+
+const EnglishView = lazy(() =>
+  import('./EnglishView').then((m) => ({ default: m.EnglishView }))
+);
+
+const ScheduleView = lazy(() =>
+  import('./ScheduleView').then((m) => ({ default: m.ScheduleView }))
+);
+
+const CertificatesView = lazy(() =>
+  import('./CertificatesView').then((m) => ({ default: m.CertificatesView }))
+);
+
+const ChatRoomView = lazy(() =>
+  import('./ChatRoomView').then((m) => ({ default: m.ChatRoomView }))
+);
+
 type PublicSubView =
   | 'home'
   | 'login-siswa'
+  | 'student-menu'
+  | 'student-game'
+  | 'student-buku'
+  | 'student-english'
+  | 'student-library'
+  | 'student-jadwal'
+  | 'student-certificates'
+  | 'student-chat'
   | 'pendaftaran'
   | 'profil'
   | 'owner'
@@ -76,16 +118,27 @@ interface PublicPortalViewProps {
   existingApplicantEmails: string[];
   trackedStudentId: string | null;
   user: AuthUser | null;
+  currentLabStudent: StudentRecord | null;
+  chatMessages: ChatRoomMessage[];
   theme: ThemeMode;
   allowNewRegistration: boolean;
   registrationLocked: boolean;
   onToggleTheme: () => void;
   onSelectTrackedStudent: (studentId: string) => void;
   onAuthenticated: (user: AuthUser) => void;
+  onLogout: () => Promise<void> | void;
   onSaveStudentPin: (studentId: string, pin: string) => Promise<void> | void;
   onSubmitApplicant: (
     input: NewStudentInput
   ) => Promise<ApplicantRecord> | ApplicantRecord;
+  onRecordGameResult: (levelCompleted: number, isCorrect: boolean) => void;
+  onUpdateStudentPhoto: (
+    studentId: string,
+    photoDataUrl: string | undefined
+  ) => void;
+  onSendChatMessage: (roomId: string, text: string) => void;
+  onDeleteChatMessage: (messageId: string) => void;
+  onClearChatRoom: (roomId: string) => void;
   onGoToLabRoot: () => void;
 }
 
@@ -131,14 +184,22 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
   existingApplicantEmails,
   trackedStudentId,
   user,
+  currentLabStudent,
+  chatMessages,
   theme,
   allowNewRegistration,
   registrationLocked,
   onToggleTheme,
   onSelectTrackedStudent,
   onAuthenticated,
+  onLogout,
   onSaveStudentPin,
   onSubmitApplicant,
+  onRecordGameResult,
+  onUpdateStudentPhoto,
+  onSendChatMessage,
+  onDeleteChatMessage,
+  onClearChatRoom,
   onGoToLabRoot,
 }) => {
   const [subView, setSubView] = useState<PublicSubView>('home');
@@ -294,7 +355,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       gradient: 'from-[#34C759] to-[#1E9E42]',
       onClick: () =>
         user && user.role === 'student'
-          ? onGoToLabRoot()
+          ? openSubView('student-menu')
           : openSubView('login-siswa'),
     },
     {
@@ -382,6 +443,14 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
 
   const subViewTitles: Record<Exclude<PublicSubView, 'home'>, string> = {
     'login-siswa': 'Log In Siswa Aktif',
+    'student-menu': 'Portal Siswa Aktif',
+    'student-game': 'Game Logika IDS',
+    'student-buku': 'Buku Paket Digital',
+    'student-english': 'English Lab',
+    'student-library': 'Digital Library',
+    'student-jadwal': 'Jadwal Batch Lab',
+    'student-certificates': 'Badge & Sertifikat',
+    'student-chat': 'Chat Room Lab',
     pendaftaran: 'Pendaftaran Siswa Baru',
     profil: 'Profil & Progress Siswa',
     owner: 'Profil Owner IDS Lab',
@@ -394,6 +463,82 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
     fasilitas: 'Fasilitas IDS Lab',
     jadwal: 'Jadwal Sesi Lab',
     news: 'Berita & Info Update',
+  };
+
+  const isStudentToolSubView =
+    subView === 'student-game' ||
+    subView === 'student-buku' ||
+    subView === 'student-english' ||
+    subView === 'student-library' ||
+    subView === 'student-jadwal' ||
+    subView === 'student-certificates' ||
+    subView === 'student-chat';
+
+  useEffect(() => {
+    if (!user && (subView === 'student-menu' || isStudentToolSubView)) {
+      setSubView('login-siswa');
+    }
+  }, [user, subView, isStudentToolSubView]);
+
+  const studentMenuIcons: {
+    id: PublicSubView;
+    label: string;
+    badge?: string;
+    icon: React.ComponentType<{ className?: string }>;
+    gradient: string;
+  }[] = [
+    {
+      id: 'student-game',
+      label: 'Game',
+      badge: currentLabStudent?.gameProgress?.highestLevelCompleted
+        ? `L${currentLabStudent.gameProgress.highestLevelCompleted}`
+        : undefined,
+      icon: Gamepad2,
+      gradient: 'from-[#8B5CF6] to-[#6D28D9]',
+    },
+    {
+      id: 'student-buku',
+      label: 'Buku',
+      icon: BookOpen,
+      gradient: 'from-[#F59E0B] to-[#D97706]',
+    },
+    {
+      id: 'student-english',
+      label: 'English',
+      icon: Languages,
+      gradient: 'from-[#10B981] to-[#059669]',
+    },
+    {
+      id: 'student-library',
+      label: 'Digital Library',
+      icon: BookMarked,
+      gradient: 'from-[#3B82F6] to-[#1D4ED8]',
+    },
+    {
+      id: 'student-jadwal',
+      label: 'Jadwal',
+      icon: CalendarClock,
+      gradient: 'from-[#6366F1] to-[#4338CA]',
+    },
+    {
+      id: 'student-certificates',
+      label: 'Badge & Sertifikat',
+      badge: currentLabStudent ? `L${currentLabStudent.level}` : undefined,
+      icon: Award,
+      gradient: 'from-[#E5B94C] to-[#B45309]',
+    },
+    {
+      id: 'student-chat',
+      label: 'Chat Room',
+      badge: chatMessages.length > 0 ? String(chatMessages.length) : undefined,
+      icon: MessageSquare,
+      gradient: 'from-[#06B6D4] to-[#0284C7]',
+    },
+  ];
+
+  const handlePublicStudentAuthenticated = (authenticatedUser: AuthUser) => {
+    onAuthenticated(authenticatedUser);
+    openSubView('student-menu');
   };
 
   const activeNewsSlide = newsItems[newsSlideIdx % 2] ?? newsItems[0];
@@ -420,14 +565,20 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       {/* SUB-VIEW STICKY BAR (ONLY SHOWN WHEN INSIDE A MENU) */}
       {subView !== 'home' && (
         <header className="sticky top-0 z-40 border-b border-black/[0.08] dark:border-white/[0.10] bg-white/80 dark:bg-[#0D141E]/85 backdrop-blur-xl">
-          <div className="max-w-md mx-auto px-4 h-14 flex items-center justify-between gap-2">
+          <div
+            className={`${
+              isStudentToolSubView ? 'max-w-5xl' : 'max-w-md'
+            } mx-auto px-4 h-14 flex items-center justify-between gap-2`}
+          >
             <button
               type="button"
-              onClick={() => openSubView('home')}
+              onClick={() =>
+                openSubView(isStudentToolSubView ? 'student-menu' : 'home')
+              }
               className="inline-flex items-center gap-0.5 text-sm font-semibold text-[#007AFF] dark:text-[#38BDF8] hover:opacity-80 cursor-pointer shrink-0"
             >
               <ChevronLeft className="w-5 h-5 -ml-1.5" />
-              <span>Beranda</span>
+              <span>{isStudentToolSubView ? 'Menu Siswa' : 'Beranda'}</span>
             </button>
 
             <span className="text-sm font-bold tracking-tight truncate">
@@ -443,7 +594,9 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
 
       {/* MAIN iOS MOBILE CANVAS */}
       <main
-        className={`max-w-[430px] mx-auto px-3.5 ${
+        className={`${
+          isStudentToolSubView ? 'max-w-5xl' : 'max-w-[430px]'
+        } mx-auto px-3.5 ${
           subView === 'home'
             ? 'pt-2.5 pb-4 flex flex-col gap-2.5'
             : 'pt-4 space-y-3.5'
@@ -693,17 +846,266 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
             <LoginView
               embedded
               hideMentorMode
+              hidePortalTabs
+              simpleEmailPinMode
               students={students}
               existingApplicantEmails={existingApplicantEmails}
               allowNewRegistration={allowNewRegistration}
               registrationLocked={registrationLocked}
               initialRole="student"
               initialPortalMode="active-student"
-              onAuthenticated={onAuthenticated}
+              onAuthenticated={handlePublicStudentAuthenticated}
               onSaveStudentPin={onSaveStudentPin}
               onSubmitApplicant={onSubmitApplicant}
               onBackToPublic={() => openSubView('home')}
             />
+          </Suspense>
+        )}
+
+        {/* SUB-VIEW: PORTAL MENU SISWA AKTIF (SETELAH SIGN IN) */}
+        {subView === 'student-menu' && user && (
+          <section className="space-y-3.5">
+            {/* Kartu Identitas Siswa Aktif */}
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 shadow-sm space-y-3">
+              <div className="flex items-center gap-3.5">
+                {currentLabStudent?.photoDataUrl ? (
+                  <img
+                    src={currentLabStudent.photoDataUrl}
+                    alt={currentLabStudent.name}
+                    className="w-14 h-14 rounded-2xl object-cover border border-black/10 dark:border-white/15 shrink-0"
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#34C759] to-[#1E9E42] text-white font-bold text-lg flex items-center justify-center shrink-0">
+                    {getInitials(currentLabStudent?.name ?? user.name)}
+                  </div>
+                )}
+
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                      Siswa Aktif
+                    </span>
+                    {currentLabStudent?.studentCode && (
+                      <span className="text-[10px] font-mono text-[#6E6E73] dark:text-slate-400">
+                        {currentLabStudent.studentCode}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-sm font-extrabold truncate text-[#1C1C1E] dark:text-white">
+                    {currentLabStudent?.name ?? user.name}
+                  </p>
+                  <p className="text-[11px] font-mono text-[#6E6E73] dark:text-slate-400 truncate">
+                    Batch {currentLabStudent?.batch ?? user.batch} · Level{' '}
+                    {currentLabStudent?.level ?? 0}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={onGoToLabRoot}
+                  className="flex-1 h-9 px-3 rounded-xl bg-[#007AFF]/10 hover:bg-[#007AFF]/15 dark:bg-[#38BDF8]/15 text-[#007AFF] dark:text-[#38BDF8] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Buka Ruang Ketik &amp; Tugas Lab</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onLogout();
+                    openSubView('home');
+                  }}
+                  className="h-9 px-3 rounded-xl bg-red-500/10 hover:bg-red-500/15 text-red-600 dark:text-red-400 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Keluar</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Grid Ikon Menu Utama Siswa */}
+            <div className="rounded-[26px] bg-white/70 dark:bg-white/[0.04] backdrop-blur-xl border border-black/[0.06] dark:border-white/[0.09] px-3 py-4 shadow-xs">
+              <div className="grid grid-cols-3 gap-x-2 gap-y-4">
+                {studentMenuIcons.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => openSubView(item.id)}
+                      className="group flex flex-col items-center text-center focus:outline-none cursor-pointer"
+                    >
+                      <div className="relative">
+                        <div
+                          className={`w-[58px] h-[58px] rounded-[17px] bg-gradient-to-br ${item.gradient} shadow-[0_8px_20px_-6px_rgba(0,0,0,0.42)] flex items-center justify-center transition-transform duration-150 group-active:scale-90 group-hover:scale-105`}
+                        >
+                          <Icon className="w-7 h-7 text-white" />
+                        </div>
+                        {item.badge && (
+                          <span className="absolute -top-1.5 -right-2 px-1.5 py-0.5 rounded-full bg-[#1C1C1E] dark:bg-[#007AFF] text-white text-[9px] font-extrabold font-mono shadow-sm border border-white/80 dark:border-white/25">
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                      <span className="mt-1.5 text-[11px] font-semibold tracking-tight text-[#1C1C1E] dark:text-slate-100 leading-tight line-clamp-2 max-w-[92px]">
+                        {item.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* SUB-VIEW MENU SISWA: 1. GAME */}
+        {subView === 'student-game' && user && (
+          <Suspense
+            fallback={
+              <div className="rounded-[24px] bg-white dark:bg-[#101A24] p-6 text-center text-xs text-slate-400">
+                Memuat Game Logika IDS...
+              </div>
+            }
+          >
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#131314] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-6 shadow-sm">
+              <LogicGameView
+                user={user}
+                currentStudent={currentLabStudent}
+                onRecordGameResult={onRecordGameResult}
+              />
+            </div>
+          </Suspense>
+        )}
+
+        {/* SUB-VIEW MENU SISWA: 2. BUKU */}
+        {subView === 'student-buku' && user && (
+          <Suspense
+            fallback={
+              <div className="rounded-[24px] bg-white dark:bg-[#101A24] p-6 text-center text-xs text-slate-400">
+                Memuat Koleksi Buku Paket...
+              </div>
+            }
+          >
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#131314] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-6 shadow-sm">
+              <DigitalLibraryView
+                activeLevel={currentLabStudent?.level ?? 0}
+                allowAllLevels={
+                  user.role === 'mentor' ||
+                  user.batch === 'test' ||
+                  user.batch === 10 ||
+                  Boolean(user.canUseMentorTools) ||
+                  Boolean(currentLabStudent?.graduated)
+                }
+                canManageBooks={false}
+                initialTab="smp"
+                lockBookTabsOnly
+              />
+            </div>
+          </Suspense>
+        )}
+
+        {/* SUB-VIEW MENU SISWA: 3. ENGLISH */}
+        {subView === 'student-english' && user && (
+          <Suspense
+            fallback={
+              <div className="rounded-[24px] bg-white dark:bg-[#101A24] p-6 text-center text-xs text-slate-400">
+                Memuat English Lab...
+              </div>
+            }
+          >
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#131314] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-6 shadow-sm">
+              <EnglishView />
+            </div>
+          </Suspense>
+        )}
+
+        {/* SUB-VIEW MENU SISWA: 4. DIGITAL LIBRARY */}
+        {subView === 'student-library' && user && (
+          <Suspense
+            fallback={
+              <div className="rounded-[24px] bg-white dark:bg-[#101A24] p-6 text-center text-xs text-slate-400">
+                Memuat Digital Library...
+              </div>
+            }
+          >
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#131314] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-6 shadow-sm">
+              <DigitalLibraryView
+                activeLevel={currentLabStudent?.level ?? 0}
+                allowAllLevels={
+                  user.role === 'mentor' ||
+                  user.batch === 'test' ||
+                  user.batch === 10 ||
+                  Boolean(user.canUseMentorTools) ||
+                  Boolean(currentLabStudent?.graduated)
+                }
+                canManageBooks={false}
+                initialTab="materi"
+              />
+            </div>
+          </Suspense>
+        )}
+
+        {/* SUB-VIEW MENU SISWA: 5. JADWAL */}
+        {subView === 'student-jadwal' && user && (
+          <Suspense
+            fallback={
+              <div className="rounded-[24px] bg-white dark:bg-[#101A24] p-6 text-center text-xs text-slate-400">
+                Memuat Jadwal Batch Lab...
+              </div>
+            }
+          >
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#131314] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-6 shadow-sm">
+              <ScheduleView
+                activeBatch={user.batch === 'test' ? 1 : user.batch}
+                userRole={user.role}
+                students={students}
+                onInspectBatchStudents={() => openSubView('student-jadwal')}
+              />
+            </div>
+          </Suspense>
+        )}
+
+        {/* SUB-VIEW MENU SISWA: 6. BADGE & SERTIFIKAT */}
+        {subView === 'student-certificates' && user && (
+          <Suspense
+            fallback={
+              <div className="rounded-[24px] bg-white dark:bg-[#101A24] p-6 text-center text-xs text-slate-400">
+                Memuat Badge &amp; Sertifikat...
+              </div>
+            }
+          >
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#131314] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-6 shadow-sm">
+              <CertificatesView
+                user={user}
+                currentStudent={currentLabStudent}
+                allStudents={students}
+                onUpdateStudentPhoto={onUpdateStudentPhoto}
+              />
+            </div>
+          </Suspense>
+        )}
+
+        {/* SUB-VIEW MENU SISWA: 7. CHAT ROOM (TERKONEKSI DENGAN LAB) */}
+        {subView === 'student-chat' && user && (
+          <Suspense
+            fallback={
+              <div className="rounded-[24px] bg-white dark:bg-[#101A24] p-6 text-center text-xs text-slate-400">
+                Memuat Chat Room Lab...
+              </div>
+            }
+          >
+            <div className="rounded-[24px] bg-white/95 dark:bg-[#131314] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-6 shadow-sm">
+              <ChatRoomView
+                user={user}
+                currentStudent={currentLabStudent}
+                students={students}
+                messages={chatMessages}
+                onSendMessage={onSendChatMessage}
+                onDeleteMessage={onDeleteChatMessage}
+                onClearRoom={onClearChatRoom}
+              />
+            </div>
           </Suspense>
         )}
 
@@ -719,6 +1121,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
             <LoginView
               embedded
               hideMentorMode
+              hidePortalTabs
               students={students}
               existingApplicantEmails={existingApplicantEmails}
               allowNewRegistration={allowNewRegistration}
