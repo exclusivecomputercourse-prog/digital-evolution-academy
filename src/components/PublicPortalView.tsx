@@ -445,7 +445,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       <main
         className={`max-w-[430px] mx-auto px-3.5 ${
           subView === 'home'
-            ? 'min-h-[100dvh] pt-2.5 pb-3 flex flex-col justify-between gap-2'
+            ? 'pt-2.5 pb-4 flex flex-col gap-2.5'
             : 'pt-4 space-y-3.5'
         }`}
       >
@@ -487,41 +487,41 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               </p>
             </header>
 
-            {/* 2. AREA PROFIL SISWA BESAR (FROSTED GLASS HERO CARD) */}
+            {/* 2. AREA PROFIL SISWA FULL-BLEED PHOTO CARD (NAMA & URAIAN DI DALAM FOTO) */}
             <section
               aria-label="Profil Siswa Minggu Ini"
-              className="relative overflow-hidden rounded-[24px] bg-white/90 dark:bg-[#101A24]/75 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.14] shadow-[0_14px_34px_rgba(0,0,0,0.10)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.55)] px-4 py-3.5 flex flex-col items-center text-center space-y-2 shrink-0"
-              style={
-                theme === 'dark'
-                  ? {
-                      backgroundImage:
-                        'radial-gradient(circle at 50% 0%, rgba(56, 152, 166, 0.22) 0%, rgba(16, 26, 36, 0.72) 65%)',
-                    }
-                  : undefined
-              }
+              className="relative overflow-hidden rounded-[24px] border border-black/[0.08] dark:border-white/[0.16] shadow-[0_14px_34px_rgba(0,0,0,0.14)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.58)] h-[240px] sm:h-[260px] flex flex-col justify-end shrink-0 bg-[#0D1622]"
             >
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.08] border border-slate-200/80 dark:border-white/[0.12] text-[#1C1C1E] dark:text-slate-200 text-[9px] font-bold uppercase tracking-widest">
-                <Sparkles className="w-2.5 h-2.5 text-[#007AFF] dark:text-[#38BDF8]" />
-                <span>Profil Siswa Minggu Ini</span>
-              </span>
-
               {weeklySpotlight.photoDataUrl ? (
                 <img
                   src={weeklySpotlight.photoDataUrl}
                   alt={weeklySpotlight.name}
-                  className="w-20 h-20 rounded-[18px] object-cover border-2 border-white/80 dark:border-white/30 shadow-[0_8px_22px_rgba(0,0,0,0.35)]"
+                  className="absolute inset-0 w-full h-full object-cover object-top"
                 />
               ) : (
-                <div className="w-20 h-20 rounded-[18px] bg-gradient-to-br from-[#007AFF] to-[#5856D6] flex items-center justify-center text-2xl font-extrabold text-white shadow-lg">
+                <div className="absolute inset-0 bg-gradient-to-br from-[#007AFF] to-[#5856D6] flex items-center justify-center text-5xl font-extrabold text-white/90">
                   {getInitials(weeklySpotlight.name)}
                 </div>
               )}
 
-              <div className="space-y-0.5 max-w-[270px]">
-                <h1 className="text-lg font-extrabold tracking-tight text-[#1C1C1E] dark:text-white leading-tight">
+              {/* Gradient scrim agar teks dalam foto selalu tajam terbaca */}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-black/92 via-black/38 to-black/15"
+              />
+
+              {/* Badge kecil di pojok kiri atas foto */}
+              <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-white/95 text-[8.5px] font-bold uppercase tracking-wider">
+                <Sparkles className="w-2.5 h-2.5 text-[#38BDF8]" />
+                <span>Profil Siswa Minggu Ini</span>
+              </span>
+
+              {/* Nama & Uraian di dalam foto bagian bawah */}
+              <div className="relative z-10 px-4 pb-3.5 pt-8 text-left space-y-0.5">
+                <h1 className="text-xl font-extrabold tracking-tight text-white leading-tight drop-shadow-sm">
                   {weeklySpotlight.name}
                 </h1>
-                <p className="text-[11.5px] leading-snug text-[#3A3A3C] dark:text-slate-300">
+                <p className="text-xs leading-snug text-white/90 drop-shadow-sm max-w-[320px]">
                   {weeklySpotlight.description}
                 </p>
               </div>
