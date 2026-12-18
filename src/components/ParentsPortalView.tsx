@@ -237,7 +237,7 @@ export const ParentsPortalView: React.FC<ParentsPortalViewProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
+              <div className="grid grid-cols-2 gap-3.5 sm:gap-5">
                 {filteredActiveStudents.map((stu) => {
                   const isSelected = stu.id === trackedStudent?.id;
                   return (
