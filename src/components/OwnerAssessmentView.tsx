@@ -51,7 +51,7 @@ type ScoreSectionTab = 'score-list' | 'progress-game';
 
 function formatGameDateTime(iso: string): string {
   try {
-    return new Intl.DateTimeFormat('id-ID', {
+    return new Intl.DateTimeFormat('en-US', {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
@@ -107,6 +107,29 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
       const englishScorePct = student.gameProgress?.englishScorePct ?? 0;
       const booksOpenedCount = student.gameProgress?.booksOpenedCount ?? 0;
       const attendance = computeStudentAttendance(student);
+      const levelPctScore = Math.min(
+        100,
+        Math.max(0, Math.round((student.level / MAX_LEVEL) * 100))
+      );
+      const practicePctScore = Math.min(
+        100,
+        Math.max(0, Math.round(student.score))
+      );
+      const gamePctScore = Math.min(100, Math.max(0, Math.round(gameLevel)));
+      const quizPctScore =
+        quizCount > 0 ? Math.min(100, Math.max(0, Math.round(quizAvg))) : 0;
+      const attendancePctScore = Math.min(
+        100,
+        Math.max(0, Math.round(attendance.percentage))
+      );
+      const averageScore = Math.round(
+        (levelPctScore +
+          practicePctScore +
+          gamePctScore +
+          quizPctScore +
+          attendancePctScore) /
+          5
+      );
       const canGraduate = taskSummary.canGraduateLevel;
       const needsVerifyCount =
         readySubmissions.length +
@@ -136,6 +159,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
         englishScorePct,
         booksOpenedCount,
         attendance,
+        averageScore,
         canGraduate,
         needsVerifyCount,
         hasMandiriActivity,
@@ -247,18 +271,18 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
       <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-mono uppercase tracking-wider text-[#B45309] dark:text-[#E5B94C]">
-            IDS Owner Assessment · Praktik Lab &amp; Mandiri
+            IDS Owner Assessment · Lab Practice &amp; Self-Study
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white flex flex-wrap items-center gap-2.5">
             <span>Student Score</span>
             {totals.totalVerify > 0 && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500 text-white shadow-sm">
-                <span>{totals.totalVerify} Perlu Verifikasi</span>
+                <span>{totals.totalVerify} Needs Verification</span>
               </span>
             )}
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-neutral-400">
-            Ringkasan nilai Praktik Lab &amp; Pengerjaan Mandiri Public per siswa. Klik baris siswa untuk melihat detail &amp; verifikasi.
+            Summary of Lab Practice &amp; Public Self-Study scores per student. Click any row for details &amp; verification.
           </p>
         </div>
 
@@ -269,13 +293,13 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
               onClick={() => {
                 onBatchSetScore(upgradableFilteredIds, 100);
                 setActionNotice(
-                  `Skor 100 diterapkan ke ${upgradableFilteredIds.length} siswa pada filter saat ini.`
+                  `Score 100 applied to ${upgradableFilteredIds.length} students in the current filter.`
                 );
               }}
               className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Set Skor 100 ({upgradableFilteredIds.length})</span>
+              <span>Set Score 100 ({upgradableFilteredIds.length})</span>
             </button>
           )}
         </div>
@@ -284,7 +308,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
       {/* Section Switcher: Score List | Progress Game */}
       <div
         role="tablist"
-        aria-label="Bagian Student Score"
+        aria-label="Student Score Sections"
         className="flex flex-wrap items-center gap-2 border-b border-slate-200/80 dark:border-white/[0.08] pb-3.5"
       >
         <button
@@ -344,7 +368,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
             onClick={() => setActionNotice(null)}
             className="text-[11px] underline cursor-pointer"
           >
-            Tutup
+            Close
           </button>
         </div>
       )}
@@ -360,7 +384,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama, kode IDS, sekolah..."
+              placeholder="Search name, IDS code, school..."
               className="w-full h-9 pl-9 pr-3 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-xs text-[#1E293B] dark:text-white focus:outline-none focus:border-blue-500"
             />
           </div>
@@ -375,10 +399,10 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                     : (Number(e.target.value) as BatchNumber)
                 )
               }
-              aria-label="Filter Batch"
+              aria-label="Batch Filter"
               className="h-9 px-3 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-xs font-semibold text-[#1E293B] dark:text-white"
             >
-              <option value="all">Semua Batch</option>
+              <option value="all">All Batches</option>
               {BATCH_LIST.map((b) => (
                 <option key={b} value={b}>
                   Batch {b}
@@ -396,7 +420,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                     : 'text-slate-500 dark:text-neutral-400'
                 }`}
               >
-                Semua ({totals.totalStudents})
+                All ({totals.totalStudents})
               </button>
               <button
                 type="button"
@@ -407,7 +431,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                     : 'text-slate-500 dark:text-neutral-400'
                 }`}
               >
-                Perlu Verifikasi ({totals.totalVerify})
+                Needs Verification ({totals.totalVerify})
               </button>
               <button
                 type="button"
@@ -418,7 +442,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                     : 'text-slate-500 dark:text-neutral-400'
                 }`}
               >
-                Ada Mandiri ({totals.totalMandiriActive})
+                Has Self-Study ({totals.totalMandiriActive})
               </button>
             </div>
           </div>
@@ -428,19 +452,23 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-white/[0.06] text-[11px] text-slate-500 dark:text-neutral-400">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />
-            <span>Level Lab 0–{MAX_LEVEL} (Biru Langit)</span>
+            <span>Lab Level 0–{MAX_LEVEL} (Sky)</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-            <span>Praktik Lab (Biru / Hijau jika &ge;{PASSING_SCORE_THRESHOLD}%)</span>
+            <span>Lab Practice (Blue / Green if &ge;{PASSING_SCORE_THRESHOLD}%)</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-violet-500" />
-            <span>IDS Brain Mandiri (Ungu)</span>
+            <span>IDS Brain Self-Study (Purple)</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-            <span>Kuis Evaluasi Mandiri (Emas)</span>
+            <span>Self-Study Quiz (Amber)</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-teal-500" />
+            <span>Attendance (Teal)</span>
           </span>
         </div>
       </section>
@@ -449,7 +477,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
       <section className="rounded-2xl bg-white dark:bg-[#1A1E26] border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
         {filteredStudents.length === 0 ? (
           <div className="p-10 text-center text-xs text-slate-500 dark:text-neutral-400">
-            Tidak ada siswa yang sesuai dengan filter saat ini.
+            No students match the current filter.
           </div>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
@@ -470,7 +498,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                   className="w-full text-left px-4 sm:px-5 py-3.5 hover:bg-slate-50/90 dark:hover:bg-white/[0.03] transition-colors flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-5 cursor-pointer"
                 >
                   {/* Left: Identity */}
-                  <div className="flex items-center gap-3 lg:w-64 shrink-0 min-w-0">
+                  <div className="flex items-center gap-3 lg:w-52 xl:w-60 shrink-0 min-w-0">
                     {student.photoDataUrl ? (
                       <img
                         src={student.photoDataUrl}
@@ -487,6 +515,18 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                         <p className="text-xs sm:text-sm font-bold text-[#1E293B] dark:text-white truncate">
                           {student.name}
                         </p>
+                        <span
+                          title="Average of 5 scores (Level, Practice, Game, Quiz, Attendance)"
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0 ${
+                            item.averageScore >= 80
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                              : item.averageScore >= 50
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-[#E5B94C] border border-amber-500/30'
+                                : 'bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-neutral-200 border border-slate-300/60 dark:border-white/10'
+                          }`}
+                        >
+                          Avg {item.averageScore}
+                        </span>
                         {item.needsVerifyCount > 0 && (
                           <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white shrink-0">
                             {item.needsVerifyCount}
@@ -494,18 +534,18 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                         )}
                       </div>
                       <p className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 truncate">
-                        B{student.batch}·PC{String(student.pcNumber).padStart(2, '0')} · L{student.level} · {item.taskSummary.verifiedCount}/{item.taskSummary.totalTasks} tugas
+                        B{student.batch}·PC{String(student.pcNumber).padStart(2, '0')} · L{student.level} · {item.taskSummary.verifiedCount}/{item.taskSummary.totalTasks} tasks
                       </p>
                     </div>
                   </div>
 
                   {/* Center: Color-Coded Score Bars */}
-                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center min-w-0">
+                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 xl:gap-3 items-center min-w-0">
                     {/* Bar 1: Level Lab 0-10 */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="text-slate-500 dark:text-neutral-400 font-medium">
-                          Level Lab
+                          Lab Level
                         </span>
                         <span className="font-mono font-bold text-sky-600 dark:text-sky-400">
                           L{student.level}/{MAX_LEVEL}
@@ -519,11 +559,11 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Bar 2: Praktik Lab */}
+                    {/* Bar 2: Lab Practice */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="text-slate-500 dark:text-neutral-400 font-medium">
-                          Praktik Lab
+                          Lab Practice
                         </span>
                         <span
                           className={`font-mono font-bold ${
@@ -547,7 +587,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Bar 2: IDS Brain Mandiri */}
+                    {/* Bar 2: IDS Brain Self-Study */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="text-slate-500 dark:text-neutral-400 font-medium">
@@ -565,11 +605,11 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Bar 3: Kuis Evaluasi Mandiri */}
+                    {/* Bar 3: Self-Study Quiz */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="text-slate-500 dark:text-neutral-400 font-medium">
-                          Kuis Mandiri
+                          Self Quiz
                         </span>
                         <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
                           {item.quizCount > 0 ? `${item.quizAvg}%` : '-'}
@@ -580,6 +620,26 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                           className="h-full rounded-full bg-amber-500 transition-all"
                           style={{
                             width: `${item.quizCount > 0 ? item.quizAvg : 0}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Bar 5: Attendance */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-slate-500 dark:text-neutral-400 font-medium">
+                          Attendance
+                        </span>
+                        <span className="font-mono font-bold text-teal-600 dark:text-teal-400">
+                          {item.attendance.percentage}% ({item.attendance.attendedSessions}x)
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-teal-500 transition-all"
+                          style={{
+                            width: `${Math.min(100, Math.max(0, item.attendance.percentage))}%`,
                           }}
                         />
                       </div>
@@ -606,7 +666,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div
               role="tablist"
-              aria-label="Filter Mode Siswa pada Progress Game"
+              aria-label="Filter Student Mode in Progress Game"
               className="grid grid-cols-2 w-full sm:max-w-md gap-2 p-1 rounded-xl bg-slate-100 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06]"
             >
               <button
@@ -621,7 +681,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                 }`}
               >
                 <Building2 className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
-                <span>Siswa Offline ({offlineStudents.length})</span>
+                <span>Offline Students ({offlineStudents.length})</span>
               </button>
               <button
                 type="button"
@@ -635,7 +695,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                 }`}
               >
                 <Globe className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                <span>Siswa Online ({onlineStudents.length})</span>
+                <span>Online Students ({onlineStudents.length})</span>
               </button>
             </div>
 
@@ -645,7 +705,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari siswa..."
+                placeholder="Search student..."
                 className="w-full h-9 pl-9 pr-3 rounded-xl bg-white dark:bg-[#1A1E26] border border-slate-200 dark:border-white/10 text-xs text-[#1E293B] dark:text-white"
               />
             </div>
@@ -658,14 +718,14 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                 <thead>
                   <tr className="border-b border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#131314]/60 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
                     <th className="py-3.5 pl-4 pr-2 whitespace-nowrap">No</th>
-                    <th className="py-3.5 px-3 whitespace-nowrap">Nama Siswa</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Student Name</th>
                     <th className="py-3.5 px-3 whitespace-nowrap">ID</th>
                     <th className="py-3.5 px-3 whitespace-nowrap">Batch</th>
-                    <th className="py-3.5 px-3 whitespace-nowrap">Level Game (0–100)</th>
-                    <th className="py-3.5 px-3 whitespace-nowrap">Akurasi / Soal</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Game Level (0–100)</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Accuracy / Solved</th>
                     <th className="py-3.5 px-3 whitespace-nowrap">Checkpoint Lv.50</th>
                     <th className="py-3.5 px-3 whitespace-nowrap">Checkpoint Lv.100</th>
-                    <th className="py-3.5 pl-3 pr-4 whitespace-nowrap">Terakhir Main</th>
+                    <th className="py-3.5 pl-3 pr-4 whitespace-nowrap">Last Played</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/70 dark:divide-white/[0.06]">
@@ -675,7 +735,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                         colSpan={9}
                         className="py-10 text-center text-xs text-slate-500 dark:text-neutral-400"
                       >
-                        Belum ada data siswa pada kategori ini.
+                        No students found in this category yet.
                       </td>
                     </tr>
                   ) : (
@@ -760,7 +820,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`Detail Nilai ${selectedItem.student.name}`}
+          aria-label={`Score Detail ${selectedItem.student.name}`}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
           onClick={() => setSelectedStudentId(null)}
         >
@@ -783,9 +843,14 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                   </div>
                 )}
                 <div className="min-w-0">
-                  <h2 className="text-base sm:text-lg font-bold text-[#1E293B] dark:text-white truncate">
-                    {selectedItem.student.name}
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base sm:text-lg font-bold text-[#1E293B] dark:text-white truncate">
+                      {selectedItem.student.name}
+                    </h2>
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-500/15 text-[#B45309] dark:text-[#E5B94C] border border-amber-500/30">
+                      Avg Score: {selectedItem.averageScore}/100
+                    </span>
+                  </div>
                   <p className="text-xs text-slate-500 dark:text-neutral-400">
                     {selectedItem.student.studentCode} · Batch{' '}
                     {selectedItem.student.batch} · PC-
@@ -799,7 +864,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedStudentId(null)}
-                aria-label="Tutup detail siswa"
+                aria-label="Close student detail"
                 className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -823,7 +888,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                     className="h-8 px-3 rounded-lg bg-[#C81E1E] hover:bg-[#B01818] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Hand className="w-3.5 h-3.5" />
-                    <span>Bantuan Selesai ✓</span>
+                    <span>Help Resolved ✓</span>
                   </button>
                 )}
                 <button
@@ -832,19 +897,19 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                   className="h-8 px-3 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Buka Rapor Public</span>
+                  <span>Open Public Report</span>
                 </button>
               </div>
             </div>
 
             {/* Modal Two-Pillar Detail */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Pillar 1: Praktik Lab */}
+              {/* Pillar 1: Lab Practice */}
               <div className="rounded-xl bg-slate-50/80 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 dark:text-blue-400">
                     <MonitorPlay className="w-3.5 h-3.5" />
-                    <span>1. Praktik Lab</span>
+                    <span>1. Lab Practice</span>
                   </span>
                   <span className="text-xs font-mono font-bold text-[#1E293B] dark:text-white">
                     {selectedItem.student.score}%
@@ -853,7 +918,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
 
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200/70 dark:border-white/[0.06] px-2 py-2">
-                    <p className="text-[10px] text-slate-400">Tugas Lulus</p>
+                    <p className="text-[10px] text-slate-400">Passed Tasks</p>
                     <p className="text-xs font-mono font-bold text-[#1E293B] dark:text-white mt-0.5">
                       {selectedItem.taskSummary.verifiedCount}/
                       {selectedItem.taskSummary.totalTasks}
@@ -861,14 +926,14 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                   </div>
                   <div className="rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200/70 dark:border-white/[0.06] px-2 py-2">
                     <p className="text-[10px] text-slate-400 inline-flex items-center gap-0.5 justify-center">
-                      <Keyboard className="w-3 h-3" /> Ketik
+                      <Keyboard className="w-3 h-3" /> Typing
                     </p>
                     <p className="text-xs font-mono font-bold text-[#1E293B] dark:text-white mt-0.5">
                       {selectedItem.student.bestTypingWpm ?? 0} WPM
                     </p>
                   </div>
                   <div className="rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200/70 dark:border-white/[0.06] px-2 py-2">
-                    <p className="text-[10px] text-slate-400">Hadir</p>
+                    <p className="text-[10px] text-slate-400">Attended</p>
                     <p className="text-xs font-mono font-bold text-[#1E293B] dark:text-white mt-0.5">
                       {selectedItem.attendance.attendedSessions}x
                     </p>
@@ -879,7 +944,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                   <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-2.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                        {selectedItem.readySubmissions.length} Tugas Siap Dinilai
+                        {selectedItem.readySubmissions.length} Tasks Ready for Review
                       </span>
                       <button
                         type="button"
@@ -888,7 +953,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                         }
                         className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 underline cursor-pointer"
                       >
-                        Verifikasi Semua ✓
+                        Verify All ✓
                       </button>
                     </div>
                     <div className="space-y-1.5">
@@ -898,7 +963,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                           className="flex items-center justify-between gap-2 text-[11px]"
                         >
                           <span className="text-slate-700 dark:text-slate-200 truncate">
-                            L{sub.level} Tugas {sub.stepIndex + 1}:{' '}
+                            L{sub.level} Task {sub.stepIndex + 1}:{' '}
                             {sub.taskText}
                           </span>
                           <button
@@ -912,7 +977,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                             }
                             className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold shrink-0 cursor-pointer"
                           >
-                            Lulus ✓
+                            Pass ✓
                           </button>
                         </div>
                       ))}
@@ -935,7 +1000,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                         [selectedItem.student.id]: e.target.value,
                       }))
                     }
-                    aria-label={`Nilai ${selectedItem.student.name}`}
+                    aria-label={`Score ${selectedItem.student.name}`}
                     className="w-16 h-8 px-2 rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200 dark:border-white/10 text-xs font-mono text-center text-[#1E293B] dark:text-white"
                   />
                   <button
@@ -950,12 +1015,12 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                       );
                       onSetScore(selectedItem.student.id, parsed);
                       setActionNotice(
-                        `Skor ${selectedItem.student.name} diperbarui menjadi ${parsed}%.`
+                        `${selectedItem.student.name}'s score updated to ${parsed}%.`
                       );
                     }}
                     className="h-8 px-2.5 rounded-lg bg-slate-800 dark:bg-white/15 hover:bg-slate-900 dark:hover:bg-white/25 text-white text-[11px] font-semibold cursor-pointer"
                   >
-                    Simpan Nilai
+                    Save Score
                   </button>
                   {!selectedItem.student.graduated &&
                     selectedItem.student.score < 100 && (
@@ -964,7 +1029,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                         onClick={() => onSetScore(selectedItem.student.id, 100)}
                         className="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
                       >
-                        Nilai 100
+                        Score 100
                       </button>
                     )}
                 </div>
@@ -981,35 +1046,34 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>
-                      Verifikasi Naik Level L{selectedItem.student.level + 1} ✓
+                      Verify Level-Up L{selectedItem.student.level + 1} ✓
                     </span>
                   </button>
                 ) : (
                   <p className="text-[11px] text-slate-500 dark:text-neutral-400">
-                    Syarat naik level: seluruh tugas (
+                    Level-up requirement: all tasks (
                     {selectedItem.taskSummary.submittedOrVerifiedCount}/
-                    {selectedItem.taskSummary.totalTasks}) &amp; kuis level wajib
-                    tuntas terlebih dahulu.
+                    {selectedItem.taskSummary.totalTasks}) &amp; level quiz must be completed first.
                   </p>
                 )}
               </div>
 
-              {/* Pillar 2: Pengerjaan Mandiri Public */}
+              {/* Pillar 2: Public Self-Study */}
               <div className="rounded-xl bg-slate-50/80 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-600 dark:text-violet-400">
                     <Gamepad2 className="w-3.5 h-3.5" />
-                    <span>2. Pengerjaan Mandiri (Public)</span>
+                    <span>2. Self-Study (Public)</span>
                   </span>
                   <span className="text-[10px] font-mono text-slate-500 dark:text-neutral-400">
-                    Jenjang {selectedItem.bookStageLabel}
+                    Stage {selectedItem.bookStageLabel}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <div className="rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200/70 dark:border-white/[0.06] p-3">
                     <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-neutral-400">
-                      <span>Game IDS Brain</span>
+                      <span>IDS Brain Game</span>
                       <Gamepad2 className="w-3.5 h-3.5 text-violet-500" />
                     </div>
                     <p className="mt-1 text-sm font-mono font-bold text-[#1E293B] dark:text-white">
@@ -1017,14 +1081,14 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                     </p>
                     <p className="text-[10px] text-slate-500 dark:text-neutral-400">
                       {selectedItem.gameAttempts > 0
-                        ? `${selectedItem.gameSolved} benar / ${selectedItem.gameAttempts} percobaan`
-                        : 'Belum dimainkan'}
+                        ? `${selectedItem.gameSolved} correct / ${selectedItem.gameAttempts} attempts`
+                        : 'Not played yet'}
                     </p>
                   </div>
 
                   <div className="rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200/70 dark:border-white/[0.06] p-3">
                     <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-neutral-400">
-                      <span>Kuis Evaluasi</span>
+                      <span>Evaluation Quiz</span>
                       <ClipboardCheck className="w-3.5 h-3.5 text-amber-500" />
                     </div>
                     <p className="mt-1 text-sm font-mono font-bold text-[#1E293B] dark:text-white">
@@ -1034,8 +1098,8 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                     </p>
                     <p className="text-[10px] text-slate-500 dark:text-neutral-400">
                       {selectedItem.quizCount > 0
-                        ? `${selectedItem.quizCount} kuis level selesai`
-                        : 'Belum ada kuis tersimpan'}
+                        ? `${selectedItem.quizCount} level quizzes completed`
+                        : 'No quiz results saved yet'}
                     </p>
                   </div>
                 </div>
@@ -1043,7 +1107,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                 {selectedItem.quizEntries.length > 0 && (
                   <div className="rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200/70 dark:border-white/[0.06] p-2.5 space-y-1">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Riwayat Skor Kuis per Level
+                      Quiz Score History per Level
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {selectedItem.quizEntries.map((q) => (
@@ -1063,10 +1127,10 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                   <div className="rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200/70 dark:border-white/[0.06] px-3 py-2 flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-neutral-300">
                       <BookOpen className="w-3.5 h-3.5 text-emerald-500" />
-                      <span>Buku ({selectedItem.bookStageLabel})</span>
+                      <span>Books ({selectedItem.bookStageLabel})</span>
                     </span>
                     <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                      {selectedItem.booksOpenedCount} dibuka
+                      {selectedItem.booksOpenedCount} opened
                     </span>
                   </div>
                   <div className="rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200/70 dark:border-white/[0.06] px-3 py-2 flex items-center justify-between gap-2">

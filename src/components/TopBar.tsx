@@ -52,14 +52,14 @@ const OWNER_LAB_ITEMS: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'owner-dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'applicants', label: 'Pendaftaran', icon: Database },
-  { id: 'database-siswa', label: 'Data Base Siswa', icon: Database },
-  { id: 'mentor', label: 'Panel Mentor', icon: Users },
+  { id: 'owner-dashboard', label: 'Command Center', icon: LayoutDashboard },
+  { id: 'applicants', label: 'Registrations', icon: Database },
+  { id: 'database-siswa', label: 'Student Database', icon: Database },
+  { id: 'mentor', label: 'Mentor Panel', icon: Users },
   { id: 'student-assessment', label: 'Student Score', icon: ClipboardCheck },
-  { id: 'schedule', label: 'Jadwal Batch', icon: CalendarClock },
-  { id: 'badges', label: 'Badge', icon: Sparkles },
-  { id: 'certificates', label: 'Sertifikat', icon: Award },
+  { id: 'schedule', label: 'Batch Schedule', icon: CalendarClock },
+  { id: 'badges', label: 'Badges', icon: Sparkles },
+  { id: 'certificates', label: 'Certificates', icon: Award },
   { id: 'chat', label: 'Chat Room', icon: MessageSquare },
 ];
 

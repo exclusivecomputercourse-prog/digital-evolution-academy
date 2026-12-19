@@ -72,16 +72,16 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
         },
         {
           id: 'applicants',
-          label: 'Pendaftaran',
+          label: 'Registrations',
           icon: UserPlus,
           badge: pendingApplicantsCount > 0 ? pendingApplicantsCount : undefined,
         },
         {
           id: 'database-siswa',
-          label: 'Data Base Siswa',
+          label: 'Student Database',
           icon: Database,
         },
-        { id: 'mentor', label: 'Panel Mentor', icon: Users },
+        { id: 'mentor', label: 'Mentor Panel', icon: Users },
         {
           id: 'student-assessment',
           label: 'Student Score',
@@ -91,9 +91,9 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
               ? pendingLabVerificationCount
               : undefined,
         },
-        { id: 'badges', label: 'Badge', icon: Award },
-        { id: 'certificates', label: 'Sertifikat', icon: ScrollText },
-        { id: 'schedule', label: 'Jadwal', icon: Calendar },
+        { id: 'badges', label: 'Badges', icon: Award },
+        { id: 'certificates', label: 'Certificates', icon: ScrollText },
+        { id: 'schedule', label: 'Schedule', icon: Calendar },
         { id: 'chat', label: 'Chat Room', icon: MessageSquare },
       ]
     : [
@@ -195,7 +195,7 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             </div>
             <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              Pendaftar antre: <strong className="text-slate-800 dark:text-slate-200">{pendingApplicantsCount}</strong>
+              Queued applicants: <strong className="text-slate-800 dark:text-slate-200">{pendingApplicantsCount}</strong>
             </p>
           </div>
         ) : (
@@ -222,7 +222,7 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
           className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-semibold bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition-colors cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5" />
-          {isOwner ? 'Keluar' : 'Sign Out'}
+          Sign Out
         </button>
 
         {onSwitchRole && (
@@ -235,7 +235,7 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
             className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/5 transition-colors cursor-pointer"
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
-            {isOwner ? 'Beralih ke Lab Siswa' : 'Switch to Owner'}
+            {isOwner ? 'Switch to Student Lab' : 'Switch to Owner'}
           </button>
         )}
       </div>
@@ -256,7 +256,7 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
             <button
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
-              aria-label="Buka menu navigasi"
+              aria-label="Open navigation menu"
               className="p-2 -ml-1 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}

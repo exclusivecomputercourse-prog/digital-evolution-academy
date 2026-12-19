@@ -205,8 +205,8 @@ const MentorScoreInput: React.FC<MentorScoreInputProps> = ({
             e.currentTarget.blur();
           }
         }}
-        aria-label={`Skor ${studentName}`}
-        title="Ketik angka skor 0–100 (kosongkan = default 100)"
+        aria-label={`Score ${studentName}`}
+        title="Enter score 0–100 (leave empty = default 100)"
         className={`w-14 h-8 px-2 rounded-lg border text-center font-mono text-sm font-semibold tabular-nums bg-white dark:bg-[#1E1F20] focus:outline-none focus:ring-2 focus:ring-[#D99B26]/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
           isPassing
             ? 'border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-400'
@@ -339,10 +339,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         </div>
         <div>
           <h1 className="text-xl font-bold text-[#1E293B] dark:text-white">
-            Panel Mentor (Data & Evaluasi Siswa)
+            Mentor Panel (Student Data &amp; Evaluation)
           </h1>
           <p className="mt-2 text-sm text-slate-500 dark:text-neutral-400 leading-relaxed">
-            Panel ini khusus peran Mentor untuk mengelola daftar siswa, memverifikasi kelulusan (≥90%), dan memperbarui rapor di Halaman Publik.
+            This panel is reserved for the Mentor role to manage the student roster, verify level graduation (≥90%), and update public report cards.
           </p>
         </div>
         <button
@@ -350,7 +350,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
           onClick={onSwitchToMentor}
           className="h-11 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
         >
-          Beralih ke Mode Mentor
+          Switch to Mentor Mode
         </button>
       </div>
     );
@@ -362,8 +362,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     setLastVerified({
       studentId: student.id,
       message: isFinalLevel
-        ? `${student.name} (${student.studentCode}) lulus Level 10 — seluruh kemampuan terbuka di Portal Orang Tua.`
-        : `${student.name} (${student.studentCode}) diverifikasi lulus dan naik ke Level ${student.level + 1}. Rapor publik diperbarui.`,
+        ? `${student.name} (${student.studentCode}) graduated Level 10 — all skills are now unlocked in the Parent Portal.`
+        : `${student.name} (${student.studentCode}) verified and promoted to Level ${student.level + 1}. Public report card updated.`,
     });
   };
 
@@ -373,7 +373,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white">
-            Panel Mentor — Data & Evaluasi Siswa
+            Mentor Panel — Student Data &amp; Evaluation
           </h1>
         </div>
 
@@ -384,7 +384,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama, sekolah, email..."
+              placeholder="Search name, school, email..."
               className="w-full h-10 pl-10 pr-4 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 text-sm text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
             />
           </div>
@@ -395,14 +395,14 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             className="h-10 px-4 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <ClipboardList className="w-4 h-4" />
-            <span>Data Base</span>
+            <span>Database</span>
           </button>
         </div>
       </section>
 
-      {/* Pengaturan Drive Inti Penyimpanan Capture (Akun Exclusive) */}
+      {/* Exclusive Google Drive Core Storage Config */}
       <section
-        aria-label="Pengaturan Drive Inti Exclusive"
+        aria-label="Exclusive Core Drive Settings"
         className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#1E1F20] p-4 sm:px-5 space-y-4"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -418,12 +418,12 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             </div>
             <div>
               <p className="text-xs sm:text-sm font-bold text-[#1E293B] dark:text-white">
-                Drive Inti Capture Tugas ({EXCLUSIVE_DRIVE_ACCOUNT})
+                Core Capture Drive ({EXCLUSIVE_DRIVE_ACCOUNT})
               </p>
               <p className="text-xs text-slate-600 dark:text-neutral-300 mt-0.5">
                 {isDriveConnected
-                  ? 'Terhubung — setiap tombol "Kirim" siswa otomatis menyimpan gambar capture ke folder anak di Google Drive Exclusive.'
-                  : 'Belum dihubungkan — saat ini capture tersimpan di LMS. Pasang URL Web App Google Apps Script untuk simpan otomatis ke folder masing-masing anak di Drive Exclusive.'}
+                  ? 'Connected — every student "Submit" action automatically saves capture screenshots to their folder in Exclusive Google Drive.'
+                  : 'Not connected — captures are currently stored in the LMS. Add a Google Apps Script Web App URL to auto-save to each student folder in Exclusive Drive.'}
               </p>
             </div>
           </div>
@@ -433,7 +433,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             onClick={() => setDrivePanelOpen((o) => !o)}
             className="h-9 px-3.5 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] text-xs font-semibold text-[#1E293B] dark:text-[#E3E3E3] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <span>{drivePanelOpen ? 'Tutup Pengaturan' : 'Atur Drive Inti'}</span>
+            <span>{drivePanelOpen ? 'Close Settings' : 'Configure Core Drive'}</span>
             {drivePanelOpen ? (
               <ChevronUp className="w-3.5 h-3.5" />
             ) : (
@@ -450,7 +450,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   htmlFor="drive-webapp-url"
                   className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1"
                 >
-                  URL Web App Google Apps Script (Akun {EXCLUSIVE_DRIVE_ACCOUNT})
+                  Google Apps Script Web App URL (Account {EXCLUSIVE_DRIVE_ACCOUNT})
                 </label>
                 <input
                   id="drive-webapp-url"
@@ -470,7 +470,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   htmlFor="drive-root-folder-id"
                   className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1"
                 >
-                  ID Folder Drive Inti (Opsional — kosongkan untuk auto buat &ldquo;DEA Drive Inti Siswa&rdquo;)
+                  Core Drive Folder ID (Optional — leave empty to auto-create &ldquo;DEA Drive Inti Siswa&rdquo;)
                 </label>
                 <input
                   id="drive-root-folder-id"
@@ -480,7 +480,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     setDriveFolderInput(e.target.value);
                     setDriveSavedNotice(null);
                   }}
-                  placeholder="Contoh: 1AbCdEfGhIjKlMnOpQrStUvWxYz"
+                  placeholder="Example: 1AbCdEfGhIjKlMnOpQrStUvWxYz"
                   className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-xs font-mono text-[#1E293B] dark:text-[#E3E3E3] focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
                 />
               </div>
@@ -497,13 +497,13 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     });
                     setDriveSavedNotice(
                       driveWebhookInput.trim()
-                        ? 'Konfigurasi Drive Inti berhasil disimpan.'
-                        : 'URL Drive Inti dikosongkan (mode simpan LMS lokal).'
+                        ? 'Core Drive configuration saved.'
+                        : 'Core Drive URL cleared (local LMS storage mode).'
                     );
                   }}
                   className="h-9 px-4 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold cursor-pointer"
                 >
-                  Simpan Koneksi Drive Inti
+                  Save Core Drive Connection
                 </button>
 
                 <button
@@ -512,8 +512,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   className="h-9 px-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#131314] text-xs font-semibold text-[#1E293B] dark:text-neutral-200 cursor-pointer"
                 >
                   {driveScriptOpen
-                    ? 'Sembunyikan Kode Apps Script'
-                    : 'Lihat & Salin Kode Apps Script'}
+                    ? 'Hide Apps Script Code'
+                    : 'View & Copy Apps Script Code'}
                 </button>
               </div>
 
@@ -528,7 +528,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               <div className="rounded-xl bg-slate-900 text-slate-100 p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-amber-300">
-                    Kode Google Apps Script (Deploy sebagai Web App di akun {EXCLUSIVE_DRIVE_ACCOUNT})
+                    Google Apps Script Code (Deploy as Web App on {EXCLUSIVE_DRIVE_ACCOUNT})
                   </span>
                   <button
                     type="button"
@@ -540,7 +540,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     className="h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Copy className="w-3 h-3" />
-                    <span>{copiedScript ? 'Tersalin!' : 'Salin Kode'}</span>
+                    <span>{copiedScript ? 'Copied!' : 'Copy Code'}</span>
                   </button>
                 </div>
                 <pre className="text-[11px] font-mono overflow-x-auto max-h-60 leading-relaxed text-slate-200">
@@ -552,11 +552,11 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         )}
       </section>
 
-      {/* Filter Per Batch (1–10) + Filter Cepat "Tugas Pending" */}
+      {/* Filter Per Batch (1–10) + Quick Filter "Pending Tasks" */}
       <section
         className="flex flex-wrap items-center gap-2"
         role="tablist"
-        aria-label="Filter Batch Siswa"
+        aria-label="Filter Student Batch"
       >
         <button
           type="button"
@@ -572,7 +572,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               : 'bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20'
           }`}
         >
-          Semua Batch
+          All Batches
         </button>
 
         <button
@@ -587,7 +587,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
           }`}
         >
           <AlertTriangle className="w-3.5 h-3.5" />
-          <span>Tugas Pending ({pendingStudentCount})</span>
+          <span>Pending Tasks ({pendingStudentCount})</span>
         </button>
 
         {BATCH_LIST.map((batchNum) => {
@@ -627,13 +627,13 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 }
                 setLastVerified({
                   studentId: targetIds[0],
-                  message: `Skor default 100% berhasil diterapkan untuk ${targetIds.length} siswa aktif pada filter ini.`,
+                  message: `Default 100% score applied to ${targetIds.length} active students in this filter.`,
                 });
               }}
               className="ml-auto h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Set Default Skor 100 ({upgradableStudents.length} Siswa)</span>
+              <span>Set Default Score 100 ({upgradableStudents.length} Students)</span>
             </button>
           );
         })()}
@@ -655,7 +655,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               onClick={() => onViewPublicReport(lastVerified.studentId)}
               className="inline-flex items-center gap-1 font-semibold text-emerald-900 dark:text-emerald-200 hover:underline cursor-pointer whitespace-nowrap"
             >
-              <span>Cek di Halaman Orang Tua</span>
+              <span>Check in Parent Portal</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
             <button
@@ -663,24 +663,24 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               onClick={() => setLastVerified(null)}
               className="text-emerald-700/80 dark:text-emerald-400/80 hover:underline cursor-pointer"
             >
-              Tutup
+              Close
             </button>
           </div>
         </div>
       )}
 
-      {/* Panggilan Tanya Mentor Langsung dari Siswa */}
+      {/* Live Ask Mentor Calls from Students */}
       {helpRequestStudents.length > 0 && (
         <section className="rounded-2xl border border-[#C81E1E]/40 dark:border-[#E5B94C]/45 bg-red-50/75 dark:bg-[#C81E1E]/[0.1] p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#C81E1E] dark:text-[#E5B94C]">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>
-                Panggilan Tanya Mentor ({helpRequestStudents.length} Siswa Meminta Bantuan)
+                Ask Mentor Requests ({helpRequestStudents.length} Students Requesting Help)
               </span>
             </div>
             <span className="text-[11px] font-medium text-slate-500 dark:text-neutral-400">
-              Dikirim langsung dari tombol &ldquo;Tanya Mentor&rdquo; pada modul belajar siswa
+              Sent directly from the &ldquo;Ask Mentor&rdquo; button in the student practice lab
             </span>
           </div>
 
@@ -701,8 +701,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   <p className="text-[11px] text-slate-600 dark:text-neutral-300">
                     {stu.helpRequest?.taskTitle}
                     {stu.helpRequest?.note
-                      ? ` — Pertanyaan: "${stu.helpRequest.note}"`
-                      : ' — Membutuhkan penjelasan langsung di meja PC.'}
+                      ? ` — Question: "${stu.helpRequest.note}"`
+                      : ' — Needs direct guidance at their PC.'}
                   </p>
                 </div>
 
@@ -713,7 +713,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer self-start sm:self-center"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Tandai Sudah Dibantu</span>
+                    <span>Mark as Helped</span>
                   </button>
                 )}
               </div>
@@ -727,10 +727,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         {students.length === 0 ? (
           <div className="p-12 sm:p-16 text-center space-y-4">
             <p className="text-base font-bold text-[#1E293B] dark:text-white">
-              Belum ada data siswa terdaftar
+              No registered students yet
             </p>
             <p className="text-sm text-slate-500 dark:text-neutral-400 max-w-md mx-auto">
-              Verifikasi pendaftar baru melalui menu Data Base untuk memasukkan siswa ke Batch &amp; PC Lab.
+              Verify new applicants via the Registrations menu to assign students to a Lab Batch &amp; PC.
             </p>
             <div className="pt-2">
               <button
@@ -739,17 +739,17 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 className="h-11 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <ClipboardList className="w-4 h-4" />
-                <span>Buka Data Base</span>
+                <span>Open Database</span>
               </button>
             </div>
           </div>
         ) : filteredStudents.length === 0 ? (
           <div className="p-12 text-center space-y-3">
             <p className="text-sm font-semibold text-[#1E293B] dark:text-white">
-              Tidak ada siswa pada filter ini
+              No students match this filter
             </p>
             <p className="text-xs text-slate-500 dark:text-neutral-400">
-              Coba matikan filter Tugas Pending, pilih Semua Batch, atau ubah kata kunci pencarian.
+              Try disabling the Pending Tasks filter, selecting All Batches, or changing your search keyword.
             </p>
             <button
               type="button"
@@ -760,7 +760,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               }}
               className="h-9 px-4 rounded-xl bg-slate-900 dark:bg-white/10 text-white text-xs font-semibold cursor-pointer"
             >
-              Tampilkan Semua Siswa
+              Show All Students
             </button>
           </div>
         ) : (
@@ -768,15 +768,15 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200/80 dark:border-white/[0.08] text-xs font-semibold text-slate-500 dark:text-neutral-400">
-                  <th className="py-4 pl-6 pr-4 whitespace-nowrap">Siswa &amp; Sekolah</th>
-                  <th className="py-4 px-4 whitespace-nowrap">Email &amp; HP</th>
+                  <th className="py-4 pl-6 pr-4 whitespace-nowrap">Student &amp; School</th>
+                  <th className="py-4 px-4 whitespace-nowrap">Email &amp; Phone</th>
                   <th className="py-4 px-4 whitespace-nowrap">PC</th>
                   <th className="py-4 px-4 whitespace-nowrap">Level</th>
-                  <th className="py-4 px-4 whitespace-nowrap">Mengetik</th>
-                  <th className="py-4 px-4 whitespace-nowrap">Log &amp; Hasil Pekerjaan</th>
-                  <th className="py-4 px-4 whitespace-nowrap">Skor</th>
+                  <th className="py-4 px-4 whitespace-nowrap">Typing</th>
+                  <th className="py-4 px-4 whitespace-nowrap">Log &amp; Submitted Work</th>
+                  <th className="py-4 px-4 whitespace-nowrap">Score</th>
                   <th className="py-4 pl-4 pr-6 text-right whitespace-nowrap">
-                    Aksi
+                    Actions
                   </th>
                 </tr>
               </thead>
@@ -803,16 +803,16 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 
                   let badgeStyle =
                     'bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-neutral-400 border-slate-200/80 dark:border-white/10';
-                  let badgeText = 'Belum Mulai';
+                  let badgeText = 'Not Started';
 
                   if (student.helpRequest) {
                     badgeStyle =
                       'bg-red-100 dark:bg-red-950/50 text-[#C81E1E] dark:text-[#FCA5A5] border-[#C81E1E]/40';
-                    badgeText = `Tanya Mentor · ${student.helpRequest.code}`;
+                    badgeText = `Ask Mentor · ${student.helpRequest.code}`;
                   } else if (pendingTasks.length > 0) {
                     badgeStyle =
                       'bg-amber-100 dark:bg-amber-950/50 text-[#B45309] dark:text-[#FCD34D] border-amber-300/90 dark:border-amber-500/40';
-                    badgeText = `Pending Minggu Lalu (${pendingTasks.length})`;
+                    badgeText = `Pending Last Week (${pendingTasks.length})`;
                   } else if (activity?.kind === 'help') {
                     badgeStyle =
                       'bg-red-100 dark:bg-red-950/50 text-[#C81E1E] dark:text-[#FCA5A5] border-[#C81E1E]/40';
@@ -893,10 +893,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 
                         <td className="py-3.5 px-4 font-mono font-semibold tabular-nums text-[#1E293B] dark:text-white whitespace-nowrap">
                           <div>
-                            {isGraduated ? 'Lulus (10/10)' : `Level ${student.level}`}
+                            {isGraduated ? 'Graduated (10/10)' : `Level ${student.level}`}
                           </div>
                           <div className="text-[11px] font-normal text-slate-500 dark:text-neutral-400">
-                            Absensi {computeStudentAttendance(student).percentage}% ({computeStudentAttendance(student).attendedSessions}× login)
+                            Attendance {computeStudentAttendance(student).percentage}% ({computeStudentAttendance(student).attendedSessions}× login)
                           </div>
                         </td>
 
@@ -910,21 +910,21 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                                 </span>
                               </div>
                               <div className="text-[11px] text-slate-500 dark:text-neutral-400">
-                                {student.lastTypingSession.predicate} ({student.lastTypingSession.accuracy}% akurasi)
+                                {student.lastTypingSession.predicate} ({student.lastTypingSession.accuracy}% accuracy)
                               </div>
                             </div>
                           ) : !isTypingScoredLevel(student.level) ? (
                             <div className="space-y-0.5">
                               <div className="text-xs font-medium text-slate-600 dark:text-neutral-300">
-                                Tutor Dasar (L1–3)
+                                Basic Tutor (L1–3)
                               </div>
                               <div className="text-[11px] text-slate-400 dark:text-neutral-500">
-                                Tanpa scoring
+                                Unscored
                               </div>
                             </div>
                           ) : (
                             <span className="text-xs text-slate-400 dark:text-neutral-500">
-                              Belum latihan
+                              No practice yet
                             </span>
                           )}
                         </td>
@@ -958,7 +958,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                               >
                                 <Eye className="w-3.5 h-3.5" />
                                 <span>
-                                  Lihat Jawaban / Buka Karya
+                                  View Work / Open Submissions
                                   {readyCountTasks > 0
                                     ? ` (${readyCountTasks})`
                                     : allSubmissions.length > 0
@@ -977,12 +977,12 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                                       nextReadyTask.stepIndex
                                     )
                                   }
-                                  title={`Verifikasi Tugas ${nextReadyTask.stepIndex + 1} agar siswa bisa lanjut ke tugas berikutnya di sesi yang sama`}
+                                  title={`Verify Task ${nextReadyTask.stepIndex + 1} so student can proceed to the next task in the same session`}
                                   className="h-6 px-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
                                 >
                                   <CheckCircle2 className="w-3 h-3" />
                                   <span>
-                                    Verifikasi Tugas {nextReadyTask.stepIndex + 1} ✓
+                                    Verify Task {nextReadyTask.stepIndex + 1} ✓
                                   </span>
                                 </button>
                               )}
@@ -1009,7 +1009,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                                 onClick={() => onViewPublicReport(student.id)}
                                 className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                               >
-                                Rapor Lulus →
+                                Graduated Report →
                               </button>
                             ) : (
                               <button
@@ -1018,10 +1018,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                                 onClick={() => handleVerifyClick(student)}
                                 title={
                                   canVerify
-                                    ? `Verifikasi kelulusan Level ${student.level}`
-                                    : `Syarat naik level: Tugas Level ${student.level} (${levelSummary.submittedOrVerifiedCount}/${levelSummary.totalTasks}), ${
-                                        levelSummary.quizPassed ? 'Kuis Lulus' : 'Kuis belum lulus'
-                                      }, Skor ≥ ${PASSING_SCORE_THRESHOLD}%`
+                                    ? `Verify Level ${student.level} graduation`
+                                    : `Level-up requirement: Level ${student.level} Tasks (${levelSummary.submittedOrVerifiedCount}/${levelSummary.totalTasks}), ${
+                                        levelSummary.quizPassed ? 'Quiz Passed' : 'Quiz not passed'
+                                      }, Score ≥ ${PASSING_SCORE_THRESHOLD}%`
                                 }
                                 className={`h-9 px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
                                   canVerify
@@ -1030,20 +1030,20 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                                 }`}
                               >
                                 {canVerify
-                                  ? 'Verifikasi Lulus (≥90%)'
+                                  ? 'Verify Pass (≥90%)'
                                   : !levelSummary.allTasksReadyOrVerified
-                                    ? `Tugas ${levelSummary.submittedOrVerifiedCount}/${levelSummary.totalTasks}`
+                                    ? `Tasks ${levelSummary.submittedOrVerifiedCount}/${levelSummary.totalTasks}`
                                     : !levelSummary.quizPassed
-                                      ? 'Kuis Belum Lulus'
-                                      : 'Belum ≥90%'}
+                                      ? 'Quiz Pending'
+                                      : 'Below 90%'}
                               </button>
                             )}
 
                             <button
                               type="button"
                               onClick={() => onDeleteStudent(student.id)}
-                              aria-label={`Hapus ${student.name}`}
-                              title="Hapus siswa"
+                              aria-label={`Delete ${student.name}`}
+                              title="Delete student"
                               className="w-9 h-9 rounded-xl border border-slate-200/80 dark:border-white/[0.08] text-slate-400 hover:text-[#C81E1E] dark:hover:text-[#EF5350] hover:bg-red-50/70 dark:hover:bg-red-950/25 flex items-center justify-center transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1059,7 +1059,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
                               <div>
                                 <p className="text-slate-400 dark:text-neutral-500">
-                                  Tempat, Tanggal Lahir
+                                  Birth Place &amp; Date
                                 </p>
                                 <p className="mt-0.5 font-medium text-[#1E293B] dark:text-neutral-200">
                                   {student.birthPlace},{' '}
@@ -1068,15 +1068,15 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                               </div>
                               <div>
                                 <p className="text-slate-400 dark:text-neutral-500">
-                                  Asal Sekolah &amp; Kelas
+                                  School &amp; Grade
                                 </p>
                                 <p className="mt-0.5 font-medium text-[#1E293B] dark:text-neutral-200">
-                                  {student.schoolOrigin} · Kelas {student.gradeClass}
+                                  {student.schoolOrigin} · Grade {student.gradeClass}
                                 </p>
                               </div>
                               <div>
                                 <p className="text-slate-400 dark:text-neutral-500">
-                                  Nomor HP / WhatsApp
+                                  Phone / WhatsApp
                                 </p>
                                 <p className="mt-0.5 font-mono tabular-nums font-medium text-[#1E293B] dark:text-neutral-200">
                                   {student.phoneNumber}
@@ -1084,7 +1084,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                               </div>
                               <div>
                                 <p className="text-slate-400 dark:text-neutral-500">
-                                  Alamat Lengkap
+                                  Full Address
                                 </p>
                                 <p className="mt-0.5 font-medium text-[#1E293B] dark:text-neutral-200">
                                   {student.address}
@@ -1095,16 +1095,16 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                             {student.lastTypingSession && (
                               <div className="pt-3 border-t border-slate-200/70 dark:border-white/[0.06] flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
                                 <span className="font-semibold text-slate-600 dark:text-neutral-300">
-                                  Pemanasan Mengetik 10 Jari:
+                                  Touch Typing Warm-up:
                                 </span>
                                 <span className="font-mono tabular-nums text-[#1E293B] dark:text-neutral-200">
-                                  Tertinggi: {student.bestTypingWpm ?? student.lastTypingSession.wpm} WPM ({student.bestTypingScore ?? student.lastTypingSession.score}%)
+                                  Best: {student.bestTypingWpm ?? student.lastTypingSession.wpm} WPM ({student.bestTypingScore ?? student.lastTypingSession.score}%)
                                 </span>
                                 <span className="font-mono tabular-nums text-slate-500 dark:text-neutral-400">
-                                  Sesi Terakhir: {student.lastTypingSession.wpm} WPM · Akurasi {student.lastTypingSession.accuracy}% · Skor {student.lastTypingSession.score}/100 ({student.lastTypingSession.predicate})
+                                  Last Session: {student.lastTypingSession.wpm} WPM · Accuracy {student.lastTypingSession.accuracy}% · Score {student.lastTypingSession.score}/100 ({student.lastTypingSession.predicate})
                                 </span>
                                 <span className="text-slate-400 dark:text-neutral-500 tabular-nums">
-                                  Total Sesi: {student.typingHistoryCount ?? 1}×
+                                  Total Sessions: {student.typingHistoryCount ?? 1}×
                                 </span>
                               </div>
                             )}
@@ -1147,7 +1147,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   <span>·</span>
                   <span>
                     {reviewingStudent.graduated
-                      ? 'Lulus 10/10'
+                      ? 'Graduated 10/10'
                       : `Level ${reviewingStudent.level}`}
                   </span>
                 </div>
@@ -1155,12 +1155,12 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   id="mentor-review-modal-title"
                   className="text-lg sm:text-xl font-bold text-[#1E293B] dark:text-white truncate"
                 >
-                  Log &amp; Hasil Pekerjaan — {reviewingStudent.name}
+                  Work Log &amp; Submissions — {reviewingStudent.name}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-neutral-400">
-                  Status Terkini:{' '}
+                  Latest Status:{' '}
                   <strong className="text-[#1E293B] dark:text-neutral-200">
-                    {reviewingStudent.liveActivity?.label ?? 'Belum Mulai'}
+                    {reviewingStudent.liveActivity?.label ?? 'Not Started'}
                   </strong>
                   {reviewingStudent.liveActivity?.updatedAt &&
                     ` (${formatActivityClock(reviewingStudent.liveActivity.updatedAt)} WIB)`}
@@ -1178,14 +1178,14 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Verifikasi Semua Tugas</span>
+                      <span>Verify All Tasks</span>
                     </button>
                   )}
 
                 <button
                   type="button"
                   onClick={() => setReviewingStudentId(null)}
-                  aria-label="Tutup log siswa"
+                  aria-label="Close student log"
                   className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:text-neutral-500 dark:hover:text-neutral-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
@@ -1200,10 +1200,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 <div className="rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
                   <span className="inline-flex items-center gap-2 font-semibold text-[#1E293B] dark:text-white">
                     <Keyboard className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C]" />
-                    <span>Pemanasan Mengetik 10 Jari:</span>
+                    <span>Touch Typing Warm-up:</span>
                   </span>
                   <span className="font-mono tabular-nums text-slate-600 dark:text-neutral-300">
-                    Tertinggi {reviewingStudent.bestTypingWpm ?? reviewingStudent.lastTypingSession.wpm} WPM ({reviewingStudent.bestTypingScore ?? reviewingStudent.lastTypingSession.score}%) · Sesi terakhir {reviewingStudent.lastTypingSession.accuracy}% akurasi ({reviewingStudent.lastTypingSession.predicate})
+                    Best {reviewingStudent.bestTypingWpm ?? reviewingStudent.lastTypingSession.wpm} WPM ({reviewingStudent.bestTypingScore ?? reviewingStudent.lastTypingSession.score}%) · Last session {reviewingStudent.lastTypingSession.accuracy}% accuracy ({reviewingStudent.lastTypingSession.predicate})
                   </span>
                 </div>
               )}
@@ -1213,7 +1213,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 Object.values(reviewingStudent.quizResults).length > 0 && (
                   <div className="rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06] p-4 space-y-2 text-xs">
                     <p className="font-semibold text-[#1E293B] dark:text-white">
-                      Evaluasi Kuis Pemahaman Materi (Pilihan Ganda):
+                      Level Comprehension Quiz Evaluation (Multiple Choice):
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {Object.values(reviewingStudent.quizResults)
@@ -1223,7 +1223,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                             key={`mentor-quiz-L${qr.level}`}
                             className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/10 font-mono tabular-nums text-[#1E293B] dark:text-neutral-200"
                           >
-                            Level {qr.level}: <strong className="text-[#C81E1E] dark:text-[#E5B94C]">{qr.score}%</strong> ({qr.correctCount}/{qr.totalQuestions} · +{qr.bonusPointsAwarded} poin)
+                            Level {qr.level}: <strong className="text-[#C81E1E] dark:text-[#E5B94C]">{qr.score}%</strong> ({qr.correctCount}/{qr.totalQuestions} · +{qr.bonusPointsAwarded} pts)
                           </span>
                         ))}
                     </div>
@@ -1235,10 +1235,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 <div className="py-10 text-center space-y-2 rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06]">
                   <Clock className="w-6 h-6 text-slate-400 mx-auto" />
                   <p className="text-sm font-semibold text-[#1E293B] dark:text-white">
-                    Belum ada aktivitas tugas praktik
+                    No lab practice task activity yet
                   </p>
                   <p className="text-xs text-slate-500 dark:text-neutral-400 max-w-md mx-auto">
-                    Saat siswa menekan tombol &ldquo;Kerjakan&rdquo;, menyimpan jawaban, atau mengirim tautan karya di Ruang Praktik, log dan hasilnya muncul di sini secara langsung.
+                    When a student clicks &ldquo;Start&rdquo;, saves an answer, or submits a project link in the Practice Room, logs and outputs appear here live.
                   </p>
                 </div>
               ) : (
@@ -1253,26 +1253,26 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     const subStatusBadge =
                       sub.status === 'lulus'
                         ? {
-                            label: 'Lulus (≥90%)',
+                            label: 'Passed (≥90%)',
                             cls: 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30',
                           }
                         : sub.status === 'pending_minggu_lalu'
                           ? {
-                              label: 'Pending Minggu Lalu',
+                              label: 'Pending Last Week',
                               cls: 'bg-amber-100 dark:bg-amber-950/50 text-[#B45309] dark:text-[#FCD34D] border-amber-300/80 dark:border-amber-500/40',
                             }
                           : sub.status === 'siap_dinilai'
                             ? {
-                                label: 'Siap Dinilai',
+                                label: 'Ready for Review',
                                 cls: 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30',
                               }
                             : sub.status === 'sedang_dikerjakan'
                               ? {
-                                  label: 'Sedang Dikerjakan',
+                                  label: 'In Progress',
                                   cls: 'bg-amber-50 dark:bg-amber-950/35 text-[#B45309] dark:text-[#E5B94C] border-amber-200/80 dark:border-[#E5B94C]/30',
                                 }
                               : {
-                                  label: 'Belum Mulai',
+                                  label: 'Not Started',
                                   cls: 'bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-neutral-400 border-slate-200/80 dark:border-white/10',
                                 };
 
@@ -1286,17 +1286,17 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                             <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums">
                               <span className="font-bold text-[#C81E1E] dark:text-[#E5B94C]">
                                 {sub.stepIndex >= 4
-                                  ? `Level ${sub.level} · Project Lanjutan`
-                                  : `Level ${sub.level} · Tugas ${sub.stepIndex + 1}`}
+                                  ? `Level ${sub.level} · Advanced Project`
+                                  : `Level ${sub.level} · Task ${sub.stepIndex + 1}`}
                               </span>
                               {sub.startedAt && (
                                 <span className="text-slate-400 dark:text-neutral-500">
-                                  Mulai {formatActivityClock(sub.startedAt)}
+                                  Started {formatActivityClock(sub.startedAt)}
                                 </span>
                               )}
                               {sub.submittedAt && (
                                 <span className="text-emerald-700 dark:text-emerald-400">
-                                  · Dikirim {formatActivityClock(sub.submittedAt)}
+                                  · Submitted {formatActivityClock(sub.submittedAt)}
                                 </span>
                               )}
                             </div>
@@ -1322,11 +1322,11 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                                     sub.stepIndex
                                   )
                                 }
-                                title="Verifikasi tugas ini agar siswa langsung dapat melanjutkan ke tugas/pertemuan berikutnya di sesi yang sama"
+                                title="Verify this task so the student can immediately proceed to the next task/session"
                                 className="h-7 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>Verifikasi Tugas ✓</span>
+                                <span>Verify Task ✓</span>
                               </button>
                             )}
                           </div>
@@ -1338,7 +1338,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                               <p className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400 inline-flex items-center gap-1.5">
                                 <Camera className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
-                                <span>Bukti Capture Tugas Siswa</span>
+                                <span>Student Task Capture Proof</span>
                               </p>
 
                               <div className="flex flex-wrap items-center gap-2">
@@ -1350,7 +1350,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                                     className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-white/15 text-[11px] font-semibold text-[#1E293B] dark:text-neutral-200 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] inline-flex items-center gap-1"
                                   >
                                     <FolderOpen className="w-3 h-3" />
-                                    <span>Folder Anak</span>
+                                    <span>Student Folder</span>
                                   </a>
                                 )}
                                 {sub.driveFileUrl && (
@@ -1360,7 +1360,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                                     rel="noopener noreferrer"
                                     className="h-7 px-2.5 rounded-lg bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-[11px] font-semibold inline-flex items-center gap-1"
                                   >
-                                    <span>Buka di Drive Exclusive</span>
+                                    <span>Open in Exclusive Drive</span>
                                     <ExternalLink className="w-3 h-3" />
                                   </a>
                                 )}
@@ -1370,7 +1370,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                             <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#131314]">
                               <img
                                 src={sub.captureDataUrl}
-                                alt={`Capture bukti tugas ${sub.stepIndex + 1} oleh ${reviewingStudent.name}`}
+                                alt={`Task proof capture ${sub.stepIndex + 1} by ${reviewingStudent.name}`}
                                 className="w-full max-h-80 object-contain mx-auto"
                               />
                             </div>
@@ -1382,7 +1382,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                           <div className="rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-3.5 space-y-1">
                             <p className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400 inline-flex items-center gap-1.5">
                               <FileText className="w-3.5 h-3.5" />
-                              <span>Jawaban / Refleksi / Prompt Siswa</span>
+                              <span>Student Answer / Reflection / Prompt</span>
                             </p>
                             <p className="text-sm text-[#1E293B] dark:text-[#E3E3E3] whitespace-pre-wrap leading-relaxed">
                               {sub.answerText}
@@ -1397,7 +1397,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                               <div className="min-w-0 space-y-0.5">
                                 <p className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400 inline-flex items-center gap-1.5">
                                   <Link2 className="w-3.5 h-3.5" />
-                                  <span>Tautan Hasil Karya Siswa</span>
+                                  <span>Student Work Link</span>
                                 </p>
                                 <p className="text-xs font-mono text-slate-700 dark:text-neutral-200 truncate">
                                   {sub.workUrl}
@@ -1416,8 +1416,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                                     <Eye className="w-3.5 h-3.5" />
                                     <span>
                                       {isPreviewOpen
-                                        ? 'Tutup Pratinjau'
-                                        : 'Pratinjau Drive'}
+                                        ? 'Close Preview'
+                                        : 'Drive Preview'}
                                     </span>
                                   </button>
                                 )}
@@ -1428,7 +1428,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                                   rel="noopener noreferrer"
                                   className="h-8 px-3 rounded-lg bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                                 >
-                                  <span>Buka Karya</span>
+                                  <span>Open Work</span>
                                   <ExternalLink className="w-3.5 h-3.5" />
                                 </a>
                               </div>
@@ -1438,7 +1438,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                               <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#131314]">
                                 <iframe
                                   src={embedUrl}
-                                  title={`Pratinjau karya ${reviewingStudent.name} Tugas ${sub.stepIndex + 1}`}
+                                  title={`Work preview ${reviewingStudent.name} Task ${sub.stepIndex + 1}`}
                                   className="w-full h-72"
                                 />
                               </div>
@@ -1456,7 +1456,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             <div className="px-6 py-4 border-t border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#131314]/70 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs">
                 <span className="text-slate-500 dark:text-neutral-400">
-                  Penilaian Mentor:
+                  Mentor Score:
                 </span>
                 <MentorScoreInput
                   value={reviewingStudent.score}
@@ -1473,10 +1473,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onMarkSessionPending(reviewingStudent.id)}
-                    title="Tutup sesi pertemuan: tugas belum kirim atau skor < 90% otomatis ditandai Pending Minggu Lalu"
+                    title="Close session: unsubmitted tasks or score < 90% will automatically be marked Pending Last Week"
                     className="h-9 px-3.5 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/35 text-[#B45309] dark:text-[#FCD34D] text-xs font-semibold hover:bg-amber-100 dark:hover:bg-amber-950/55 transition-colors cursor-pointer"
                   >
-                    Tutup Sesi (Tandai Pending)
+                    Close Session (Mark Pending)
                   </button>
                 )}
 
@@ -1492,8 +1492,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       }}
                       title={
                         modalSummary.canGraduateLevel
-                          ? `Luluskan Level ${reviewingStudent.level}`
-                          : `Lengkapi Tugas (${modalSummary.submittedOrVerifiedCount}/${modalSummary.totalTasks}), Kuis, dan Skor ≥ ${PASSING_SCORE_THRESHOLD}% sebelum naik level`
+                          ? `Graduate Level ${reviewingStudent.level}`
+                          : `Complete Tasks (${modalSummary.submittedOrVerifiedCount}/${modalSummary.totalTasks}), Quiz, and Score ≥ ${PASSING_SCORE_THRESHOLD}% before leveling up`
                       }
                       className={`h-9 px-4 rounded-xl text-xs font-semibold transition-colors ${
                         modalSummary.canGraduateLevel
@@ -1502,12 +1502,12 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       }`}
                     >
                       {modalSummary.canGraduateLevel
-                        ? `Verifikasi Lulus (≥${PASSING_SCORE_THRESHOLD}%)`
+                        ? `Verify Pass (≥${PASSING_SCORE_THRESHOLD}%)`
                         : !modalSummary.allTasksReadyOrVerified
-                          ? `Tugas Baru ${modalSummary.submittedOrVerifiedCount}/${modalSummary.totalTasks}`
+                          ? `Tasks ${modalSummary.submittedOrVerifiedCount}/${modalSummary.totalTasks}`
                           : !modalSummary.quizPassed
-                            ? 'Kuis Level Belum Lulus'
-                            : `Verifikasi Lulus (≥${PASSING_SCORE_THRESHOLD}%)`}
+                            ? 'Level Quiz Pending'
+                            : `Verify Pass (≥${PASSING_SCORE_THRESHOLD}%)`}
                     </button>
                   );
                 })()}
@@ -1517,7 +1517,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   onClick={() => setReviewingStudentId(null)}
                   className="h-9 px-4 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1E1F20] text-xs font-semibold text-slate-700 dark:text-neutral-200 cursor-pointer"
                 >
-                  Tutup
+                  Close
                 </button>
               </div>
             </div>

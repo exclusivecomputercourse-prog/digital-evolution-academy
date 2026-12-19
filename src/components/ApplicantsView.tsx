@@ -262,24 +262,24 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
       `"${String(v ?? '').replace(/"/g, '""')}"`;
     const headers = [
       'No',
-      'Nama Siswa',
+      'Student Name',
       'ID',
       'Batch',
-      'PC Lab',
-      'Jadwal',
+      'Lab PC',
+      'Schedule',
       'Level',
-      'Skor (%)',
-      'Tempat Lahir',
-      'Tanggal Lahir',
-      'Usia',
-      'No HP Siswa',
+      'Score (%)',
+      'Birth Place',
+      'Birth Date',
+      'Age',
+      'Student Phone',
       'Email',
-      'Asal Sekolah',
-      'Kelas',
-      'Nama Orang Tua',
-      'No HP Orang Tua',
-      'Alamat Lengkap',
-      'Tanggal Daftar',
+      'School',
+      'Grade',
+      'Parent Name',
+      'Parent Phone',
+      'Full Address',
+      'Registered At',
     ];
     const rows = filteredStudents.map((s, idx) => {
       const age = computeAgeFromBirthDate(s.birthDate);
@@ -290,11 +290,11 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
         `Batch ${s.batch}`,
         `PC-${String(s.pcNumber).padStart(2, '0')}`,
         BATCH_TIME_MAP[s.batch],
-        s.graduated ? 'Lulus (0-10)' : `Level ${s.level}`,
+        s.graduated ? 'Graduated (0-10)' : `Level ${s.level}`,
         s.score,
         s.birthPlace,
         s.birthDate,
-        age !== null ? `${age} th` : '',
+        age !== null ? `${age} yrs` : '',
         s.phoneNumber,
         s.email,
         s.schoolOrigin,
@@ -322,12 +322,12 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-mono uppercase tracking-wider text-[#B45309] dark:text-[#E5B94C]">
-            Pusat Data Owner
+            Owner Data Center
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white">
             {activeSubMenu === 'pendaftar'
-              ? 'Pendaftaran'
-              : 'Data Base Siswa'}
+              ? 'Registrations'
+              : 'Student Database'}
           </h1>
         </div>
 
@@ -343,13 +343,13 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
             }
             placeholder={
               activeSubMenu === 'pendaftar'
-                ? 'Cari pendaftar, email, sekolah...'
-                : 'Cari nama, ID Lab, sekolah, HP...'
+                ? 'Search applicants, email, school...'
+                : 'Search name, Lab ID, school, phone...'
             }
             aria-label={
               activeSubMenu === 'pendaftar'
-                ? 'Cari pendaftar baru'
-                : 'Cari data base siswa'
+                ? 'Search new applicants'
+                : 'Search student database'
             }
             className="w-full h-10 pl-10 pr-4 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 text-sm text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
           />
@@ -371,7 +371,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                 : 'bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-white/10'
             }`}
           >
-            Semua ({applicants.length})
+            All ({applicants.length})
           </button>
           <button
             type="button"
@@ -382,7 +382,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                 : 'bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-white/10'
             }`}
           >
-            Menunggu Verifikasi ({pendingCount})
+            Pending Verification ({pendingCount})
           </button>
           <button
             type="button"
@@ -393,7 +393,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                 : 'bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-white/10'
             }`}
           >
-            Siap Masuk Batch ({verifiedCount})
+            Ready for Batch ({verifiedCount})
           </button>
         </div>
       )}
@@ -404,16 +404,16 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
             <ClipboardList className="w-5 h-5" />
           </div>
           <p className="text-sm font-semibold text-[#1E293B] dark:text-white">
-            Belum ada pendaftar baru menunggu verifikasi
+            No new applicants pending verification
           </p>
           <p className="text-xs text-slate-500 dark:text-neutral-400 max-w-md mx-auto">
-            Setiap calon siswa yang mengisi formulir di tab Pendaftar akan masuk ke daftar ini untuk diverifikasi dan dimasukkan ke Batch.
+            Prospective students who submit the registration form in the public portal will appear here for verification and batch assignment.
           </p>
         </div>
       ) : filteredApplicants.length === 0 ? (
         <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-8 text-center space-y-2.5">
           <p className="text-sm font-semibold text-[#1E293B] dark:text-white">
-            Pendaftar tidak ditemukan
+            No applicants found
           </p>
           <button
             type="button"
@@ -470,13 +470,13 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                         {app.learningMode && (
                           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-500/30">
                             {app.learningMode === 'online'
-                              ? 'Online · Rp 50.000/bln'
-                              : 'Offline · Rp 100.000/bln'}
+                              ? 'Online · Rp 50.000/mo'
+                              : 'Offline · Rp 100.000/mo'}
                           </span>
                         )}
                         {app.isWaitlist && (
                           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-100 dark:bg-orange-950/50 text-orange-800 dark:text-orange-300 border border-orange-300/70 dark:border-orange-500/35">
-                            Daftar Antrian (Kuota Penuh)
+                            Waitlist (Quota Full)
                           </span>
                         )}
                         <span
@@ -487,19 +487,19 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                           }`}
                         >
                           {isVerified
-                            ? 'Terverifikasi · Siap Masuk Batch'
-                            : 'Menunggu Verifikasi'}
+                            ? 'Verified · Ready for Batch'
+                            : 'Pending Verification'}
                         </span>
                       </div>
 
                       <p className="text-xs text-slate-600 dark:text-neutral-300">
-                        {app.schoolOrigin} · Kelas {app.gradeClass} · Lahir {app.birthPlace}, {app.birthDate}
+                        {app.schoolOrigin} · Grade {app.gradeClass} · Born {app.birthPlace}, {app.birthDate}
                       </p>
 
                       <div className="pt-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500 dark:text-neutral-400">
                         <span className="inline-flex items-center gap-1.5">
                           <User className="w-3.5 h-3.5" />
-                          <span>Ortu/Wali: {app.parentName || '-'}</span>
+                          <span>Parent/Guardian: {app.parentName || '-'}</span>
                         </span>
                         <span className="inline-flex items-center gap-1.5">
                           <Mail className="w-3.5 h-3.5" />
@@ -507,11 +507,11 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                         </span>
                         <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
                           <Phone className="w-3.5 h-3.5" />
-                          <span>HP Siswa: {app.phoneNumber}</span>
+                          <span>Student Phone: {app.phoneNumber}</span>
                         </span>
                         <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
                           <Phone className="w-3.5 h-3.5" />
-                          <span>HP Ortu: {app.parentPhoneNumber || '-'}</span>
+                          <span>Parent Phone: {app.parentPhoneNumber || '-'}</span>
                         </span>
                       </div>
 
@@ -538,10 +538,10 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                           >
                             <img
                               src={app.transferProofDataUrl}
-                              alt={`Bukti transfer ${app.name}`}
+                              alt={`Transfer proof ${app.name}`}
                               className="w-6 h-6 rounded object-cover border border-emerald-300/60"
                             />
-                            <span>Lihat Bukti Transfer</span>
+                            <span>View Transfer Proof</span>
                           </button>
                         </div>
                       )}
@@ -549,15 +549,15 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                   </div>
 
                   <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-neutral-500 whitespace-nowrap shrink-0">
-                    Daftar: {formatDateTime(app.submittedAt)}
+                    Applied: {formatDateTime(app.submittedAt)}
                   </span>
                 </div>
 
-                {/* Step 1: Verification Bar | Step 2 (After Verified): Masukkan ke Batch */}
+                {/* Step 1: Verification Bar | Step 2 (After Verified): Assign to Batch */}
                 {!isVerified ? (
                   <div className="pt-4 border-t border-slate-100 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
                     <p className="text-xs text-slate-500 dark:text-neutral-400">
-                      Periksa kelengkapan biodata &amp; email pendaftar sebelum verifikasi.
+                      Review biodata completeness &amp; applicant email before verifying.
                     </p>
                     <div className="flex items-center gap-2">
                       <button
@@ -566,7 +566,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                         className="h-10 px-3.5 rounded-xl border border-slate-200 dark:border-white/10 hover:border-red-300 dark:hover:border-red-500/40 text-xs font-medium text-slate-600 dark:text-neutral-300 hover:text-[#B91C1C] dark:hover:text-[#FCA5A5] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>Hapus</span>
+                        <span>Delete</span>
                       </button>
 
                       <button
@@ -575,7 +575,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                         className="h-10 px-4 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <ShieldCheck className="w-3.5 h-3.5" />
-                        <span>Verifikasi Pendaftar</span>
+                        <span>Verify Applicant</span>
                       </button>
                     </div>
                   </div>
@@ -584,7 +584,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                     <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
                       <span>
-                        Data pendaftar sudah terverifikasi. Tetapkan Batch &amp; PC lalu masukkan siswa ke Batch:
+                        Applicant verified. Assign Batch &amp; PC then add student to Batch:
                       </span>
                     </div>
 
@@ -594,7 +594,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                           htmlFor={`batch-${app.id}`}
                           className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1"
                         >
-                          Pilih Batch (1–9)
+                          Select Batch (1–9)
                         </label>
                         <select
                           id={`batch-${app.id}`}
@@ -619,7 +619,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                           htmlFor={`pc-${app.id}`}
                           className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1"
                         >
-                          Pilih PC Lab
+                          Select Lab PC
                         </label>
                         <select
                           id={`pc-${app.id}`}
@@ -637,7 +637,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                           ).map((pc) => (
                             <option key={pc} value={pc}>
                               PC-{String(pc).padStart(2, '0')}
-                              {usedPcs.has(pc) ? ' (Terisi)' : ''}
+                              {usedPcs.has(pc) ? ' (Occupied)' : ''}
                             </option>
                           ))}
                         </select>
@@ -648,7 +648,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                           htmlFor={`level-${app.id}`}
                           className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1"
                         >
-                          Level Awal
+                          Initial Level
                         </label>
                         <select
                           id={`level-${app.id}`}
@@ -672,7 +672,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onDeleteApplicant(app.id)}
-                          aria-label={`Hapus pendaftar ${app.name}`}
+                          aria-label={`Delete applicant ${app.name}`}
                           className="h-10 px-3 rounded-xl border border-slate-200 dark:border-white/10 hover:border-red-300 dark:hover:border-red-500/40 text-xs font-medium text-slate-600 dark:text-neutral-300 hover:text-[#B91C1C] dark:hover:text-[#FCA5A5] inline-flex items-center gap-1 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -683,7 +683,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                           onClick={() => onAssignApplicantToBatch(app.id, assign)}
                           className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                         >
-                          <span>Masukkan Siswa ke Batch</span>
+                          <span>Assign Student to Batch</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -700,10 +700,10 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
 
       {activeSubMenu === 'database-siswa' && (
         <div className="space-y-5">
-          {/* 2 Slice Menu: Siswa Offline & Siswa Online */}
+          {/* 2 Slice Menu: Offline Students & Online Students */}
           <div
             role="tablist"
-            aria-label="Slice Siswa Offline dan Online"
+            aria-label="Offline and Online Student Tabs"
             className="grid grid-cols-2 max-w-md gap-2 p-1 rounded-xl bg-slate-100 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06]"
           >
             <button
@@ -721,7 +721,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
               }`}
             >
               <Building2 className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
-              <span>Siswa Offline</span>
+              <span>Offline Students</span>
               <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-neutral-200 tabular-nums">
                 {offlineStudents.length}
               </span>
@@ -742,7 +742,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
               }`}
             >
               <Globe className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-              <span>Siswa Online</span>
+              <span>Online Students</span>
               <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-neutral-200 tabular-nums">
                 {onlineStudents.length}
               </span>
@@ -761,7 +761,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                     : 'bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-white/10'
                 }`}
               >
-                Semua Batch ({studentsInActiveMode.length})
+                All Batches ({studentsInActiveMode.length})
               </button>
               {BATCH_LIST.map((b) => {
                 const count = studentsInActiveMode.filter((s) => s.batch === b).length;
@@ -800,10 +800,10 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                 <Users className="w-5 h-5" />
               </div>
               <p className="text-sm font-semibold text-[#1E293B] dark:text-white">
-                Data siswa tidak ditemukan
+                No student records found
               </p>
               <p className="text-xs text-slate-500 dark:text-neutral-400">
-                Ubah kata kunci pencarian atau pilih batch lain.
+                Try changing your search query or selecting another batch.
               </p>
             </div>
           ) : (
@@ -813,27 +813,27 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                   <thead>
                     <tr className="border-b border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#131314]/60 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
                       <th className="py-3.5 pl-4 pr-2 whitespace-nowrap">No</th>
-                      <th className="py-3.5 px-2.5 whitespace-nowrap">Foto</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Nama Siswa</th>
+                      <th className="py-3.5 px-2.5 whitespace-nowrap">Photo</th>
+                      <th className="py-3.5 px-3 whitespace-nowrap">Student Name</th>
                       <th className="py-3.5 px-3 whitespace-nowrap">ID</th>
                       <th className="py-3.5 px-3 whitespace-nowrap">Batch</th>
                       <th className="py-3.5 px-3 whitespace-nowrap">PC</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Jadwal</th>
+                      <th className="py-3.5 px-3 whitespace-nowrap">Schedule</th>
                       <th className="py-3.5 px-3 whitespace-nowrap">Level</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Skor</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Tempat Lahir</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Tanggal Lahir</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Usia</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">No HP Siswa</th>
+                      <th className="py-3.5 px-3 whitespace-nowrap">Score</th>
+                      <th className="py-3.5 px-3 whitespace-nowrap">Birth Place</th>
+                      <th className="py-3.5 px-3 whitespace-nowrap">Birth Date</th>
+                      <th className="py-3.5 px-3 whitespace-nowrap">Age</th>
+                      <th className="py-3.5 px-3 whitespace-nowrap">Student Phone</th>
                       <th className="py-3.5 px-3 whitespace-nowrap">Email</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Asal Sekolah</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Kelas</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Nama Orang Tua</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">No HP Orang Tua</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Alamat</th>
+                      <th className="py-3.5 px-3 whitespace-nowrap">School</th>
+                      <th className="py-3.5 px-3 whitespace-nowrap">Grade</th>
+                      <th className="py-3.5 px-3 whitespace-nowrap">Parent Name</th>
+                      <th className="py-3.5 px-3 whitespace-nowrap">Parent Phone</th>
+                      <th className="py-3.5 px-3 whitespace-nowrap">Address</th>
                       <th className="py-3.5 px-3 whitespace-nowrap">Mode &amp; Subs</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Tgl Daftar</th>
-                      <th className="py-3.5 pl-3 pr-4 text-right whitespace-nowrap">Aksi</th>
+                      <th className="py-3.5 px-3 whitespace-nowrap">Registered At</th>
+                      <th className="py-3.5 pl-3 pr-4 text-right whitespace-nowrap">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200/70 dark:divide-white/[0.06]">
@@ -886,7 +886,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
 
                         <td className="py-3 px-3 whitespace-nowrap font-mono tabular-nums">
                           <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 font-semibold text-[#1E293B] dark:text-white">
-                            {stu.graduated ? 'Lulus 10/10' : `Level ${stu.level}`}
+                            {stu.graduated ? 'Graduated 10/10' : `Level ${stu.level}`}
                           </span>
                         </td>
 
@@ -903,7 +903,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                         </td>
 
                         <td className="py-3 px-3 font-mono text-[11px] font-semibold text-[#1E293B] dark:text-neutral-200 whitespace-nowrap tabular-nums">
-                          {age !== null ? `${age} th` : '-'}
+                          {age !== null ? `${age} yrs` : '-'}
                         </td>
 
                         <td className="py-3 px-3 font-mono text-[11px] text-slate-600 dark:text-neutral-300 whitespace-nowrap tabular-nums">
@@ -937,19 +937,19 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                         <td className="py-3 px-3 whitespace-nowrap">
                           {!sub.isEnforced ? (
                             <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#131314] text-[10px] font-semibold text-slate-600 dark:text-neutral-300">
-                              {stu.learningMode === 'offline' ? 'Offline' : 'Reguler'}
+                              {stu.learningMode === 'offline' ? 'Offline' : 'Regular'}
                             </span>
                           ) : sub.kind === 'expired' ? (
                             <span className="inline-block px-2 py-0.5 rounded-md bg-red-100 dark:bg-red-950/50 text-[10px] font-bold text-[#B91C1C] dark:text-[#FCA5A5]">
-                              Non-Aktif · Berakhir {formatSubscriptionDateId(sub.expiresAtIso)}
+                              Inactive · Expired {formatSubscriptionDateId(sub.expiresAtIso)}
                             </span>
                           ) : sub.kind === 'expiring-soon' ? (
                             <span className="inline-block px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/50 text-[10px] font-bold text-[#B45309] dark:text-[#FCD34D]">
-                              Online · H-{sub.remainingDays} Reminder
+                              Online · D-{sub.remainingDays} Reminder
                             </span>
                           ) : (
                             <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                              Online · Aktif ({sub.remainingDays} hr)
+                              Online · Active ({sub.remainingDays}d)
                             </span>
                           )}
                         </td>
@@ -964,17 +964,17 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onRenewSubscription(stu.id)}
-                                title="Aktifkan / Perpanjang Langganan 30 Hari"
+                                title="Activate / Extend Subscription by 30 Days"
                                 className="h-8 px-2.5 rounded-lg border border-emerald-300/80 dark:border-emerald-500/35 bg-emerald-50 dark:bg-emerald-950/35 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:opacity-90 cursor-pointer"
                               >
-                                +30 Hari
+                                +30 Days
                               </button>
                             )}
                             {onViewPublicReport && (
                               <button
                                 type="button"
                                 onClick={() => onViewPublicReport(stu.id)}
-                                title="Buka halaman progress siswa"
+                                title="Open student progress page"
                                 className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-white/10 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] text-[11px] font-semibold text-[#1E293B] dark:text-neutral-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
                               >
                                 <ExternalLink className="w-3 h-3" />
@@ -985,8 +985,8 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onDeleteStudent(stu.id)}
-                                title={`Hapus ${stu.name}`}
-                                aria-label={`Hapus ${stu.name}`}
+                                title={`Delete ${stu.name}`}
+                                aria-label={`Delete ${stu.name}`}
                                 className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/10 text-slate-400 hover:text-[#C81E1E] dark:hover:text-[#FCA5A5] hover:bg-red-50/70 dark:hover:bg-red-950/25 inline-flex items-center justify-center transition-colors cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1005,7 +1005,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
         </div>
       )}
 
-      {/* Modal Preview Bukti Transfer */}
+      {/* Transfer Proof Preview Modal */}
       {previewProof && (
         <div
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
@@ -1018,21 +1018,21 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
             <div className="px-5 py-3.5 border-b border-slate-100 dark:border-white/10 flex items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-bold text-[#1E293B] dark:text-white">
-                  Bukti Transfer — {previewProof.name}
+                  Transfer Proof — {previewProof.name}
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-neutral-400">
                   {previewProof.studentCode ? `${previewProof.studentCode} · ` : ''}
                   {previewProof.learningMode === 'online'
-                    ? 'Program Online (Rp 50.000/bulan)'
+                    ? 'Online Program (Rp 50.000/month)'
                     : previewProof.learningMode === 'offline'
-                      ? 'Program Offline (Rp 100.000/bulan)'
-                      : 'Bukti Pembayaran'}
+                      ? 'Offline Program (Rp 100.000/month)'
+                      : 'Payment Proof'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setPreviewProof(null)}
-                aria-label="Tutup pratinjau"
+                aria-label="Close preview"
                 className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/15 flex items-center justify-center text-slate-500 hover:text-[#1E293B] dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1041,7 +1041,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
             <div className="p-4 bg-slate-50 dark:bg-[#131314] flex items-center justify-center max-h-[75vh] overflow-auto">
               <img
                 src={previewProof.url}
-                alt={`Bukti transfer ${previewProof.name}`}
+                alt={`Transfer proof ${previewProof.name}`}
                 className="max-w-full max-h-[68vh] rounded-xl object-contain"
               />
             </div>

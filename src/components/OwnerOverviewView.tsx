@@ -170,14 +170,14 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
             onClick={() => setBatchScoreNotice(null)}
             className="text-[11px] underline cursor-pointer"
           >
-            Tutup
+            Close
           </button>
         </div>
       )}
       {helpRequested.length > 0 && (
         <div className="rounded-2xl border border-[#C81E1E]/40 dark:border-[#E5B94C]/45 bg-red-50/75 dark:bg-[#C81E1E]/[0.1] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs font-semibold text-[#C81E1E] dark:text-[#E5B94C]">
-            {helpRequested.length} siswa meminta bantuan Mentor:{' '}
+            {helpRequested.length} student{helpRequested.length > 1 ? 's' : ''} requesting Mentor help:{' '}
             <span className="text-[#1E293B] dark:text-white font-normal">
               {helpRequested
                 .map(
@@ -192,7 +192,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
             onClick={() => onOpenMentorPanel('all')}
             className="h-8 px-3 rounded-lg bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer self-start sm:self-auto"
           >
-            <span>Buka Panel Mentor</span>
+            <span>Open Mentor Panel</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -204,7 +204,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
             IDS Command Center
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white">
-            Dashboard Owner
+            Owner Dashboard
           </h1>
         </div>
 
@@ -219,13 +219,13 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
                   upgradableScoreIds.forEach((id) => onSetScore?.(id, 100));
                 }
                 setBatchScoreNotice(
-                  `Skor default 100% diterapkan ke ${upgradableScoreIds.length} siswa aktif.`
+                  `Default score of 100% applied to ${upgradableScoreIds.length} active students.`
                 );
               }}
               className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Set Default Skor 100 ({upgradableScoreIds.length})</span>
+              <span>Set Default Score 100 ({upgradableScoreIds.length})</span>
             </button>
           )}
           <button
@@ -240,12 +240,12 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
             {allowNewRegistration ? (
               <>
                 <Lock className="w-3.5 h-3.5" />
-                <span>Kunci Pendaftaran</span>
+                <span>Lock Registration</span>
               </>
             ) : (
               <>
                 <Unlock className="w-3.5 h-3.5" />
-                <span>Buka Pendaftaran</span>
+                <span>Open Registration</span>
               </>
             )}
           </button>
@@ -254,17 +254,17 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
 
       {/* 3 Executive KPI Cards */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Card 1: Siswa Aktif & Kuota */}
+        {/* Card 1: Active Students & Quota */}
         <div className="bg-white dark:bg-[#1A1E26] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">
-                Siswa Aktif &amp; Kuota
+                Active Students &amp; Quota
               </p>
               <p className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
                 {students.length}{' '}
                 <span className="text-sm font-semibold text-slate-400 dark:text-neutral-500">
-                  / {REGISTRATION_QUOTA_MAX} Kuota
+                  / {REGISTRATION_QUOTA_MAX} Quota
                 </span>
               </p>
               <p className="mt-1 text-[11px] font-mono text-sky-600 dark:text-sky-400">
@@ -280,23 +280,23 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
             onClick={() => onOpenMentorPanel('all')}
             className="text-xs font-semibold text-[#C81E1E] dark:text-[#E5B94C] inline-flex items-center gap-1.5 hover:underline cursor-pointer self-start"
           >
-            <span>Kelola Data Siswa</span>
+            <span>Manage Student Data</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Card 2: Pendaftar Baru */}
+        {/* Card 2: New Applicants */}
         <div className="bg-white dark:bg-[#1A1E26] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">
-                Pendaftar Baru
+                New Applicants
               </p>
               <p className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
                 {applicants.length}
               </p>
               <p className="mt-1 text-[11px] text-amber-600 dark:text-[#E5B94C]">
-                {pendingCount} tunggu verifikasi · {verifiedReadyCount} siap batch
+                {pendingCount} pending verification · {verifiedReadyCount} ready for batch
               </p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-[#E5B94C]/15 text-[#B45309] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
@@ -308,25 +308,25 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
             onClick={onOpenApplicants}
             className="text-xs font-semibold text-[#C81E1E] dark:text-[#E5B94C] inline-flex items-center gap-1.5 hover:underline cursor-pointer self-start"
           >
-            <span>Verifikasi &amp; Masukkan Batch</span>
+            <span>Verify &amp; Assign Batch</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Card 3: Siap Naik Level */}
+        {/* Card 3: Ready for Level-Up */}
         <div className="bg-white dark:bg-[#1A1E26] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">
-                Siap Naik Level (≥ {PASSING_SCORE_THRESHOLD}%)
+                Ready for Level-Up (≥ {PASSING_SCORE_THRESHOLD}%)
               </p>
               <p className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
                 {readyToGraduate.length}
               </p>
               <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">
                 {readyToGraduate.length > 0
-                  ? `${readyToGraduate.length} siswa siap diluluskan`
-                  : 'Pantau nilai di Panel Mentor'}
+                  ? `${readyToGraduate.length} students ready to pass level`
+                  : 'Monitor scores in Mentor Panel'}
               </p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -338,7 +338,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
             onClick={() => onOpenMentorPanel('all')}
             className="text-xs font-semibold text-[#C81E1E] dark:text-[#E5B94C] inline-flex items-center gap-1.5 hover:underline cursor-pointer self-start"
           >
-            <span>Cek Kelulusan Siswa</span>
+            <span>Check Student Graduation</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -355,16 +355,16 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
               </div>
               <div>
                 <h2 className="text-sm sm:text-base font-bold text-[#1E293B] dark:text-white">
-                  Monitor Kursi Lab Live (Batch {liveMonitorBatch} · PC 01–10)
+                  Live Lab Seat Monitor (Batch {liveMonitorBatch} · PC 01–10)
                 </h2>
                 <p className="text-[11px] text-slate-500 dark:text-neutral-400">
-                  Pantau aktivitas PC real-time &amp; set nilai 100 langsung dari denah kursi.
+                  Track real-time PC activity &amp; set score 100 directly from the seat map.
                 </p>
               </div>
             </div>
 
             <select
-              aria-label="Pilih Batch Monitor PC"
+              aria-label="Select PC Monitor Batch"
               value={liveMonitorBatch}
               onChange={(e) =>
                 setLiveMonitorBatch(Number(e.target.value) as BatchNumber)
@@ -430,8 +430,8 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
                           }`}
                         >
                           {isHelp
-                            ? '✋ Tanya Mentor!'
-                            : occupant.liveActivity?.label ?? 'Aktif di Lab'}
+                            ? '✋ Ask Mentor!'
+                            : occupant.liveActivity?.label ?? 'Active in Lab'}
                         </p>
                       </div>
 
@@ -441,13 +441,13 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
                           onClick={() => onSetScore(occupant.id, 100)}
                           className="h-6 px-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-mono font-bold cursor-pointer self-start"
                         >
-                          Nilai 100
+                          Score 100
                         </button>
                       )}
                     </>
                   ) : (
                     <p className="text-[10px] text-slate-400 dark:text-neutral-500">
-                      Kursi Kosong
+                      Empty Seat
                     </p>
                   )}
                 </div>
@@ -464,7 +464,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 className="text-sm sm:text-base font-bold text-[#1E293B] dark:text-white">
-                Antrean Verifikasi &amp; Bantuan
+                Verification &amp; Help Queue
               </h2>
               {totalVerificationNeeded > 0 && (
                 <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full bg-rose-500 text-white text-xs font-bold font-mono">
@@ -473,7 +473,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
               )}
             </div>
             <span className="text-[11px] font-mono text-slate-400">
-              {totalVerificationNeeded} Item
+              {totalVerificationNeeded} {totalVerificationNeeded === 1 ? 'Item' : 'Items'}
             </span>
           </div>
 
@@ -481,7 +481,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
             <div className="py-10 text-center space-y-1.5 rounded-xl bg-slate-50/70 dark:bg-[#131314] border border-dashed border-slate-200 dark:border-white/[0.06]">
               <CheckCircle2 className="w-7 h-7 text-emerald-500/70 mx-auto" />
               <p className="text-xs font-semibold text-slate-600 dark:text-neutral-300">
-                Semua antrean tugas, pendaftar &amp; bantuan sudah beres.
+                All tasks, applicant checks &amp; help requests are cleared.
               </p>
             </div>
           ) : (
@@ -494,10 +494,10 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
                 >
                   <div>
                     <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
-                      {pendingCount} Pendaftar Baru Menunggu Verifikasi
+                      {pendingCount} New Applicant{pendingCount > 1 ? 's' : ''} Pending Verification
                     </p>
                     <p className="text-[10px] text-amber-700/80 dark:text-amber-200/75">
-                      Klik untuk buka menu Pendaftaran &amp; penempatan batch
+                      Click to open Registrations &amp; batch placement
                     </p>
                   </div>
                   <ArrowRight className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" />
@@ -511,7 +511,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300 truncate">
-                      {stu.name} · Siap Naik Level (L{stu.level} · {stu.score}%)
+                      {stu.name} · Ready for Level-Up (L{stu.level} · {stu.score}%)
                     </p>
                     <p className="text-[10px] text-emerald-700/80 dark:text-emerald-200/75">
                       Batch {stu.batch} · PC-{String(stu.pcNumber).padStart(2, '0')}
@@ -523,7 +523,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
                       onClick={() => onVerifyGraduation(stu.id)}
                       className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shrink-0 cursor-pointer"
                     >
-                      Naik Level ✓
+                      Level Up ✓
                     </button>
                   )}
                 </div>
@@ -553,7 +553,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
                       onClick={() => onResolveMentorHelp(stu.id)}
                       className="w-full h-7 rounded-lg bg-[#C81E1E] hover:bg-[#B01818] text-white text-[11px] font-semibold cursor-pointer"
                     >
-                      Tandai Sudah Dibantu ✓
+                      Mark as Helped ✓
                     </button>
                   )}
                 </div>
@@ -577,7 +577,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
                   )}
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold text-[#1E293B] dark:text-white truncate">
-                      {q.student.name} · L{q.level} Tugas {q.stepIndex + 1}
+                      {q.student.name} · L{q.level} Task {q.stepIndex + 1}
                     </p>
                     <p className="text-[10px] text-slate-500 dark:text-neutral-400 truncate">
                       {q.taskText}
@@ -591,7 +591,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
                       }
                       className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shrink-0 cursor-pointer"
                     >
-                      Verifikasi ✓
+                      Verify ✓
                     </button>
                   )}
                 </div>
@@ -605,10 +605,10 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
       <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h2 className="text-lg font-bold text-[#1E293B] dark:text-white">
-            Okupansi Kursi Lab per Batch
+            Lab Seat Occupancy per Batch
           </h2>
           <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-neutral-500">
-            Kapasitas {MAX_LAB_PC} PC / Batch
+            Capacity {MAX_LAB_PC} PC / Batch
           </span>
         </div>
 
@@ -651,20 +651,20 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
         <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-bold text-[#1E293B] dark:text-white">
-              Antrean Pendaftar Baru
+              New Applicants Queue
             </h2>
             <button
               type="button"
               onClick={onOpenApplicants}
               className="text-xs font-semibold text-[#C81E1E] dark:text-[#E5B94C] hover:underline cursor-pointer"
             >
-              Lihat Semua →
+              View All →
             </button>
           </div>
 
           {applicants.length === 0 ? (
             <p className="text-xs text-slate-400 dark:text-neutral-500 py-4">
-              Belum ada pendaftar baru dalam antrean.
+              No new applicants in the queue yet.
             </p>
           ) : (
             <div className="space-y-2.5">
@@ -690,7 +690,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
                           : 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
                       }`}
                     >
-                      {isVerified ? 'Siap Masuk Batch' : 'Perlu Verifikasi'}
+                      {isVerified ? 'Ready for Batch' : 'Needs Verification'}
                     </span>
                   </div>
                 );
@@ -702,20 +702,20 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
         <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-bold text-[#1E293B] dark:text-white">
-              Siswa Siap Verifikasi Naik Level
+              Ready for Level-Up Verification
             </h2>
             <button
               type="button"
               onClick={() => onOpenMentorPanel('all')}
               className="text-xs font-semibold text-[#C81E1E] dark:text-[#E5B94C] hover:underline cursor-pointer"
             >
-              Panel Mentor →
+              Mentor Panel →
             </button>
           </div>
 
           {readyToGraduate.length === 0 ? (
             <p className="text-xs text-slate-400 dark:text-neutral-500 py-4">
-              Belum ada siswa yang mencapai skor minimal {PASSING_SCORE_THRESHOLD}% untuk naik level.
+              No students have reached the minimum {PASSING_SCORE_THRESHOLD}% score to level up yet.
             </p>
           ) : (
             <div className="space-y-2.5">
@@ -752,13 +752,13 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
             </span>
             <div>
               <h2 className="text-base font-bold text-[#1E293B] dark:text-white">
-                Kotak Masuk Forum Orang Tua
+                Parent Forum Inbox
               </h2>
             </div>
           </div>
 
           <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 self-start sm:self-auto">
-            {sortedForumMessages.length} Pesan
+            {sortedForumMessages.length} {sortedForumMessages.length === 1 ? 'Message' : 'Messages'}
           </span>
         </div>
 
@@ -768,7 +768,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
               const isOwnerReply = msg.senderRole === 'mentor';
               let timeStr = '';
               try {
-                timeStr = new Date(msg.createdAt).toLocaleString('id-ID', {
+                timeStr = new Date(msg.createdAt).toLocaleString('en-US', {
                   day: '2-digit',
                   month: 'short',
                   hour: '2-digit',
@@ -804,7 +804,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
                             : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                         }`}
                       >
-                        {isOwnerReply ? 'Balasan Owner' : 'Orang Tua'}
+                        {isOwnerReply ? 'Owner Reply' : 'Parent'}
                       </span>
                       {timeStr && (
                         <span className="font-mono text-slate-400 dark:text-neutral-500">
@@ -821,8 +821,8 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onDeleteForumMessage(msg.id)}
-                      aria-label="Hapus pesan forum"
-                      title="Hapus pesan ini"
+                      aria-label="Delete forum message"
+                      title="Delete this message"
                       className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/10 text-slate-400 hover:text-[#C81E1E] dark:hover:text-[#EF5350] flex items-center justify-center shrink-0 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -840,7 +840,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
               type="text"
               value={forumReplyDraft}
               onChange={(e) => setForumReplyDraft(e.target.value)}
-              placeholder="Ketik balasan..."
+              placeholder="Write a reply..."
               className="flex-1 h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
             />
             <button
@@ -849,7 +849,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
               className="h-11 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Kirim Balasan</span>
+              <span>Send Reply</span>
             </button>
           </form>
         )}
