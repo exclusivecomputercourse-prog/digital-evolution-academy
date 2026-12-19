@@ -1539,12 +1539,12 @@ export const GeneralView: React.FC<GeneralViewProps> = ({
                     >
                       {/* Header Foto & Identitas Utama */}
                       <div className="flex flex-col md:flex-row md:items-center gap-6 pb-6 border-b border-slate-100 dark:border-white/[0.07]">
-                        <div className="w-36 sm:w-44 aspect-[3/4] rounded-2xl overflow-hidden border-2 border-[#C48A14]/45 dark:border-[#E5B94C]/50 bg-slate-100 dark:bg-[#131314] shadow-sm shrink-0 mx-auto md:mx-0">
+                        <div className="w-36 sm:w-44 aspect-[3/4] rounded-2xl overflow-hidden ring-2 ring-[#C48A14]/55 dark:ring-[#E5B94C]/55 bg-[#14171A] shadow-sm shrink-0 mx-auto md:mx-0">
                           {mentor.photoUrl ? (
                             <img
                               src={mentor.photoUrl}
                               alt={`Foto ${mentor.name}`}
-                              className="w-full h-full object-cover object-top"
+                              className="block w-full h-full object-cover object-top"
                             />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center font-bold text-2xl text-[#C81E1E] dark:text-[#E5B94C]">

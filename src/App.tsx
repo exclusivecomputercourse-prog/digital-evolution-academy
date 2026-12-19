@@ -1631,9 +1631,57 @@ export default function App() {
     void deleteChatMessageInCloud(messageId).catch(() => undefined);
   };
 
+  const studentChatMessages = useMemo(
+    () => chatMessages.filter((m) => m.roomId !== 'forum-ortu'),
+    [chatMessages]
+  );
+
+  const forumOrtuMessages = useMemo(
+    () => chatMessages.filter((m) => m.roomId === 'forum-ortu'),
+    [chatMessages]
+  );
+
+  const handleSubmitForumOrtuMessage = (input: {
+    parentName: string;
+    topic: string;
+    message: string;
+  }) => {
+    const cleanMsg = input.message.trim();
+    if (!cleanMsg) return;
+    const msg: ChatRoomMessage = {
+      id: `forum-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      roomId: 'forum-ortu',
+      senderId: 'parent-public',
+      senderName: (input.parentName.trim() || 'Orang Tua Siswa').slice(0, 120),
+      senderRole: 'student',
+      text: `[${input.topic}] ${cleanMsg}`.slice(0, 2000),
+      createdAt: new Date().toISOString(),
+    };
+    setChatMessages((prev) => [...prev, msg]);
+    void createChatMessageInCloud(msg).catch(() => undefined);
+  };
+
+  const handleReplyForumOrtuMessage = (replyText: string) => {
+    const cleanReply = replyText.trim();
+    if (!cleanReply) return;
+    const msg: ChatRoomMessage = {
+      id: `forum-owner-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      roomId: 'forum-ortu',
+      senderId: user?.id ?? 'owner-muslih',
+      senderName: 'Muslih Solihin, SE (Owner)',
+      senderRole: 'mentor',
+      text: cleanReply.slice(0, 2000),
+      createdAt: new Date().toISOString(),
+    };
+    setChatMessages((prev) => [...prev, msg]);
+    void createChatMessageInCloud(msg).catch(() => undefined);
+  };
+
   const handleClearChatRoom = (_roomId: string) => {
-    const ids = chatMessagesRef.current.map((m) => m.id);
-    setChatMessages([]);
+    const ids = chatMessagesRef.current
+      .filter((m) => m.roomId !== 'forum-ortu')
+      .map((m) => m.id);
+    setChatMessages((prev) => prev.filter((m) => m.roomId === 'forum-ortu'));
     void clearChatMessagesInCloud(ids).catch(() => undefined);
   };
 
@@ -1647,7 +1695,8 @@ export default function App() {
           trackedStudentId={trackedStudentId}
           user={user}
           currentLabStudent={currentLabStudent}
-          chatMessages={chatMessages}
+          chatMessages={studentChatMessages}
+          forumOrtuMessages={forumOrtuMessages}
           theme={theme}
           allowNewRegistration={allowNewRegistration}
           registrationLocked={registrationMode === 'locked'}
@@ -1662,6 +1711,7 @@ export default function App() {
           onSendChatMessage={handleSendChatMessage}
           onDeleteChatMessage={handleDeleteChatMessage}
           onClearChatRoom={handleClearChatRoom}
+          onSubmitForumOrtuMessage={handleSubmitForumOrtuMessage}
           onGoToLabRoot={() => {
             navigateAppRoute('lab-root');
             if (user) {
@@ -1837,6 +1887,7 @@ export default function App() {
                 <OwnerOverviewView
                   students={students}
                   applicants={applicants}
+                  forumMessages={forumOrtuMessages}
                   allowNewRegistration={allowNewRegistration}
                   onToggleAllowRegistration={handleToggleAllowRegistration}
                   onOpenApplicants={() => setActiveLabMenu('applicants')}
@@ -1844,6 +1895,8 @@ export default function App() {
                     setMentorBatchFilter(batchFilter ?? 'all');
                     setActiveLabMenu('mentor');
                   }}
+                  onReplyForumMessage={handleReplyForumOrtuMessage}
+                  onDeleteForumMessage={handleDeleteChatMessage}
                 />
               )}
 
@@ -1917,7 +1970,7 @@ export default function App() {
                   user={user}
                   currentStudent={currentLabStudent}
                   students={students}
-                  messages={chatMessages}
+                  messages={studentChatMessages}
                   onSendMessage={handleSendChatMessage}
                   onDeleteMessage={handleDeleteChatMessage}
                   onClearRoom={handleClearChatRoom}

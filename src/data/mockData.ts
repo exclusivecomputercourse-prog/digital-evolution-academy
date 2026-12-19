@@ -13,7 +13,7 @@ import {
 import { getSyllabusSessionsForLevel } from './idsSyllabusData';
 
 export const PASSING_SCORE_THRESHOLD = 90;
-export const MAX_LAB_PC = 20;
+export const MAX_LAB_PC = 10;
 export const MIN_LEVEL = 0;
 export const MAX_LEVEL = 10;
 export const TOTAL_LEVEL_COUNT = 11; // Level 0..10
@@ -70,7 +70,7 @@ export const MENTOR_PROFILES = [
     id: 'mentor-muslih',
     name: 'Muslih Solihin, SE',
     role: 'Founder & Lead Mentor IDS Lab',
-    photoUrl: '/mentor/muslih-solihin.jpg',
+    photoUrl: '/mentor/muslih-solihin.jpg?v=2',
     parents: 'Tuhro & Yuhanah',
     specialty: 'Admin & Finance · Data Report & Analysis · Guru Informatika Fase D · Enterprise System Builder',
     summary:
@@ -107,9 +107,9 @@ export const MENTOR_PROFILES = [
 export const LAB_FACILITIES = [
   {
     id: 'fac-1',
-    title: '20 Workstation Lab Terintegrasi',
+    title: '10 Workstation Lab Terintegrasi',
     description:
-      'Setiap sesi diikuti maksimal 20 peserta (PC-01 s.d. PC-20) dengan layar ergonomis untuk latihan mengetik 10 jari dan praktik mandiri.',
+      'Setiap sesi diikuti maksimal 10 peserta (PC-01 s.d. PC-10) dengan layar ergonomis untuk latihan mengetik 10 jari dan praktik mandiri.',
   },
   {
     id: 'fac-2',
@@ -914,7 +914,7 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
     batchLabel: 'Batch 6',
     activeTopic: 'Level 0–1 · Fondasi Informatika & OS Mastery',
     mentorName: 'Mentor Dimas',
-    maxPc: 20,
+    maxPc: 10,
   },
   {
     id: 'slot-09',
@@ -923,7 +923,7 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
     batchLabel: 'Batch 7',
     activeTopic: 'Level 2 · Google Ecosystem & Keamanan 2FA',
     mentorName: 'Mentor Dimas',
-    maxPc: 20,
+    maxPc: 10,
   },
   {
     id: 'slot-10',
@@ -932,7 +932,7 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
     batchLabel: 'Batch 8',
     activeTopic: 'Level 8–9 · Otomasi & Vibe Coding App Builder',
     mentorName: 'Mentor Nadya',
-    maxPc: 20,
+    maxPc: 10,
   },
   {
     id: 'slot-11',
@@ -941,7 +941,7 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
     batchLabel: 'Batch 9',
     activeTopic: 'Level 0 · Digital Foundations & Home Row',
     mentorName: 'Mentor Nadya',
-    maxPc: 20,
+    maxPc: 10,
   },
   {
     id: 'slot-13',
@@ -950,7 +950,7 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
     batchLabel: 'Batch 1',
     activeTopic: 'Level 3–4 · Office Admin & Business Analytics',
     mentorName: 'Mentor Dimas',
-    maxPc: 20,
+    maxPc: 10,
   },
   {
     id: 'slot-15',
@@ -959,7 +959,7 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
     batchLabel: 'Batch 3',
     activeTopic: 'Level 5 · AI Collaboration & Fact-Checking',
     mentorName: 'Mentor Nadya',
-    maxPc: 20,
+    maxPc: 10,
   },
   {
     id: 'slot-16',
@@ -968,7 +968,7 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
     batchLabel: 'Batch 2 & 4',
     activeTopic: 'Level 6–7 · Desain Visual & Vibe Coding Dasar',
     mentorName: 'Mentor Muslih',
-    maxPc: 20,
+    maxPc: 10,
   },
   {
     id: 'slot-17',
@@ -977,7 +977,7 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
     batchLabel: 'Batch 5',
     activeTopic: 'Level 10 · Capstone Project & Demo Day',
     mentorName: 'Mentor Muslih',
-    maxPc: 20,
+    maxPc: 10,
   },
 ];
 

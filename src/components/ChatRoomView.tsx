@@ -23,6 +23,7 @@ interface ChatRoomViewProps {
   onSendMessage: (roomId: string, text: string) => void;
   onDeleteMessage: (messageId: string) => void;
   onClearRoom?: (roomId: string) => void;
+  compactMobile?: boolean;
 }
 
 const QUICK_PROMPTS = [
@@ -59,6 +60,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   onSendMessage,
   onDeleteMessage,
   onClearRoom,
+  compactMobile = false,
 }) => {
   const isMentor = user.role === 'mentor';
   const isTestBatch10 =
@@ -109,31 +111,49 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   const activeRoomLabel = 'Chat Room Bersama · Seluruh Siswa Terdaftar IDS Lab';
 
   return (
-    <div className="space-y-6">
+    <div className={compactMobile ? 'space-y-3.5' : 'space-y-6'}>
       {/* Page Header */}
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <header
+        className={`flex justify-between gap-3 ${
+          compactMobile
+            ? 'flex-col rounded-[22px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 shadow-sm'
+            : 'flex-col sm:flex-row sm:items-end gap-4'
+        }`}
+      >
         <div>
-          <p className="text-xs font-mono uppercase tracking-wider text-[#B45309] dark:text-[#E5B94C]">
-            Komunitas Belajar · 1 Ruang Untuk Semua Siswa Terdaftar
+          <p className="text-[11px] font-mono uppercase tracking-wider text-[#B45309] dark:text-[#E5B94C]">
+            Komunitas Belajar · Terhubung dengan Lab
           </p>
-          <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white">
+          <h1
+            className={`mt-1 font-bold tracking-tight text-[#1E293B] dark:text-white ${
+              compactMobile ? 'text-lg' : 'text-2xl sm:text-3xl'
+            }`}
+          >
             Chat Room Siswa
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-neutral-400">
-            Seluruh siswa yang sudah teregister (semua batch + uji Batch 10) dan Mentor tergabung di dalam satu ruang diskusi bersama.
+          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-neutral-400">
+            Seluruh siswa terdaftar dan Mentor tergabung di satu ruang diskusi bersama.
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] text-xs font-medium text-slate-600 dark:text-neutral-300 self-start sm:self-auto">
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.08] text-xs font-medium text-slate-600 dark:text-neutral-300 self-start">
           <Users className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
           <span>{roomMembers.length} siswa terdaftar tergabung</span>
         </div>
       </header>
 
       {/* Main Split: Chat Box + Registered Members Sidebar */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_290px] gap-6 items-start">
+      <div
+        className={`grid gap-4 items-start ${
+          compactMobile ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-[1fr_290px] gap-6'
+        }`}
+      >
         {/* Chat Thread */}
-        <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden flex flex-col h-[580px]">
+        <section
+          className={`bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden flex flex-col ${
+            compactMobile ? 'h-[62dvh] min-h-[380px]' : 'h-[580px]'
+          }`}
+        >
           <div className="px-5 py-3.5 border-b border-slate-200/70 dark:border-white/[0.07] flex items-center justify-between gap-3 bg-slate-50/70 dark:bg-[#131314]/60">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />

@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  BOOK_MENU_STATIC_COUNTS,
   DIGITAL_LIBRARY_ITEMS,
   INITIAL_DIGITAL_BOOKS,
 } from '../data/libraryData';
@@ -38,6 +39,7 @@ import {
 import {
   DigitalBookItem,
   DigitalBookMenu,
+  DigitalBookTrack,
   FormulaTier,
   GlossaryDomain,
   MediaPromptKind,
@@ -57,6 +59,7 @@ interface DigitalLibraryViewProps {
   canManageBooks?: boolean;
   initialTab?: DigitalLibraryTab;
   lockBookTabsOnly?: boolean;
+  compactMobile?: boolean;
 }
 type MateriSubMenu =
   | 'materi-lab'
@@ -118,19 +121,38 @@ const MENU_META: Record<
     badgeStyle: string;
   }
 > = {
+  sd: {
+    label: 'SD / MI',
+    heading: 'Buku Paket SD & MI (PDF)',
+    subtitle:
+      'Koleksi buku mapel wajib SD/MI (Kelas 1–6) & buku keagamaan MI resmi Kemenag RI (Al-Qur\'an Hadis, Akidah Akhlak, Fikih, SKI, Bahasa Arab).',
+    folderHint: '/books/sd/nama-buku.pdf',
+    defaultTags: [
+      'Kelas 1',
+      'Kelas 2',
+      'Kelas 3',
+      'Kelas 4',
+      'Kelas 5',
+      'Kelas 6',
+    ],
+    badgeStyle:
+      'bg-emerald-500/10 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300',
+  },
   smp: {
-    label: 'Buku Paket SMP',
-    heading: 'Buku Paket SMP (PDF)',
-    subtitle: 'Koleksi buku paket SMP (Kelas 7–9).',
+    label: 'SMP / MTs',
+    heading: 'Buku Paket SMP & MTs (PDF)',
+    subtitle:
+      'Koleksi buku mapel wajib SMP/MTs (Kelas 7–9) & buku keagamaan MTs resmi Kemenag RI (Al-Qur\'an Hadis, Akidah Akhlak, Fikih, SKI, Bahasa Arab).',
     folderHint: '/books/smp/nama-buku.pdf',
     defaultTags: ['Kelas 7', 'Kelas 8', 'Kelas 9'],
     badgeStyle:
       'bg-sky-500/10 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300',
   },
   sma: {
-    label: 'Buku Paket SMA',
-    heading: 'Buku Paket SMA (PDF)',
-    subtitle: 'Koleksi buku paket SMA (Kelas 10–12).',
+    label: 'SMA / MA',
+    heading: 'Buku Paket SMA & MA (PDF)',
+    subtitle:
+      'Koleksi buku mapel wajib & peminatan SMA/MA (Kelas 10–12) serta buku keagamaan MA resmi Kemenag RI.',
     folderHint: '/books/sma/nama-buku.pdf',
     defaultTags: ['Kelas 10', 'Kelas 11', 'Kelas 12'],
     badgeStyle:
@@ -140,12 +162,24 @@ const MENU_META: Record<
     label: 'Umum',
     heading: 'Buku Umum & Referensi (PDF)',
     subtitle:
-      'Koleksi buku pengayaan usia SMP & SMA (Teknologi & AI, Pengembangan Diri, Literasi, Komik Sains, dan Wawasan Umum).',
+      'Koleksi buku pengayaan usia SD, SMP & SMA (Teknologi & AI, Pengembangan Diri, Literasi, Komik Sains, dan Wawasan Umum).',
     folderHint: '/books/umum/nama-buku.pdf',
-    defaultTags: ['Teknologi & AI', 'Pengembangan Diri', 'Literasi Digital', 'Referensi'],
+    defaultTags: [
+      'Teknologi & AI',
+      'Pengembangan Diri',
+      'Literasi Digital',
+      'Referensi',
+    ],
     badgeStyle:
       'bg-amber-500/10 text-amber-700 dark:bg-[#E5B94C]/15 dark:text-[#E5B94C]',
   },
+};
+
+const TRACK_LABELS: Record<DigitalBookTrack, string> = {
+  wajib: 'Mapel Wajib',
+  keagamaan: 'Keagamaan Madrasah',
+  peminatan: 'Peminatan / Lanjut',
+  pengayaan: 'Pengayaan & AI',
 };
 
 function loadCatalogState(): BookCatalogState {
@@ -172,6 +206,7 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
   canManageBooks = false,
   initialTab = 'materi',
   lockBookTabsOnly = false,
+  compactMobile = false,
 }) => {
   const [activeTab, setActiveTab] = useState<DigitalLibraryTab>(
     lockBookTabsOnly && initialTab === 'materi' ? 'smp' : initialTab
@@ -202,8 +237,17 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
   const [catalogState, setCatalogState] = useState<BookCatalogState>(() =>
     loadCatalogState()
   );
+  const [staticCatalogs, setStaticCatalogs] = useState<
+    Partial<Record<DigitalBookMenu, DigitalBookItem[]>>
+  >({});
+  const [loadingCatalogMenu, setLoadingCatalogMenu] =
+    useState<DigitalBookMenu | null>(null);
+  const [catalogLoadError, setCatalogLoadError] = useState<string | null>(null);
   const [bookQuery, setBookQuery] = useState('');
   const [selectedBookTag, setSelectedBookTag] = useState<string>('Semua');
+  const [selectedBookTrack, setSelectedBookTrack] = useState<
+    DigitalBookTrack | 'Semua'
+  >('Semua');
   const [onlyReadyPdf, setOnlyReadyPdf] = useState(false);
   const [bookActionMessage, setBookActionMessage] = useState<string | null>(
     null
@@ -250,8 +294,46 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
 
   useEffect(() => {
     setSelectedBookTag('Semua');
+    setSelectedBookTrack('Semua');
     setBookQuery('');
+    setCatalogLoadError(null);
   }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab === 'materi') return;
+    const menu = activeTab;
+    if (staticCatalogs[menu]) return;
+
+    let cancelled = false;
+    setLoadingCatalogMenu(menu);
+    setCatalogLoadError(null);
+
+    fetch(`/books-catalog/${menu}.json`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<DigitalBookItem[]>;
+      })
+      .then((items) => {
+        if (cancelled) return;
+        setStaticCatalogs((prev) => ({
+          ...prev,
+          [menu]: Array.isArray(items) ? items : [],
+        }));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCatalogLoadError(
+          `Gagal memuat daftar buku ${MENU_META[menu].label}. Periksa koneksi lalu coba lagi.`
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCatalogMenu((prev) => (prev === menu ? null : prev));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, staticCatalogs]);
 
   useEffect(() => {
     return () => {
@@ -261,27 +343,51 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
     };
   }, [previewUrl, previewRevokeOnClose]);
 
+  const allStaticBooks = useMemo<DigitalBookItem[]>(() => {
+    const merged = [
+      ...INITIAL_DIGITAL_BOOKS,
+      ...(staticCatalogs.sd ?? []),
+      ...(staticCatalogs.smp ?? []),
+      ...(staticCatalogs.sma ?? []),
+      ...(staticCatalogs.umum ?? []),
+    ];
+    const byId = new Map<string, DigitalBookItem>();
+    for (const item of merged) {
+      byId.set(item.id, item);
+    }
+    return Array.from(byId.values());
+  }, [staticCatalogs]);
+
   const allBooks = useMemo<DigitalBookItem[]>(() => {
-    const starter = INITIAL_DIGITAL_BOOKS.filter(
-      (b) => !catalogState.deletedIds.includes(b.id)
-    ).map((b) => ({
-      ...b,
-      ...(catalogState.overrides[b.id] ?? {}),
-    }));
+    const starter = allStaticBooks
+      .filter((b) => !catalogState.deletedIds.includes(b.id))
+      .map((b) => ({
+        ...b,
+        ...(catalogState.overrides[b.id] ?? {}),
+      }));
     const custom = catalogState.customBooks.filter(
       (b) => !catalogState.deletedIds.includes(b.id)
     );
     return [...starter, ...custom];
-  }, [catalogState]);
+  }, [allStaticBooks, catalogState]);
 
-  const bookCountByMenu = useMemo(
-    () => ({
-      smp: allBooks.filter((b) => b.menu === 'smp').length,
-      sma: allBooks.filter((b) => b.menu === 'sma').length,
-      umum: allBooks.filter((b) => b.menu === 'umum').length,
-    }),
-    [allBooks]
-  );
+  const bookCountByMenu = useMemo(() => {
+    const countFor = (menu: DigitalBookMenu) => {
+      if (staticCatalogs[menu]) {
+        return allBooks.filter((b) => b.menu === menu).length;
+      }
+      const customCount = catalogState.customBooks.filter(
+        (b) => b.menu === menu && !catalogState.deletedIds.includes(b.id)
+      ).length;
+      return BOOK_MENU_STATIC_COUNTS[menu] + customCount;
+    };
+    return {
+      sd: countFor('sd'),
+      smp: countFor('smp'),
+      sma: countFor('sma'),
+      umum: countFor('umum'),
+    };
+  }, [allBooks, catalogState, staticCatalogs]);
 
   const filteredMateriItems = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -381,12 +487,32 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
     return ['Semua', ...base];
   }, [activeBookMenu, menuBooks]);
 
+  const availableBookTracks = useMemo<DigitalBookTrack[]>(() => {
+    const seen = new Set<DigitalBookTrack>();
+    menuBooks.forEach((b) => {
+      if (b.track) seen.add(b.track);
+    });
+    const order: DigitalBookTrack[] = [
+      'wajib',
+      'keagamaan',
+      'peminatan',
+      'pengayaan',
+    ];
+    return order.filter((t) => seen.has(t));
+  }, [menuBooks]);
+
   const filteredBooks = useMemo(() => {
     const q = bookQuery.trim().toLowerCase();
     return menuBooks.filter((book) => {
       if (
         selectedBookTag !== 'Semua' &&
         book.gradeOrTag.toLowerCase() !== selectedBookTag.toLowerCase()
+      ) {
+        return false;
+      }
+      if (
+        selectedBookTrack !== 'Semua' &&
+        (book.track ?? 'wajib') !== selectedBookTrack
       ) {
         return false;
       }
@@ -400,7 +526,7 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
         book.description.toLowerCase().includes(q)
       );
     });
-  }, [menuBooks, selectedBookTag, onlyReadyPdf, bookQuery]);
+  }, [menuBooks, selectedBookTag, selectedBookTrack, onlyReadyPdf, bookQuery]);
 
   const handleCopyPrompt = async (id: string, text: string) => {
     try {
@@ -611,7 +737,7 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
         addedAt: existing?.addedAt ?? new Date().toISOString(),
       };
 
-      const isStarter = INITIAL_DIGITAL_BOOKS.some((b) => b.id === targetId);
+      const isStarter = allStaticBooks.some((b) => b.id === targetId);
       setCatalogState((prev) => {
         if (isStarter) {
           return {
@@ -654,7 +780,7 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
       overrides: Object.fromEntries(
         Object.entries(prev.overrides).filter(([k]) => k !== book.id)
       ),
-      deletedIds: INITIAL_DIGITAL_BOOKS.some((b) => b.id === book.id)
+      deletedIds: allStaticBooks.some((b) => b.id === book.id)
         ? [...prev.deletedIds, book.id]
         : prev.deletedIds,
     }));
@@ -662,8 +788,14 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+    <div className={compactMobile ? 'space-y-4' : 'space-y-6'}>
+      <header
+        className={`flex justify-between gap-3 ${
+          compactMobile
+            ? 'flex-col rounded-[22px] bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-4'
+            : 'flex-col md:flex-row md:items-end gap-4'
+        }`}
+      >
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#B45309] dark:text-[#E5B94C]">
             <BookMarked className="w-4 h-4" />
@@ -673,15 +805,19 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
                 : 'Perpustakaan Digital Terkurasi'}
             </span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white">
+          <h1
+            className={`font-bold tracking-tight text-[#1E293B] dark:text-white ${
+              compactMobile ? 'text-lg' : 'text-2xl sm:text-3xl'
+            }`}
+          >
             {lockBookTabsOnly
               ? 'Buku Paket IDS Lab'
               : 'Digital Library IDS Lab'}
           </h1>
-          <p className="text-sm text-slate-500 dark:text-neutral-400 max-w-2xl">
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 max-w-2xl">
             {lockBookTabsOnly
-              ? 'Koleksi Buku Paket SMP, Buku Paket SMA, dan Buku Umum format PDF yang dapat dibaca dan diunduh siswa.'
-              : 'Akses Materi Lab terpadu, Bank Rumus Spreadsheet, Bank Promt Gambar & Short Video, Bank Istilah, Google Workspace, serta koleksi Buku Paket SMP, Buku Paket SMA, dan Umum'}
+              ? 'Koleksi Buku Paket SD/MI, SMP/MTs, SMA/MA, Buku Keagamaan Madrasah, dan Buku Umum format PDF.'
+              : 'Akses Materi Lab terpadu, Bank Rumus Spreadsheet, Bank Promt Gambar & Short Video, Bank Istilah, Google Workspace, serta koleksi Buku Paket SD/MI, SMP/MTs, SMA/MA, dan Umum.'}
           </p>
         </div>
 
@@ -730,6 +866,28 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
 
         <button
           type="button"
+          onClick={() => setActiveTab('sd')}
+          className={`h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+            activeTab === 'sd'
+              ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314]'
+              : 'text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
+          }`}
+        >
+          <BookOpen className="w-4 h-4" />
+          <span>SD / MI</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+              activeTab === 'sd'
+                ? 'bg-white/20 dark:bg-black/15'
+                : 'bg-slate-100 dark:bg-[#131314] text-slate-500 dark:text-neutral-400'
+            }`}
+          >
+            {bookCountByMenu.sd}
+          </span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('smp')}
           className={`h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
             activeTab === 'smp'
@@ -738,7 +896,7 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
           }`}
         >
           <BookOpen className="w-4 h-4" />
-          <span>Buku Paket SMP</span>
+          <span>SMP / MTs</span>
           <span
             className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
               activeTab === 'smp'
@@ -760,7 +918,7 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
           }`}
         >
           <GraduationCap className="w-4 h-4" />
-          <span>Buku Paket SMA</span>
+          <span>SMA / MA</span>
           <span
             className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
               activeTab === 'sma'
@@ -798,8 +956,16 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
       {/* TAB 1: MATERI DAN PROMT */}
       {activeTab === 'materi' && (
         <>
-          <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <section
+            className={`bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] space-y-4 ${
+              compactMobile ? 'p-4' : 'p-5'
+            }`}
+          >
+            <div
+              className={`flex justify-between gap-3 ${
+                compactMobile ? 'flex-col' : 'flex-col lg:flex-row lg:items-center'
+              }`}
+            >
               {/* 5 Sub-Menu */}
               <div
                 className="flex flex-wrap items-center gap-2"
@@ -1078,7 +1244,11 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
                 Tidak ada rumus spreadsheet yang cocok dengan pencarian Anda.
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div
+                className={`grid gap-4 ${
+                  compactMobile ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'
+                }`}
+              >
                 {filteredFormulas.map((fm) => {
                   const isCopied = copiedId === fm.id;
                   const tierBadge =
@@ -1172,7 +1342,11 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
                 Tidak ada promt gambar / short video yang cocok dengan pencarian Anda.
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div
+                className={`grid gap-4 ${
+                  compactMobile ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'
+                }`}
+              >
                 {filteredMediaPrompts.map((pr) => {
                   const isCopied = copiedId === pr.id;
                   const isVideo = pr.kind === 'Short Video';
@@ -1267,7 +1441,11 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
                 Tidak ada istilah yang cocok dengan pencarian Anda.
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div
+                className={`grid gap-4 ${
+                  compactMobile ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'
+                }`}
+              >
                 {filteredGlossary.map((gl) => {
                   const isCopied = copiedId === gl.id;
                   return (
@@ -1339,7 +1517,11 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
                 Tidak ada aplikasi Google Workspace yang cocok dengan pencarian Anda.
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div
+                className={`grid gap-4 ${
+                  compactMobile ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'
+                }`}
+              >
                 {filteredWorkspaceApps.map((app) => {
                   const isCopied = copiedId === app.id;
                   return (
@@ -1426,8 +1608,16 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
       {activeBookMenu && (
         <div className="space-y-5">
           {/* Info & Filter Bar Buku PDF */}
-          <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <section
+            className={`bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] space-y-4 ${
+              compactMobile ? 'p-4' : 'p-5'
+            }`}
+          >
+            <div
+              className={`flex justify-between gap-3 ${
+                compactMobile ? 'flex-col' : 'flex-col md:flex-row md:items-center'
+              }`}
+            >
               <div>
                 <div className="flex items-center gap-2">
                   <Library className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C]" />
@@ -1487,7 +1677,68 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
                   : 'Tampilkan Semua Status'}
               </button>
             </div>
+
+            {availableBookTracks.length > 1 && (
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => setSelectedBookTrack('Semua')}
+                  className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                    selectedBookTrack === 'Semua'
+                      ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] border-transparent'
+                      : 'bg-slate-50 dark:bg-[#131314] text-slate-600 dark:text-neutral-300 border-slate-200/80 dark:border-white/10'
+                  }`}
+                >
+                  Semua Jenis ({menuBooks.length})
+                </button>
+                {availableBookTracks.map((track) => {
+                  const active = selectedBookTrack === track;
+                  const count = menuBooks.filter(
+                    (b) => (b.track ?? 'wajib') === track
+                  ).length;
+                  return (
+                    <button
+                      key={track}
+                      type="button"
+                      onClick={() => setSelectedBookTrack(track)}
+                      className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] border-transparent'
+                          : 'bg-slate-50 dark:bg-[#131314] text-slate-600 dark:text-neutral-300 border-slate-200/80 dark:border-white/10'
+                      }`}
+                    >
+                      {TRACK_LABELS[track]} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </section>
+
+          {catalogLoadError && (
+            <div className="px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs font-medium text-red-700 dark:text-red-300 flex items-center justify-between gap-2">
+              <span>{catalogLoadError}</span>
+              <button
+                type="button"
+                onClick={() =>
+                  setStaticCatalogs((prev) => {
+                    const next = { ...prev };
+                    delete next[activeBookMenu];
+                    return next;
+                  })
+                }
+                className="px-2.5 py-1 rounded-lg bg-red-600 text-white text-[11px] font-semibold cursor-pointer"
+              >
+                Muat Ulang
+              </button>
+            </div>
+          )}
+
+          {loadingCatalogMenu === activeBookMenu && (
+            <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-10 text-center text-xs text-slate-500 dark:text-neutral-400">
+              Memuat katalog buku {MENU_META[activeBookMenu].label}...
+            </div>
+          )}
 
           {bookActionMessage && (
             <div className="px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs font-medium text-emerald-700 dark:text-emerald-300">
@@ -1496,7 +1747,7 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
           )}
 
           {/* Grid Kartu Buku PDF */}
-          {filteredBooks.length === 0 ? (
+          {loadingCatalogMenu !== activeBookMenu && filteredBooks.length === 0 ? (
             <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-10 text-center space-y-2">
               <FileText className="w-8 h-8 text-slate-300 dark:text-neutral-600 mx-auto" />
               <p className="text-sm font-medium text-slate-600 dark:text-neutral-300">
@@ -1514,7 +1765,11 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div
+              className={`grid gap-4 ${
+                compactMobile ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2 gap-5'
+              }`}
+            >
               {filteredBooks.map((book) => {
                 const hasPdf = Boolean(book.pdfUrl);
                 const isBusy = busyBookId === book.id;
@@ -1562,6 +1817,27 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
                             <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#131314] text-slate-600 dark:text-neutral-300">
                               {book.subjectOrCategory}
                             </span>
+                            {book.track && (
+                              <span
+                                className={`px-2 py-0.5 rounded-md ${
+                                  book.track === 'keagamaan'
+                                    ? 'bg-teal-500/10 text-teal-700 dark:bg-teal-400/15 dark:text-teal-300'
+                                    : book.track === 'wajib'
+                                      ? 'bg-indigo-500/10 text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300'
+                                      : 'bg-amber-500/10 text-amber-700 dark:bg-[#E5B94C]/15 dark:text-[#E5B94C]'
+                                }`}
+                              >
+                                {book.track === 'keagamaan'
+                                  ? `Keagamaan ${
+                                      book.menu === 'sd'
+                                        ? 'MI'
+                                        : book.menu === 'smp'
+                                          ? 'MTs'
+                                          : 'MA'
+                                    }`
+                                  : TRACK_LABELS[book.track]}
+                              </span>
+                            )}
                           </div>
 
                           <span
@@ -1768,8 +2044,9 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
                     }}
                     className="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-xs text-[#1E293B] dark:text-white"
                   >
-                    <option value="smp">Buku Paket SMP</option>
-                    <option value="sma">Buku Paket SMA</option>
+                    <option value="sd">Buku Paket SD / MI</option>
+                    <option value="smp">Buku Paket SMP / MTs</option>
+                    <option value="sma">Buku Paket SMA / MA</option>
                     <option value="umum">Umum</option>
                   </select>
                 </label>

@@ -32,7 +32,13 @@ function loadMasteredIds(): number[] {
   }
 }
 
-export const EnglishView: React.FC = () => {
+interface EnglishViewProps {
+  compactMobile?: boolean;
+}
+
+export const EnglishView: React.FC<EnglishViewProps> = ({
+  compactMobile = false,
+}) => {
   const [selectedTopic, setSelectedTopic] = useState<
     EnglishTopicCategory | 'Semua'
   >('Semua');
@@ -142,25 +148,35 @@ export const EnglishView: React.FC = () => {
   );
 
   return (
-    <div className="space-y-6">
+    <div className={compactMobile ? 'space-y-4' : 'space-y-6'}>
       {/* Header */}
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <header
+        className={`flex justify-between gap-4 ${
+          compactMobile
+            ? 'flex-col rounded-[22px] bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-4'
+            : 'flex-col md:flex-row md:items-end'
+        }`}
+      >
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#B45309] dark:text-[#E5B94C]">
             <Languages className="w-4 h-4" />
             <span>English Daily Practice</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white">
+          <h1
+            className={`font-bold tracking-tight text-[#1E293B] dark:text-white ${
+              compactMobile ? 'text-lg' : 'text-2xl sm:text-3xl'
+            }`}
+          >
             100 Percakapan Bahasa Inggris Sehari-hari
           </h1>
-          <p className="text-sm text-slate-500 dark:text-neutral-400 max-w-2xl">
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 max-w-2xl">
             Kumpulan 100 dialog sederhana bahasa Inggris beserta artinya untuk
             membiasakan berbicara percaya diri di sekolah, lab, dan keseharian.
           </p>
         </div>
 
         {/* Progres Dikuasai */}
-        <div className="px-4 py-3 rounded-2xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] shrink-0 min-w-[210px] space-y-1.5">
+        <div className="px-4 py-3 rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.08] shrink-0 min-w-[200px] space-y-1.5">
           <div className="flex items-center justify-between text-xs font-semibold">
             <span className="text-slate-500 dark:text-neutral-400">
               Target Dikuasai
@@ -179,9 +195,17 @@ export const EnglishView: React.FC = () => {
       </header>
 
       {/* Controls & Filter Bar */}
-      <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="relative w-full lg:w-80">
+      <section
+        className={`bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] space-y-4 ${
+          compactMobile ? 'p-4' : 'p-5'
+        }`}
+      >
+        <div
+          className={`flex justify-between gap-3 ${
+            compactMobile ? 'flex-col' : 'flex-col lg:flex-row lg:items-center'
+          }`}
+        >
+          <div className={compactMobile ? 'relative w-full' : 'relative w-full lg:w-80'}>
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -276,7 +300,11 @@ export const EnglishView: React.FC = () => {
           Tidak ada percakapan yang cocok dengan filter saat ini.
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div
+          className={`grid gap-4 ${
+            compactMobile ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'
+          }`}
+        >
           {filteredConversations.map((item) => {
             const isMastered = masteredSet.has(item.id);
             const showMeaning =

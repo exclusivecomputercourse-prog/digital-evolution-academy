@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ids-world-shell-v47';
+const CACHE_NAME = 'ids-world-shell-v53';
 
 const PRECACHE_URLS = [
   '/',
@@ -12,6 +12,8 @@ const PRECACHE_URLS = [
   '/apple-touch-icon.png',
   '/ids-symbol-light.png',
   '/ids-symbol-dark.png',
+  '/logo-ids-baru-light.png',
+  '/logo-ids-baru-dark.png',
   '/mentor-signature-muslih.png',
 ];
 
@@ -83,7 +85,7 @@ self.addEventListener('fetch', (event) => {
   // Stale-while-revalidate for static assets & images
   const isCacheableStatic =
     url.pathname.startsWith('/assets/') ||
-    /\.(?:js|css|png|jpg|jpeg|svg|webp|woff2?|webmanifest)$/i.test(url.pathname);
+    /\.(?:js|css|json|png|jpg|jpeg|svg|webp|woff2?|webmanifest)$/i.test(url.pathname);
 
   if (!isCacheableStatic) return;
 

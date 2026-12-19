@@ -8,6 +8,7 @@ import { StructuredAddress } from '../types/lms';
 interface CascadedAddressFieldsProps {
   idPrefix: string;
   uppercase?: boolean;
+  singleColumn?: boolean;
   value: StructuredAddress;
   onChange: (next: StructuredAddress, formattedFullAddress: string) => void;
 }
@@ -26,6 +27,7 @@ export function formatStructuredAddress(addr: StructuredAddress): string {
 export const CascadedAddressFields: React.FC<CascadedAddressFieldsProps> = ({
   idPrefix,
   uppercase = false,
+  singleColumn = false,
   value,
   onChange,
 }) => {
@@ -75,7 +77,11 @@ export const CascadedAddressFields: React.FC<CascadedAddressFieldsProps> = ({
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div
+        className={`grid gap-3.5 ${
+          singleColumn ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
+        }`}
+      >
         {/* 1. Provinsi */}
         <div>
           <label

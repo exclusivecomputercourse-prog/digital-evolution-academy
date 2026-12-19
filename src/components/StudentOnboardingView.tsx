@@ -386,7 +386,9 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
             </div>
 
             <div
-              className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+              className={`grid gap-3 ${
+                embedded ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
+              }`}
               role="radiogroup"
               aria-label="Pilih Program Online atau Offline"
             >
@@ -398,13 +400,13 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                   setLearningMode('online');
                   if (formError) setFormError(null);
                 }}
-                className={`text-left rounded-2xl border p-4 transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                className={`w-full text-left rounded-2xl border p-4 transition-all cursor-pointer flex items-start justify-between gap-3 ${
                   learningMode === 'online'
                     ? 'bg-white dark:bg-[#1E1F20] border-[#C81E1E] dark:border-[#E5B94C] ring-2 ring-[#C81E1E]/15 dark:ring-[#E5B94C]/20'
                     : 'bg-white/80 dark:bg-[#1E1F20]/60 border-slate-200/80 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/25'
                 }`}
               >
-                <div className="flex items-start gap-3">
+                <div className="flex items-start gap-3 min-w-0 flex-1">
                   <div
                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                       learningMode === 'online'
@@ -414,18 +416,18 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                   >
                     <Globe className="w-4 h-4" />
                   </div>
-                  <div className="space-y-0.5">
+                  <div className="space-y-0.5 min-w-0">
                     <p className="text-sm font-bold text-[#1E293B] dark:text-white">
                       Biaya Bulanan Online
                     </p>
-                    <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                    <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
                       Belajar mandiri dengan sistem IDS di perangkat sendiri
                     </p>
                   </div>
                 </div>
-                <span className="font-mono text-xs sm:text-sm font-bold text-[#C81E1E] dark:text-[#E5B94C] whitespace-nowrap">
+                <span className="font-mono text-xs sm:text-sm font-bold text-[#C81E1E] dark:text-[#E5B94C] whitespace-nowrap shrink-0 text-right">
                   Rp 50.000
-                  <span className="block text-[10px] font-normal text-slate-400 dark:text-neutral-500 text-right">
+                  <span className="block text-[10px] font-normal text-slate-400 dark:text-neutral-500">
                     / bulan
                   </span>
                 </span>
@@ -439,13 +441,13 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                   setLearningMode('offline');
                   if (formError) setFormError(null);
                 }}
-                className={`text-left rounded-2xl border p-4 transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                className={`w-full text-left rounded-2xl border p-4 transition-all cursor-pointer flex items-start justify-between gap-3 ${
                   learningMode === 'offline'
                     ? 'bg-white dark:bg-[#1E1F20] border-[#C81E1E] dark:border-[#E5B94C] ring-2 ring-[#C81E1E]/15 dark:ring-[#E5B94C]/20'
                     : 'bg-white/80 dark:bg-[#1E1F20]/60 border-slate-200/80 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/25'
                 }`}
               >
-                <div className="flex items-start gap-3">
+                <div className="flex items-start gap-3 min-w-0 flex-1">
                   <div
                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                       learningMode === 'offline'
@@ -455,18 +457,18 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                   >
                     <Building2 className="w-4 h-4" />
                   </div>
-                  <div className="space-y-0.5">
+                  <div className="space-y-0.5 min-w-0">
                     <p className="text-sm font-bold text-[#1E293B] dark:text-white">
                       Biaya Bulanan Offline
                     </p>
-                    <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                    <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
                       Tatap muka &amp; bimbingan mentor di IDS Lab
                     </p>
                   </div>
                 </div>
-                <span className="font-mono text-xs sm:text-sm font-bold text-[#C81E1E] dark:text-[#E5B94C] whitespace-nowrap">
+                <span className="font-mono text-xs sm:text-sm font-bold text-[#C81E1E] dark:text-[#E5B94C] whitespace-nowrap shrink-0 text-right">
                   Rp 100.000
-                  <span className="block text-[10px] font-normal text-slate-400 dark:text-neutral-500 text-right">
+                  <span className="block text-[10px] font-normal text-slate-400 dark:text-neutral-500">
                     / bulan
                   </span>
                 </span>
@@ -497,231 +499,245 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Passfoto Upload (Perangkat atau Google Drive) */}
-          <div className="lg:col-span-4">
-            <PassfotoPicker
-              photoDataUrl={photoDataUrl}
-              onChange={setPhotoDataUrl}
+        <div className="space-y-5">
+          {/* Nama Lengkap */}
+          <div>
+            <label
+              htmlFor="onboard-name"
+              className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
+            >
+              Nama Lengkap <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+            </label>
+            <input
+              id="onboard-name"
+              type="text"
+              required
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value.toUpperCase())}
+              placeholder="CONTOH: RAFA PRATAMA"
+              className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm uppercase text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
             />
           </div>
 
-          {/* Right Column: Personal Data Fields (Default KAPITAL + Email Otomatis) */}
-          <div className="lg:col-span-8 space-y-5">
-            {/* Nama Lengkap */}
+          {/* Tempat & Tanggal Lahir */}
+          <div
+            className={`grid gap-4 ${
+              embedded ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
+            }`}
+          >
             <div>
               <label
-                htmlFor="onboard-name"
+                htmlFor="onboard-birthplace"
                 className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
               >
-                Nama Lengkap <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+                Tempat Lahir <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
               </label>
               <input
-                id="onboard-name"
+                id="onboard-birthplace"
                 type="text"
                 required
-                autoFocus
-                value={name}
-                onChange={(e) => setName(e.target.value.toUpperCase())}
-                placeholder="CONTOH: RAFA PRATAMA"
+                value={birthPlace}
+                onChange={(e) => setBirthPlace(e.target.value.toUpperCase())}
+                placeholder="CONTOH: SUKABUMI"
                 className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm uppercase text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
               />
             </div>
 
-            {/* Tempat & Tanggal Lahir */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="onboard-birthplace"
-                  className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
-                >
-                  Tempat Lahir <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
-                </label>
-                <input
-                  id="onboard-birthplace"
-                  type="text"
-                  required
-                  value={birthPlace}
-                  onChange={(e) => setBirthPlace(e.target.value.toUpperCase())}
-                  placeholder="CONTOH: JAKARTA"
-                  className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm uppercase text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="onboard-birthdate"
-                  className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
-                >
-                  Tanggal Lahir <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
-                </label>
-                <input
-                  id="onboard-birthdate"
-                  type="date"
-                  required
-                  value={birthDate}
-                  onChange={(e) => setBirthDate(e.target.value)}
-                  className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm font-mono tabular-nums text-[#1E293B] dark:text-[#E3E3E3] focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
-                />
-              </div>
+            <div>
+              <label
+                htmlFor="onboard-birthdate"
+                className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
+              >
+                Tanggal Lahir <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+              </label>
+              <input
+                id="onboard-birthdate"
+                type="date"
+                required
+                value={birthDate}
+                onChange={(e) => setBirthDate(e.target.value)}
+                className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm font-mono tabular-nums text-[#1E293B] dark:text-[#E3E3E3] focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+              />
             </div>
+          </div>
 
-            {/* Nama & Nomor HP Orang Tua / Wali */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="onboard-parent"
-                  className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
-                >
-                  Nama Orang Tua / Wali <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
-                </label>
-                <input
-                  id="onboard-parent"
-                  type="text"
-                  required
-                  value={parentName}
-                  onChange={(e) => setParentName(e.target.value.toUpperCase())}
-                  placeholder="CONTOH: BUDI SANTOSO"
-                  className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm uppercase text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="onboard-parent-phone"
-                  className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
-                >
-                  Nomor HP / WhatsApp Orang Tua <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
-                </label>
-                <input
-                  id="onboard-parent-phone"
-                  type="tel"
-                  required
-                  value={parentPhoneNumber}
-                  onChange={(e) => setParentPhoneNumber(e.target.value)}
-                  onBlur={() => setParentPhoneNumber((prev) => normalizePhoneNumber(prev))}
-                  placeholder="08xxxxxxxxxx"
-                  className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm font-mono tabular-nums text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
-                />
-              </div>
-            </div>
-
-            {/* Asal Sekolah & Kelas */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="onboard-school"
-                  className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
-                >
-                  Asal Sekolah <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
-                </label>
-                <input
-                  id="onboard-school"
-                  type="text"
-                  required
-                  value={schoolOrigin}
-                  onChange={(e) => setSchoolOrigin(e.target.value.toUpperCase())}
-                  placeholder="CONTOH: SD NEGERI 01 MENTENG"
-                  className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm uppercase text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="onboard-class"
-                  className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
-                >
-                  Kelas <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
-                </label>
-                <select
-                  id="onboard-class"
-                  required
-                  value={gradeClass}
-                  onChange={(e) => setGradeClass(e.target.value)}
-                  className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm text-[#1E293B] dark:text-[#E3E3E3] focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
-                >
-                  <option value="">PILIH KELAS</option>
-                  {['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'].map(
-                    (roman) => (
-                      <option key={roman} value={roman}>
-                        {roman}
-                      </option>
-                    )
-                  )}
-                </select>
-              </div>
-            </div>
-
-            {/* Alamat Wilayah Berjenjang (Provinsi -> Kab/Kota -> Kecamatan -> Kelurahan/Desa) */}
-            <div className="space-y-2 pt-1">
-              <p className="text-xs font-semibold text-slate-600 dark:text-neutral-300">
-                Alamat Wilayah Berjenjang <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
-              </p>
-              <CascadedAddressFields
-                idPrefix="onboard"
-                uppercase
-                value={structuredAddress}
-                onChange={(nextAddr, formatted) => {
-                  setStructuredAddress(nextAddr);
-                  setAddress(formatted);
-                }}
+          {/* Nama & Nomor HP Orang Tua / Wali */}
+          <div
+            className={`grid gap-4 ${
+              embedded ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
+            }`}
+          >
+            <div>
+              <label
+                htmlFor="onboard-parent"
+                className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
+              >
+                Nama Orang Tua / Wali <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+              </label>
+              <input
+                id="onboard-parent"
+                type="text"
+                required
+                value={parentName}
+                onChange={(e) => setParentName(e.target.value.toUpperCase())}
+                placeholder="CONTOH: BUDI SANTOSO"
+                className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm uppercase text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
               />
             </div>
 
-            {/* Email (Auto-filled from Sign-In) & Nomor HP */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="onboard-email"
-                  className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
-                >
-                  Alamat Email (Google) <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
-                </label>
-                {isEmailLocked ? (
-                  <>
-                    <input
-                      id="onboard-email"
-                      type="email"
-                      readOnly
-                      value={verifiedEmail}
-                      className="w-full h-11 px-4 rounded-xl bg-slate-100 dark:bg-[#131314]/80 border border-slate-200 dark:border-white/10 text-sm text-slate-700 dark:text-neutral-200 cursor-not-allowed focus:outline-none"
-                    />
-                    <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
-                      Terisi otomatis dari akun Google saat masuk.
-                    </p>
-                  </>
-                ) : (
+            <div>
+              <label
+                htmlFor="onboard-parent-phone"
+                className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
+              >
+                Nomor HP / WhatsApp Orang Tua <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+              </label>
+              <input
+                id="onboard-parent-phone"
+                type="tel"
+                required
+                value={parentPhoneNumber}
+                onChange={(e) => setParentPhoneNumber(e.target.value)}
+                onBlur={() => setParentPhoneNumber((prev) => normalizePhoneNumber(prev))}
+                placeholder="08xxxxxxxxxx"
+                className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm font-mono tabular-nums text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+              />
+            </div>
+          </div>
+
+          {/* Asal Sekolah & Kelas */}
+          <div
+            className={`grid gap-4 ${
+              embedded ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-3'
+            }`}
+          >
+            <div className={embedded ? '' : 'sm:col-span-2'}>
+              <label
+                htmlFor="onboard-school"
+                className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
+              >
+                Asal Sekolah <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+              </label>
+              <input
+                id="onboard-school"
+                type="text"
+                required
+                value={schoolOrigin}
+                onChange={(e) => setSchoolOrigin(e.target.value.toUpperCase())}
+                placeholder="CONTOH: SD NEGERI 01"
+                className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm uppercase text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="onboard-class"
+                className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
+              >
+                Kelas <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+              </label>
+              <select
+                id="onboard-class"
+                required
+                value={gradeClass}
+                onChange={(e) => setGradeClass(e.target.value)}
+                className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm text-[#1E293B] dark:text-[#E3E3E3] focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+              >
+                <option value="">PILIH KELAS</option>
+                {['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'].map(
+                  (roman) => (
+                    <option key={roman} value={roman}>
+                      {roman}
+                    </option>
+                  )
+                )}
+              </select>
+            </div>
+          </div>
+
+          {/* Alamat Wilayah Berjenjang (Provinsi -> Kab/Kota -> Kecamatan -> Kelurahan/Desa) */}
+          <div className="space-y-2 pt-1">
+            <p className="text-xs font-semibold text-slate-600 dark:text-neutral-300">
+              Alamat Wilayah Berjenjang <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+            </p>
+            <CascadedAddressFields
+              idPrefix="onboard"
+              uppercase
+              singleColumn={embedded}
+              value={structuredAddress}
+              onChange={(nextAddr, formatted) => {
+                setStructuredAddress(nextAddr);
+                setAddress(formatted);
+              }}
+            />
+          </div>
+
+          {/* Alamat Email & Nomor HP */}
+          <div
+            className={`grid gap-4 ${
+              embedded ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
+            }`}
+          >
+            <div>
+              <label
+                htmlFor="onboard-email"
+                className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
+              >
+                Alamat Email (Google) <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+              </label>
+              {isEmailLocked ? (
+                <>
                   <input
                     id="onboard-email"
                     type="email"
-                    required
-                    value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="nama.siswa@gmail.com"
-                    className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                    readOnly
+                    value={verifiedEmail}
+                    className="w-full h-11 px-4 rounded-xl bg-slate-100 dark:bg-[#131314]/80 border border-slate-200 dark:border-white/10 text-sm text-slate-700 dark:text-neutral-200 cursor-not-allowed focus:outline-none"
                   />
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="onboard-phone"
-                  className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
-                >
-                  Nomor HP / WhatsApp <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
-                </label>
+                  <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
+                    Terisi otomatis dari akun Google saat masuk.
+                  </p>
+                </>
+              ) : (
                 <input
-                  id="onboard-phone"
-                  type="tel"
+                  id="onboard-email"
+                  type="email"
                   required
-                  value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value)}
-                  onBlur={() => setPhoneNumber((prev) => normalizePhoneNumber(prev))}
-                  placeholder="081234567890"
-                  className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm font-mono tabular-nums text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="nama.siswa@gmail.com"
+                  className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
                 />
-              </div>
+              )}
             </div>
+
+            <div>
+              <label
+                htmlFor="onboard-phone"
+                className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
+              >
+                Nomor HP / WhatsApp <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+              </label>
+              <input
+                id="onboard-phone"
+                type="tel"
+                required
+                value={phoneNumber}
+                onChange={(e) => setPhoneNumber(e.target.value)}
+                onBlur={() => setPhoneNumber((prev) => normalizePhoneNumber(prev))}
+                placeholder="081234567890"
+                className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm font-mono tabular-nums text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+              />
+            </div>
+          </div>
+
+          {/* Upload Passfoto Siswa (Diletakkan setelah Alamat Email & Nomor HP) */}
+          <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-[#131314] p-4 sm:p-5">
+            <PassfotoPicker
+              photoDataUrl={photoDataUrl}
+              onChange={setPhotoDataUrl}
+            />
           </div>
         </div>
 
@@ -820,7 +836,11 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
             {/* Rekening Transfer & Upload Bukti Transfer (Muncul setelah centang biaya langganan) */}
             {agreedMonthlyFee && (
               <div className="mt-2 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/10 p-4 sm:p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-white/[0.07]">
+                <div
+                  className={`flex justify-between gap-3 pb-3 border-b border-slate-100 dark:border-white/[0.07] ${
+                    embedded ? 'flex-col' : 'flex-col sm:flex-row sm:items-center'
+                  }`}
+                >
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500">
                       {learningMode

@@ -117,7 +117,7 @@ export const PassfotoPicker: React.FC<PassfotoPickerProps> = ({
         </span>
       </label>
 
-      <div className="w-full max-w-[230px] aspect-[3/4] rounded-2xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#131314] overflow-hidden flex flex-col items-center justify-center relative">
+      <div className="w-44 aspect-[3/4] rounded-2xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#131314] overflow-hidden flex flex-col items-center justify-center relative">
         {photoDataUrl ? (
           <img
             src={photoDataUrl}
@@ -126,35 +126,21 @@ export const PassfotoPicker: React.FC<PassfotoPickerProps> = ({
             className="w-full h-full object-cover"
           />
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center gap-3 px-4 text-center">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="w-full h-full flex flex-col items-center justify-center gap-2.5 px-4 text-center hover:bg-slate-100/70 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+          >
             <Camera className="w-7 h-7 text-slate-400 dark:text-neutral-500" />
-            <div className="space-y-0.5">
-              <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-slate-600 dark:text-neutral-300">
                 Unggah Passfoto
               </p>
-              <p className="text-[11px] text-slate-400 dark:text-neutral-600">
+              <p className="text-[11px] text-slate-400 dark:text-neutral-500">
                 JPG / PNG · Rasio 3×4
               </p>
             </div>
-            <div className="w-full space-y-1.5 pt-1">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full h-8 px-3 rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 text-[11px] font-semibold text-slate-700 dark:text-neutral-200 hover:border-slate-300 dark:hover:border-white/25 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Upload className="w-3 h-3" />
-                <span>Dari Perangkat</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenDriveModal}
-                className="w-full h-8 px-3 rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 text-[11px] font-semibold text-[#C81E1E] dark:text-[#E5B94C] hover:border-[#C81E1E]/40 dark:hover:border-[#E5B94C]/40 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <HardDrive className="w-3 h-3" />
-                <span>Dari Google Drive</span>
-              </button>
-            </div>
-          </div>
+          </button>
         )}
       </div>
 
@@ -166,7 +152,7 @@ export const PassfotoPicker: React.FC<PassfotoPickerProps> = ({
         className="hidden"
       />
 
-      <div className="flex items-center gap-2 max-w-[230px]">
+      <div className="flex flex-wrap items-center gap-2 max-w-[260px]">
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}

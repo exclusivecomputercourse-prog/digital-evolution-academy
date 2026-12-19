@@ -193,6 +193,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
     setSelectedStudentId(stu.id);
     setSelectedBatch(stu.batch);
     setEmailInput(stu.email ?? '');
+    setPinInput('');
+    setConfirmPinInput('');
     setErrorMessage(null);
     setIsRejectedStudentAttempt(false);
   };
@@ -561,7 +563,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         {hidePortalTabs && (
           <p className="mb-5 text-xs text-slate-500 dark:text-neutral-400">
             {portalMode === 'active-student' && simpleEmailPinMode
-              ? 'Masukkan Email siswa yang terdaftar. Jika belum memiliki PIN, buat PIN 6 angka terlebih dahulu lalu Sign In.'
+              ? 'Pilih foto atau nama siswa agar Email terisi otomatis (atau ketik Email terdaftar), lalu buat atau masukkan PIN 6 angka dan tekan Sign In.'
               : portalMode === 'applicant'
                 ? registrationLocked
                   ? 'Pendaftaran baru sedang ditutup sementara oleh Mentor/Owner.'
@@ -569,6 +571,99 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 : ''}
           </p>
         )}
+
+        {/* Pilihan Foto / Nama Siswa Aktif (Dipakai bersama oleh Mode Simpel /public & Mode Lengkap /) */}
+        {portalMode === 'active-student' &&
+          (selectedStudent ? (
+            <div className="mb-5 p-4 rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                {selectedStudent.photoDataUrl ? (
+                  <img
+                    src={selectedStudent.photoDataUrl}
+                    alt={`Foto ${selectedStudent.name}`}
+                    className="w-12 h-12 rounded-xl object-cover border border-slate-200 dark:border-white/15 shrink-0"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-xl bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 border border-[#C81E1E]/25 dark:border-[#E5B94C]/30 flex items-center justify-center font-bold text-sm text-[#B91C1C] dark:text-[#E5B94C] shrink-0">
+                    {getInitials(selectedStudent.name)}
+                  </div>
+                )}
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-sm font-bold text-[#1E293B] dark:text-white truncate">
+                    {selectedStudent.name}
+                  </p>
+                  <p className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 truncate">
+                    {simpleEmailPinMode
+                      ? selectedStudent.studentCode
+                      : `${selectedStudent.studentCode} · Batch ${selectedStudent.batch}`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedStudentId(null);
+                  setEmailInput('');
+                  setPinInput('');
+                  setConfirmPinInput('');
+                  setErrorMessage(null);
+                }}
+                className="h-8 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-[11px] font-semibold text-slate-600 dark:text-neutral-300 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] cursor-pointer shrink-0"
+              >
+                Ganti Siswa
+              </button>
+            </div>
+          ) : (
+            students.length > 0 && (
+              <div className="mb-5 p-4 rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-600 dark:text-neutral-300 inline-flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
+                    <span>Pilih Foto / Nama Siswa ({students.length})</span>
+                  </span>
+                  <input
+                    type="search"
+                    value={studentPickerQuery}
+                    onChange={(e) => setStudentPickerQuery(e.target.value)}
+                    placeholder="Cari nama..."
+                    className="w-32 sm:w-36 h-7 px-2.5 rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 text-[11px] text-[#1E293B] dark:text-white focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                  />
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-44 overflow-y-auto pr-1">
+                  {filteredPickerStudents.map((stu) => (
+                    <button
+                      key={stu.id}
+                      type="button"
+                      onClick={() => handleSelectStudentCard(stu)}
+                      className="p-2 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/10 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] flex items-center gap-2 text-left transition-colors cursor-pointer min-w-0"
+                    >
+                      {stu.photoDataUrl ? (
+                        <img
+                          src={stu.photoDataUrl}
+                          alt={stu.name}
+                          className="w-8 h-8 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-white/10"
+                        />
+                      ) : (
+                        <span className="w-8 h-8 rounded-lg bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 text-[10px] font-bold text-[#B91C1C] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
+                          {getInitials(stu.name)}
+                        </span>
+                      )}
+                      <span className="min-w-0">
+                        <span className="block text-[11px] font-semibold text-[#1E293B] dark:text-white truncate">
+                          {stu.name}
+                        </span>
+                        <span className="block text-[10px] font-mono text-slate-400 dark:text-neutral-500">
+                          {simpleEmailPinMode
+                            ? stu.studentCode
+                            : `Batch ${stu.batch}`}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
+          ))}
 
         {/* MODE 1: SISWA AKTIF */}
         {portalMode === 'active-student' && simpleEmailPinMode && (
@@ -599,7 +694,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   autoComplete="email"
                   value={emailInput}
                   onChange={(e) => {
-                    setEmailInput(e.target.value);
+                    const val = e.target.value;
+                    setEmailInput(val);
+                    const trimmed = val.trim().toLowerCase();
+                    const autoMatched = students.find(
+                      (s) => s.email.trim().toLowerCase() === trimmed
+                    );
+                    setSelectedStudentId(autoMatched ? autoMatched.id : null);
                     if (errorMessage) {
                       setErrorMessage(null);
                       setIsRejectedStudentAttempt(false);
@@ -717,95 +818,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </form>
         )}
 
-        {/* MODE 1B: SISWA AKTIF LENGKAP (Pilih Foto/Nama -> Batch -> Email -> PIN Modal) */}
+        {/* MODE 1B: SISWA AKTIF LENGKAP (Batch -> Email -> PIN Modal) */}
         {portalMode === 'active-student' && !simpleEmailPinMode && (
           <>
-            {/* Pilihan Foto / Nama Siswa Aktif */}
-            {selectedStudent ? (
-              <div className="mb-5 p-4 rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  {selectedStudent.photoDataUrl ? (
-                    <img
-                      src={selectedStudent.photoDataUrl}
-                      alt={`Foto ${selectedStudent.name}`}
-                      className="w-12 h-12 rounded-xl object-cover border border-slate-200 dark:border-white/15 shrink-0"
-                    />
-                  ) : (
-                    <div className="w-12 h-12 rounded-xl bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 border border-[#C81E1E]/25 dark:border-[#E5B94C]/30 flex items-center justify-center font-bold text-sm text-[#B91C1C] dark:text-[#E5B94C] shrink-0">
-                      {getInitials(selectedStudent.name)}
-                    </div>
-                  )}
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="text-sm font-bold text-[#1E293B] dark:text-white truncate">
-                      {selectedStudent.name}
-                    </p>
-                    <p className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 truncate">
-                      {selectedStudent.studentCode} · Batch {selectedStudent.batch}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedStudentId(null);
-                    setEmailInput('');
-                    setErrorMessage(null);
-                  }}
-                  className="h-8 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-[11px] font-semibold text-slate-600 dark:text-neutral-300 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] cursor-pointer shrink-0"
-                >
-                  Ganti Siswa
-                </button>
-              </div>
-            ) : (
-              students.length > 0 && (
-                <div className="mb-5 p-4 rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-600 dark:text-neutral-300 inline-flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
-                      <span>Pilih Foto / Nama Siswa ({students.length})</span>
-                    </span>
-                    <input
-                      type="search"
-                      value={studentPickerQuery}
-                      onChange={(e) => setStudentPickerQuery(e.target.value)}
-                      placeholder="Cari nama..."
-                      className="w-32 sm:w-36 h-7 px-2.5 rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 text-[11px] text-[#1E293B] dark:text-white focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-44 overflow-y-auto pr-1">
-                    {filteredPickerStudents.map((stu) => (
-                      <button
-                        key={stu.id}
-                        type="button"
-                        onClick={() => handleSelectStudentCard(stu)}
-                        className="p-2 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/10 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] flex items-center gap-2 text-left transition-colors cursor-pointer min-w-0"
-                      >
-                        {stu.photoDataUrl ? (
-                          <img
-                            src={stu.photoDataUrl}
-                            alt={stu.name}
-                            className="w-8 h-8 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-white/10"
-                          />
-                        ) : (
-                          <span className="w-8 h-8 rounded-lg bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 text-[10px] font-bold text-[#B91C1C] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
-                            {getInitials(stu.name)}
-                          </span>
-                        )}
-                        <span className="min-w-0">
-                          <span className="block text-[11px] font-semibold text-[#1E293B] dark:text-white truncate">
-                            {stu.name}
-                          </span>
-                          <span className="block text-[10px] font-mono text-slate-400 dark:text-neutral-500">
-                            Batch {stu.batch}
-                          </span>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )
-            )}
-
             <div className="mb-6 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-slate-500 dark:text-neutral-400">

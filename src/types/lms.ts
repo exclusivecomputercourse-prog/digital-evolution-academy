@@ -187,11 +187,18 @@ export interface WorkspaceAppItem {
   appUrl: string;
 }
 
-export type DigitalBookMenu = 'smp' | 'sma' | 'umum';
+export type DigitalBookMenu = 'sd' | 'smp' | 'sma' | 'umum';
+
+export type DigitalBookTrack =
+  | 'wajib'
+  | 'keagamaan'
+  | 'peminatan'
+  | 'pengayaan';
 
 export interface DigitalBookItem {
   id: string;
   menu: DigitalBookMenu;
+  track?: DigitalBookTrack;
   title: string;
   subjectOrCategory: string;
   gradeOrTag: string;

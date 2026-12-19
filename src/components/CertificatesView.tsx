@@ -39,6 +39,7 @@ interface CertificatesViewProps {
     studentId: string,
     photoDataUrl: string | undefined
   ) => void;
+  compactMobile?: boolean;
 }
 
 const DEMO_FALLBACK_STUDENT: StudentRecord = {
@@ -92,6 +93,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   currentStudent,
   allStudents,
   onUpdateStudentPhoto,
+  compactMobile = false,
 }) => {
   const ktsPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const isExclusiveTester =
@@ -274,24 +276,36 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   };
 
   return (
-    <div className="space-y-8">
+    <div className={compactMobile ? 'space-y-4' : 'space-y-8'}>
       {/* Header Card */}
-      <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 sm:p-8 space-y-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <section
+        className={`bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] space-y-5 ${
+          compactMobile ? 'p-4' : 'p-6 sm:p-8 space-y-6'
+        }`}
+      >
+        <div
+          className={`flex justify-between gap-4 ${
+            compactMobile ? 'flex-col' : 'flex-col lg:flex-row lg:items-center gap-6'
+          }`}
+        >
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#C81E1E]/[0.09] dark:bg-[#E5B94C]/[0.15] text-[#B91C1C] dark:text-[#E5B94C]">
               <Award className="w-3.5 h-3.5" />
               <span>Koleksi Badge &amp; Sertifikat Otomatis (Level 0–10)</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white">
+            <h1
+              className={`font-bold tracking-tight text-[#1E293B] dark:text-white ${
+                compactMobile ? 'text-lg' : 'text-2xl sm:text-3xl'
+              }`}
+            >
               Badge Level &amp; Sertifikat Siswa
             </h1>
-            <p className="text-sm text-slate-500 dark:text-neutral-400 max-w-2xl">
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 max-w-2xl">
               Setiap level (Level 0–10) yang lulus verifikasi mentor (≥ {PASSING_SCORE_THRESHOLD}%) otomatis membuka lencana badge level dan menerbitkan sertifikat resmi siap unduh.
             </p>
           </div>
 
-          <div className="px-5 py-3.5 rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.08] shrink-0">
+          <div className="px-4 py-3 rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.08] shrink-0">
             <p className="text-[11px] font-medium text-slate-500 dark:text-neutral-400">
               Badge &amp; Sertifikat Terbuka
             </p>
@@ -356,26 +370,46 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
         <div className="space-y-6">
           {/* Kartu Tanda Siswa (KTS / KTM Digital) */}
           {ktsData && targetStudent && (
-            <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 sm:p-7 space-y-5">
+            <section
+              className={`bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] space-y-4 ${
+                compactMobile ? 'p-4' : 'p-6 sm:p-7 space-y-5'
+              }`}
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D274A] dark:text-[#E5B94C]">
                     <IdCard className="w-4 h-4" />
                     <span>Kartu Tanda Siswa (KTS / KTM) Digital</span>
                   </div>
-                  <h2 className="text-lg font-bold text-[#1E293B] dark:text-white">
+                  <h2 className="text-base sm:text-lg font-bold text-[#1E293B] dark:text-white">
                     Kartu Identitas &amp; Nomor Induk Siswa
                   </h2>
                 </div>
               </div>
 
-              <div className="flex flex-col lg:flex-row items-center lg:items-start gap-7">
-                <div className="shrink-0">
+              <div
+                className={`flex items-center gap-5 ${
+                  compactMobile
+                    ? 'flex-col'
+                    : 'flex-col lg:flex-row lg:items-start gap-7'
+                }`}
+              >
+                <div
+                  className={
+                    compactMobile
+                      ? 'w-full overflow-x-auto flex justify-center'
+                      : 'shrink-0'
+                  }
+                >
                   <KtsCardPreview student={ktsData} />
                 </div>
 
-                <div className="flex-1 w-full space-y-5">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="flex-1 w-full space-y-4">
+                  <div
+                    className={`grid gap-3 ${
+                      compactMobile ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
+                    }`}
+                  >
                     <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.07]">
                       <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
                         Nomor Induk (Akses PC Lab)
@@ -466,11 +500,15 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
           )}
 
           {/* Koleksi Badge Unik Level 0–10 */}
-          <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 space-y-4">
+          <section
+            className={`bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] space-y-4 ${
+              compactMobile ? 'p-4' : 'p-6'
+            }`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#C48A14] dark:text-[#E5B94C]" />
-                <h2 className="text-base font-bold text-[#1E293B] dark:text-white">
+                <h2 className="text-sm sm:text-base font-bold text-[#1E293B] dark:text-white">
                   Koleksi Badge Level (Level 0 – Level 10)
                 </h2>
               </div>
@@ -479,7 +517,13 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+            <div
+              className={`grid gap-2.5 ${
+                compactMobile
+                  ? 'grid-cols-2'
+                  : 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3'
+              }`}
+            >
               {certificateEntries.map(({ levelMeta, isUnlocked, isInProgress, score }) => (
                 <div
                   key={`badge-${levelMeta.id}`}
@@ -554,7 +598,9 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
           {/* 11-Level Certificate Grid */}
           <section
             aria-label="Daftar Sertifikat Level 0 sampai 10"
-            className="grid grid-cols-1 md:grid-cols-2 gap-4"
+            className={`grid gap-3.5 ${
+              compactMobile ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2 gap-4'
+            }`}
           >
           {certificateEntries.map(
             ({ levelMeta, isUnlocked, isInProgress, score, statusLabel }) => (

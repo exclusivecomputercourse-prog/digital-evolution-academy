@@ -1,35 +1,49 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   Award,
-  BookMarked,
-  BookOpen,
   Bookmark,
-  Building2,
+  Briefcase,
   CalendarClock,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
-  Compass,
   ExternalLink,
-  Gamepad2,
+  GraduationCap,
+  Heart,
   Info,
-  Languages,
   Lightbulb,
-  LogIn,
   LogOut,
   Mail,
   MessageCircle,
   MessageSquare,
   Radio,
   Send,
-  ShieldCheck,
   Smartphone,
   Sparkles,
-  UserCheck,
-  UserPlus,
   Users,
   X,
 } from 'lucide-react';
+import {
+  HdBookIcon,
+  HdCertIcon,
+  HdChatRoomIcon,
+  HdEnglishIcon,
+  HdFacilityIcon,
+  HdForumIcon,
+  HdGameIcon,
+  HdInfoIcon,
+  HdLibraryIcon,
+  HdLoginIcon,
+  HdMentorIcon,
+  HdOwnerIcon,
+  HdProfileIcon,
+  HdRegisterIcon,
+  HdScheduleIcon,
+  HdStudentsIcon,
+  HdTipsIcon,
+  HdVisionIcon,
+} from './PublicHdIcons';
 import {
   ACADEMY_CONTACT,
   BRAND_INFO,
@@ -53,6 +67,8 @@ import {
   ThemeMode,
 } from '../types/lms';
 import { ThemeToggle } from './ThemeToggle';
+import { resolveSpotlightForTimestamp } from '../utils/spotlightRotation';
+import { inferBookMenuFromGradeClass } from '../data/libraryData';
 
 const ParentsPortalView = lazy(() =>
   import('./ParentsPortalView').then((m) => ({ default: m.ParentsPortalView }))
@@ -120,6 +136,7 @@ interface PublicPortalViewProps {
   user: AuthUser | null;
   currentLabStudent: StudentRecord | null;
   chatMessages: ChatRoomMessage[];
+  forumOrtuMessages: ChatRoomMessage[];
   theme: ThemeMode;
   allowNewRegistration: boolean;
   registrationLocked: boolean;
@@ -139,23 +156,12 @@ interface PublicPortalViewProps {
   onSendChatMessage: (roomId: string, text: string) => void;
   onDeleteChatMessage: (messageId: string) => void;
   onClearChatRoom: (roomId: string) => void;
+  onSubmitForumOrtuMessage: (input: {
+    parentName: string;
+    topic: string;
+    message: string;
+  }) => Promise<void> | void;
   onGoToLabRoot: () => void;
-}
-
-const WEEKLY_CHARACTER_TRAITS = [
-  'Siswi yang cakap, cepat mengerti, murah senyum dan tepat waktu.',
-  'Tekun berlatih, teliti mengerjakan tugas, dan aktif membantu teman di lab.',
-  'Disiplin waktu, antusias belajar teknologi baru, dan konsisten dalam praktik.',
-  'Kreatif, ramah dalam bekerja sama, dan selalu menyelesaikan misi tepat waktu.',
-];
-
-// Anchor epoch so index 0 maps to current week (2026-12-14) and rotates every 7 days
-const WEEKLY_ROTATION_ANCHOR_MS = Date.UTC(2026, 11, 14, 0, 0, 0);
-const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
-function getCurrentRotationWeekIndex(): number {
-  const diff = Math.max(0, Date.now() - WEEKLY_ROTATION_ANCHOR_MS);
-  return Math.floor(diff / ONE_WEEK_MS);
 }
 
 function getInitials(name: string): string {
@@ -167,17 +173,6 @@ function getInitials(name: string): string {
     .join('');
 }
 
-function formatDisplayStudentName(rawName: string): string {
-  const upper = rawName.trim().toUpperCase();
-  if (upper.startsWith('ALLYSHYA')) {
-    return 'Alysa';
-  }
-  return rawName
-    .trim()
-    .toLowerCase()
-    .replace(/\b\w/g, (ch) => ch.toUpperCase());
-}
-
 export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
   students,
   applicantsCount,
@@ -186,6 +181,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
   user,
   currentLabStudent,
   chatMessages,
+  forumOrtuMessages,
   theme,
   allowNewRegistration,
   registrationLocked,
@@ -200,14 +196,18 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
   onSendChatMessage,
   onDeleteChatMessage,
   onClearChatRoom,
+  onSubmitForumOrtuMessage,
   onGoToLabRoot,
 }) => {
   const [subView, setSubView] = useState<PublicSubView>('home');
   const [newsSlideIdx, setNewsSlideIdx] = useState(0);
   const [isNewsPaused, setIsNewsPaused] = useState(false);
   const [newsTouchX, setNewsTouchX] = useState<number | null>(null);
+  const [forumParentName, setForumParentName] = useState<string>('');
   const [forumTopic, setForumTopic] = useState<string>('Perkembangan Belajar Anak');
   const [forumMessage, setForumMessage] = useState<string>('');
+  const [forumSentNotice, setForumSentNotice] = useState<string | null>(null);
+  const [forumSubmitting, setForumSubmitting] = useState(false);
   const [installPromptEvent, setInstallPromptEvent] = useState<
     (Event & { prompt: () => Promise<void> }) | null
   >(() =>
@@ -259,31 +259,10 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
     return Array.from(seen.values());
   }, [students]);
 
-  const weeklySpotlight = useMemo(() => {
-    const weekIdx = getCurrentRotationWeekIndex();
-    if (uniqueStudents.length === 0) {
-      return {
-        name: 'Alysa',
-        description: WEEKLY_CHARACTER_TRAITS[0],
-        photoDataUrl: undefined as string | undefined,
-      };
-    }
-
-    const ordered = [...uniqueStudents].sort((a, b) => {
-      const aIsAlysa = a.name.toUpperCase().includes('ALLYSHYA') ? 0 : 1;
-      const bIsAlysa = b.name.toUpperCase().includes('ALLYSHYA') ? 0 : 1;
-      if (aIsAlysa !== bIsAlysa) return aIsAlysa - bIsAlysa;
-      return a.studentCode.localeCompare(b.studentCode);
-    });
-
-    const picked = ordered[weekIdx % ordered.length];
-    return {
-      name: formatDisplayStudentName(picked.name),
-      description:
-        WEEKLY_CHARACTER_TRAITS[weekIdx % WEEKLY_CHARACTER_TRAITS.length],
-      photoDataUrl: picked.photoDataUrl,
-    };
-  }, [uniqueStudents]);
+  const weeklySpotlight = useMemo(
+    () => resolveSpotlightForTimestamp(uniqueStudents, Date.now()),
+    [uniqueStudents]
+  );
 
   const quotaStats = useMemo(
     () => getRegistrationQuotaStats(applicantsCount, students.length),
@@ -302,7 +281,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
           : `Kuota Terbatas! ${quotaStats.used} dari ${quotaStats.max} Kuota Terisi`,
         body: quotaStats.isFull
           ? 'Kuota gelombang saat ini sudah penuh. Pendaftar baru otomatis masuk daftar antrian.'
-          : `Tersisa ${quotaStats.remaining} kursi siswa baru (Online Rp 50.000/bln · Offline Rp 100.000/bln)`,
+          : `Tersisa ${quotaStats.remaining} kursi siswa baru`,
       },
       {
         id: 'news-schedule',
@@ -351,8 +330,8 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       id: 'login-siswa',
       label: 'Log In Siswa Aktif',
       badge: user?.role === 'student' ? 'AKTIF' : undefined,
-      icon: LogIn,
-      gradient: 'from-[#34C759] to-[#1E9E42]',
+      icon: HdLoginIcon,
+      gradient: 'from-[#34C759] to-[#15803D]',
       onClick: () =>
         user && user.role === 'student'
           ? openSubView('student-menu')
@@ -364,79 +343,79 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       badge: quotaStats.isFull
         ? 'ANTRIAN'
         : `SISA ${quotaStats.remaining}`,
-      icon: UserPlus,
-      gradient: 'from-[#2B82FF] to-[#155AD0]',
+      icon: HdRegisterIcon,
+      gradient: 'from-[#38BDF8] to-[#1D4ED8]',
       onClick: () => openSubView('pendaftaran'),
     },
     {
       id: 'profil',
       label: 'Profil',
-      icon: UserCheck,
-      gradient: 'from-[#9A5BFF] to-[#6B32D6]',
+      icon: HdProfileIcon,
+      gradient: 'from-[#A855F7] to-[#6D28D9]',
       onClick: () => openSubView('profil'),
     },
     {
       id: 'owner',
       label: 'Owner',
-      icon: ShieldCheck,
-      gradient: 'from-[#F5A623] to-[#C87D0A]',
+      icon: HdOwnerIcon,
+      gradient: 'from-[#F59E0B] to-[#B45309]',
       onClick: () => openSubView('owner'),
     },
     {
       id: 'mentor',
       label: 'Mentor',
-      icon: Users,
-      gradient: 'from-[#29B6C8] to-[#178191]',
+      icon: HdMentorIcon,
+      gradient: 'from-[#2DD4BF] to-[#0F766E]',
       onClick: () => openSubView('mentor'),
     },
     {
       id: 'daftar-siswa',
       label: 'Daftar Siswa',
       badge: uniqueStudents.length > 0 ? String(uniqueStudents.length) : undefined,
-      icon: Users,
-      gradient: 'from-[#28B7E8] to-[#0D84B8]',
+      icon: HdStudentsIcon,
+      gradient: 'from-[#38BDF8] to-[#0369A1]',
       onClick: () => openSubView('daftar-siswa'),
     },
     {
       id: 'info',
       label: 'Info',
-      icon: Info,
-      gradient: 'from-[#FF375F] to-[#D11D42]',
+      icon: HdInfoIcon,
+      gradient: 'from-[#FB7185] to-[#BE123C]',
       onClick: () => openSubView('info'),
     },
     {
       id: 'visi-misi',
       label: 'Visi & Misi',
-      icon: Compass,
-      gradient: 'from-[#C81E1E] to-[#E5A93B]',
+      icon: HdVisionIcon,
+      gradient: 'from-[#EF4444] to-[#D97706]',
       onClick: () => openSubView('visi-misi'),
     },
     {
       id: 'tips',
       label: 'Tips',
-      icon: Lightbulb,
-      gradient: 'from-[#FFD60A] to-[#F59E0B]',
+      icon: HdTipsIcon,
+      gradient: 'from-[#FACC15] to-[#EA580C]',
       onClick: () => openSubView('tips'),
     },
     {
       id: 'forum-ortu',
       label: 'Forum Ortu',
-      icon: MessageSquare,
-      gradient: 'from-[#10B981] to-[#047857]',
+      icon: HdForumIcon,
+      gradient: 'from-[#34D399] to-[#047857]',
       onClick: () => openSubView('forum-ortu'),
     },
     {
       id: 'fasilitas',
       label: 'Fasilitas',
-      icon: Building2,
-      gradient: 'from-[#3B82F6] to-[#1D4ED8]',
+      icon: HdFacilityIcon,
+      gradient: 'from-[#60A5FA] to-[#1D4ED8]',
       onClick: () => openSubView('fasilitas'),
     },
     {
       id: 'jadwal',
       label: 'Jadwal',
-      icon: CalendarClock,
-      gradient: 'from-[#6366F1] to-[#4338CA]',
+      icon: HdScheduleIcon,
+      gradient: 'from-[#818CF8] to-[#4338CA]',
       onClick: () => openSubView('jadwal'),
     },
   ];
@@ -493,46 +472,46 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       badge: currentLabStudent?.gameProgress?.highestLevelCompleted
         ? `L${currentLabStudent.gameProgress.highestLevelCompleted}`
         : undefined,
-      icon: Gamepad2,
-      gradient: 'from-[#8B5CF6] to-[#6D28D9]',
+      icon: HdGameIcon,
+      gradient: 'from-[#8B5CF6] to-[#5B21B6]',
     },
     {
       id: 'student-buku',
       label: 'Buku',
-      icon: BookOpen,
-      gradient: 'from-[#F59E0B] to-[#D97706]',
+      icon: HdBookIcon,
+      gradient: 'from-[#F59E0B] to-[#B45309]',
     },
     {
       id: 'student-english',
       label: 'English',
-      icon: Languages,
-      gradient: 'from-[#10B981] to-[#059669]',
+      icon: HdEnglishIcon,
+      gradient: 'from-[#10B981] to-[#047857]',
     },
     {
       id: 'student-library',
       label: 'Digital Library',
-      icon: BookMarked,
-      gradient: 'from-[#3B82F6] to-[#1D4ED8]',
+      icon: HdLibraryIcon,
+      gradient: 'from-[#3B82F6] to-[#1E40AF]',
     },
     {
       id: 'student-jadwal',
       label: 'Jadwal',
-      icon: CalendarClock,
-      gradient: 'from-[#6366F1] to-[#4338CA]',
+      icon: HdScheduleIcon,
+      gradient: 'from-[#6366F1] to-[#3730A3]',
     },
     {
       id: 'student-certificates',
       label: 'Badge & Sertifikat',
       badge: currentLabStudent ? `L${currentLabStudent.level}` : undefined,
-      icon: Award,
-      gradient: 'from-[#E5B94C] to-[#B45309]',
+      icon: HdCertIcon,
+      gradient: 'from-[#F59E0B] to-[#92400E]',
     },
     {
       id: 'student-chat',
       label: 'Chat Room',
       badge: chatMessages.length > 0 ? String(chatMessages.length) : undefined,
-      icon: MessageSquare,
-      gradient: 'from-[#06B6D4] to-[#0284C7]',
+      icon: HdChatRoomIcon,
+      gradient: 'from-[#06B6D4] to-[#0369A1]',
     },
   ];
 
@@ -565,11 +544,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       {/* SUB-VIEW STICKY BAR (ONLY SHOWN WHEN INSIDE A MENU) */}
       {subView !== 'home' && (
         <header className="sticky top-0 z-40 border-b border-black/[0.08] dark:border-white/[0.10] bg-white/80 dark:bg-[#0D141E]/85 backdrop-blur-xl">
-          <div
-            className={`${
-              isStudentToolSubView ? 'max-w-5xl' : 'max-w-md'
-            } mx-auto px-4 h-14 flex items-center justify-between gap-2`}
-          >
+          <div className="max-w-md mx-auto px-4 h-14 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() =>
@@ -594,9 +569,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
 
       {/* MAIN iOS MOBILE CANVAS */}
       <main
-        className={`${
-          isStudentToolSubView ? 'max-w-5xl' : 'max-w-[430px]'
-        } mx-auto px-3.5 ${
+        className={`max-w-[430px] mx-auto px-3.5 ${
           subView === 'home'
             ? 'pt-2.5 pb-4 flex flex-col gap-2.5'
             : 'pt-4 space-y-3.5'
@@ -604,9 +577,21 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
       >
         {subView === 'home' && (
           <>
-            {/* 1. NAMA DAN LOGO IDS + SMALL FLOATING CONTROLS */}
-            <header className="relative flex flex-col items-center text-center pt-0.5 shrink-0">
-              <div className="absolute right-0 top-0 flex items-center gap-0.5">
+            {/* 1. NAMA DAN LOGO IDS BARU TRANSPARAN (SESUAI TEMA LIGHT/DARK) */}
+            <header className="flex items-center justify-between gap-2 pt-0.5 shrink-0">
+              <div className="flex-1 min-w-0 flex items-center justify-start">
+                <img
+                  src={
+                    theme === 'dark'
+                      ? '/logo-ids-baru-dark.png'
+                      : '/logo-ids-baru-light.png'
+                  }
+                  alt={`${BRAND_INFO.fullName} — ${BRAND_INFO.tagline}`}
+                  className="h-11 sm:h-12 w-auto max-w-full object-contain block"
+                />
+              </div>
+
+              <div className="flex items-center gap-0.5 shrink-0">
                 {!isStandalone && (
                   <button
                     type="button"
@@ -620,67 +605,149 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                 )}
                 <ThemeToggle theme={theme} onToggle={onToggleTheme} />
               </div>
-
-              <div className="flex items-center gap-2 pr-14 sm:pr-0">
-                <img
-                  src={
-                    theme === 'dark'
-                      ? '/ids-symbol-dark.png'
-                      : '/ids-symbol-light.png'
-                  }
-                  alt="Logo IDS Lab"
-                  className="h-5 w-auto object-contain shrink-0"
-                />
-                <span className="text-sm font-extrabold tracking-tight text-[#1C1C1E] dark:text-white">
-                  {BRAND_INFO.fullName}
-                </span>
-              </div>
-              <p className="text-[10px] text-[#6E6E73] dark:text-slate-400">
-                {BRAND_INFO.tagline}
-              </p>
             </header>
 
-            {/* 2. AREA PROFIL SISWA FULL-BLEED PHOTO CARD (NAMA & URAIAN DI DALAM FOTO) */}
+            {/* 2. AREA PROFIL SISWA (AUTO-RANDOM 3 HARI SEKALI + TEMA & KATA BERBEDA) */}
             <section
-              aria-label="Profil Siswa Minggu Ini"
-              className="relative overflow-hidden rounded-[24px] border border-black/[0.08] dark:border-white/[0.16] shadow-[0_14px_34px_rgba(0,0,0,0.14)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.58)] h-[260px] sm:h-[280px] flex flex-col justify-end shrink-0 bg-[#0D1622]"
+              aria-label="Profil Siswa"
+              className={`relative overflow-hidden rounded-[24px] bg-gradient-to-br ${weeklySpotlight.theme.gradientClass} border border-white/20 ${weeklySpotlight.theme.shadowClass} px-4 py-4 sm:px-5 sm:py-5 shrink-0 transition-all duration-300`}
             >
-              {weeklySpotlight.photoDataUrl ? (
-                <img
-                  src={weeklySpotlight.photoDataUrl}
-                  alt={weeklySpotlight.name}
-                  className="absolute inset-0 w-full h-full object-cover object-[50%_46%]"
-                />
-              ) : (
-                <div className="absolute inset-0 bg-gradient-to-br from-[#007AFF] to-[#5856D6] flex items-center justify-center text-5xl font-extrabold text-white/90">
-                  {getInitials(weeklySpotlight.name)}
-                </div>
-              )}
-
-              {/* Gradient scrim halus di area bawah saja agar wajah di atas tetap cerah & jelas */}
-              <div
+              {/* Dekorasi Garis Lengkung */}
+              <svg
+                viewBox="0 0 400 180"
+                fill="none"
                 aria-hidden="true"
-                className="absolute inset-x-0 bottom-0 h-[48%] bg-gradient-to-t from-black/92 via-black/58 to-transparent"
-              />
+                className="pointer-events-none absolute inset-0 w-full h-full opacity-35"
+              >
+                <path
+                  d="M190 190C155 110 175 30 285 -15"
+                  stroke={weeklySpotlight.theme.waveStrokePrimary}
+                  strokeWidth="1.5"
+                />
+                <path
+                  d="M270 190C240 120 295 45 415 20"
+                  stroke={weeklySpotlight.theme.waveStrokeSecondary}
+                  strokeWidth="1.2"
+                />
+                <path
+                  d="M140 15C205 60 250 130 390 165"
+                  stroke={weeklySpotlight.theme.waveStrokePrimary}
+                  strokeWidth="1"
+                  strokeOpacity="0.6"
+                />
+              </svg>
 
-              {/* Badge kecil di pojok kiri atas foto */}
-              <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-white/95 text-[8.5px] font-bold uppercase tracking-wider">
-                <Sparkles className="w-2.5 h-2.5 text-[#38BDF8]" />
-                <span>Profil Siswa Minggu Ini</span>
-              </span>
+              {/* Sparkle Dekoratif */}
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+                style={{ color: weeklySpotlight.theme.accentHex }}
+                className="pointer-events-none absolute left-[48%] top-8 w-5 h-5"
+              >
+                <path
+                  d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+                style={{ color: weeklySpotlight.theme.accentHex }}
+                className="pointer-events-none absolute left-[46%] bottom-3.5 w-4 h-4"
+              >
+                <path
+                  d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+                style={{ color: weeklySpotlight.theme.accentHex }}
+                className="pointer-events-none absolute right-2.5 bottom-7 w-4 h-4"
+              >
+                <path
+                  d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+              </svg>
 
-              {/* Nama & Uraian di dalam foto bagian paling bawah */}
-              <div className="relative z-10 px-4 pb-3 pt-6 text-left space-y-0.5">
-                <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white leading-tight drop-shadow-sm">
-                  {weeklySpotlight.name}
-                </h1>
-                <p className="text-[11px] sm:text-xs leading-snug text-white/92 drop-shadow-sm max-w-[330px]">
-                  {weeklySpotlight.description}
-                </p>
+              <div className="relative z-10 flex items-center justify-between gap-3">
+                {/* Kiri: Label + Nama + Garis Bawah + Uraian */}
+                <div className="min-w-0 flex-1 space-y-1.5 text-left">
+                  <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-white/95">
+                    <Sparkles
+                      style={{
+                        color: weeklySpotlight.theme.accentHex,
+                        fill: weeklySpotlight.theme.accentHex,
+                      }}
+                      className="w-3.5 h-3.5 shrink-0"
+                    />
+                    <span>Profil Siswa</span>
+                  </div>
+
+                  <div>
+                    <h1 className="text-[26px] sm:text-[30px] font-black tracking-tight text-white leading-none drop-shadow-xs truncate">
+                      {weeklySpotlight.name}
+                    </h1>
+                    <svg
+                      viewBox="0 0 140 14"
+                      fill="none"
+                      aria-hidden="true"
+                      style={{ color: weeklySpotlight.theme.accentHex }}
+                      className="w-28 h-3 mt-1"
+                    >
+                      <path
+                        d="M3 10C34 5.5 72 4 46 9.5C38 11.2 95 4.5 136 5"
+                        stroke="currentColor"
+                        strokeWidth="3.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </div>
+
+                  <p className="text-[11px] sm:text-xs font-medium leading-snug text-white/92 max-w-[195px]">
+                    {weeklySpotlight.description}
+                  </p>
+                </div>
+
+                {/* Kanan: Bingkai Polaroid Miring + Selotip */}
+                <div className="relative shrink-0 pr-1 pt-2 pb-1">
+                  {/* Selotip Masking Tape di atas bingkai Polaroid */}
+                  <div
+                    aria-hidden="true"
+                    className={`absolute -top-0.5 left-1/2 -translate-x-1/2 z-20 w-10 h-3.5 -rotate-6 rounded-[2px] ${weeklySpotlight.theme.tapeClass} backdrop-blur-xs shadow-xs border-x border-dashed border-white/40`}
+                  />
+                  <div className="w-[114px] sm:w-[126px] bg-white rounded-[12px] p-1.5 pb-3.5 shadow-[0_14px_26px_rgba(0,0,0,0.34)] rotate-[3.5deg]">
+                    <div className="aspect-square w-full overflow-hidden rounded-[8px] bg-slate-200">
+                      {weeklySpotlight.photoDataUrl ? (
+                        <img
+                          src={weeklySpotlight.photoDataUrl}
+                          alt={weeklySpotlight.name}
+                          className="block w-full h-full object-cover object-[50%_28%]"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-gradient-to-br from-[#2563EB] to-[#4F46E5] flex items-center justify-center text-2xl font-extrabold text-white">
+                          {getInitials(weeklySpotlight.name)}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
             </section>
 
-            {/* 3. KOTAK NEWS: 2 SLIDE BERITA (GESER / AUTO-SLIDE) */}
+            {/* 3. KOTAK NEWS: 2 SLIDE BERITA (PERTAHANKAN TOMBOL KIRI & KANAN, TANPA LABEL TENGAH) */}
             <section
               aria-label="News Slider"
               onMouseEnter={() => setIsNewsPaused(true)}
@@ -705,30 +772,22 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     aria-label="Berita sebelumnya"
                     onClick={() => setNewsSlideIdx((prev) => (prev + 1) % 2)}
-                    className="w-5 h-5 rounded-full bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.16] flex items-center justify-center text-slate-600 dark:text-slate-200 cursor-pointer"
+                    className="w-6 h-6 rounded-full bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.16] flex items-center justify-center text-slate-600 dark:text-slate-200 cursor-pointer"
                   >
-                    <ChevronLeft className="w-3 h-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openSubView('news')}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.08] border border-slate-200/70 dark:border-white/[0.10] text-[9px] font-mono font-bold tracking-wider text-slate-600 dark:text-slate-200 cursor-pointer"
-                  >
-                    <span>{activeNewsSlide.tag}</span>
-                    <ChevronRight className="w-2.5 h-2.5" />
+                    <ChevronLeft className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
                     aria-label="Berita berikutnya"
                     onClick={() => setNewsSlideIdx((prev) => (prev + 1) % 2)}
-                    className="w-5 h-5 rounded-full bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.16] flex items-center justify-center text-slate-600 dark:text-slate-200 cursor-pointer"
+                    className="w-6 h-6 rounded-full bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.16] flex items-center justify-center text-slate-600 dark:text-slate-200 cursor-pointer"
                   >
-                    <ChevronRight className="w-3 h-3" />
+                    <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -773,93 +832,131 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               </div>
             </section>
 
-            {/* 4. GRID 12 ICON MENU DENGAN BORDER SEPERTI ATAS */}
+            {/* 4. GRID 12 ICON MENU DENGAN JARAK KIRI-TENGAH-KANAN SIMETRIS */}
             <section
               aria-label="Menu Utama"
-              className="rounded-[24px] bg-white/90 dark:bg-[#101A24]/75 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.14] shadow-[0_14px_34px_rgba(0,0,0,0.08)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.45)] px-3 py-2.5 shrink-0"
+              className="rounded-[24px] bg-white/90 dark:bg-[#101A24]/75 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.14] shadow-[0_14px_34px_rgba(0,0,0,0.08)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.45)] py-3 space-y-2.5 shrink-0"
             >
-              <div className="grid grid-cols-3 gap-x-2 gap-y-2">
-                {appMenuIcons.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      disabled={item.reserved}
-                      onClick={item.onClick}
-                      className={`group flex flex-col items-center gap-1 focus:outline-none ${
-                        item.reserved
-                          ? 'opacity-65 cursor-default'
-                          : 'cursor-pointer active:scale-92 transition-transform'
-                      }`}
-                    >
-                      <div className="relative">
-                        <div
-                          className={`w-[48px] h-[48px] sm:w-[54px] sm:h-[54px] rounded-[14px] bg-gradient-to-br ${
-                            item.gradient
-                          } flex items-center justify-center ${
-                            item.reserved
-                              ? 'text-slate-500 dark:text-slate-400 border border-black/10 dark:border-white/15 bg-white/50 dark:bg-white/[0.04]'
-                              : 'text-white border border-white/25 shadow-[0_6px_14px_rgba(0,0,0,0.22)] dark:shadow-[0_8px_18px_rgba(0,0,0,0.5)]'
-                          }`}
-                        >
-                          <Icon className="w-5 h-5 sm:w-6 sm:h-6 stroke-[1.9]" />
-                        </div>
-                        {item.badge && (
-                          <span
-                            className={`absolute -top-1 -right-2 px-1.5 py-0.5 rounded-full text-white text-[8.5px] font-bold font-mono leading-none shadow-sm border border-white dark:border-[#0B1118] ${
-                              item.id === 'pendaftaran'
-                                ? 'bg-[#1D4ED8] dark:bg-[#1E40AF]'
-                                : 'bg-[#0EA5E9] dark:bg-[#0284C7]'
-                            }`}
-                          >
-                            {item.badge}
-                          </span>
-                        )}
-                      </div>
-                      <span
-                        className={`text-[10.5px] font-semibold leading-tight text-center max-w-[92px] ${
+              {[0, 3, 6, 9].map((rowStart) => (
+                <div
+                  key={rowStart}
+                  className="flex items-start justify-evenly"
+                >
+                  {appMenuIcons.slice(rowStart, rowStart + 3).map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={item.reserved}
+                        onClick={item.onClick}
+                        className={`group w-[52px] sm:w-[56px] flex flex-col items-center gap-1 focus:outline-none ${
                           item.reserved
-                            ? 'text-slate-500 dark:text-slate-400'
-                            : 'text-[#1C1C1E] dark:text-slate-100'
+                            ? 'opacity-65 cursor-default'
+                            : 'cursor-pointer active:scale-92 transition-transform'
                         }`}
                       >
-                        {item.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                        <div className="relative">
+                          <div
+                            className={`relative overflow-hidden w-[52px] h-[52px] sm:w-[56px] sm:h-[56px] rounded-[15px] bg-gradient-to-br ${
+                              item.gradient
+                            } flex items-center justify-center ${
+                              item.reserved
+                                ? 'text-slate-500 dark:text-slate-400 border border-black/10 dark:border-white/15 bg-white/50 dark:bg-white/[0.04]'
+                                : 'ring-1 ring-inset ring-white/30 shadow-[0_8px_18px_rgba(0,0,0,0.24)] dark:shadow-[0_10px_22px_rgba(0,0,0,0.52)]'
+                            }`}
+                          >
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent"
+                            />
+                            <Icon className="relative z-10 w-8 h-8 sm:w-9 sm:h-9 drop-shadow-[0_2px_3px_rgba(0,0,0,0.22)]" />
+                          </div>
+                          {item.badge && (
+                            <span
+                              className={`absolute -top-1 -right-2 px-1.5 py-0.5 rounded-full text-white text-[8.5px] font-bold font-mono leading-none shadow-sm border border-white dark:border-[#0B1118] ${
+                                item.id === 'pendaftaran'
+                                  ? 'bg-[#1D4ED8] dark:bg-[#1E40AF]'
+                                  : 'bg-[#0EA5E9] dark:bg-[#0284C7]'
+                              }`}
+                            >
+                              {item.badge}
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className={`w-[90px] text-[10.5px] font-semibold leading-tight text-center ${
+                            item.reserved
+                              ? 'text-slate-500 dark:text-slate-400'
+                              : 'text-[#1C1C1E] dark:text-slate-100'
+                          }`}
+                        >
+                          {item.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </section>
           </>
         )}
 
         {/* SUB-VIEW: LOG IN SISWA AKTIF */}
         {subView === 'login-siswa' && (
-          <Suspense
-            fallback={
-              <div className="rounded-[24px] bg-white dark:bg-[#101A24] p-6 text-center text-xs text-slate-400">
-                Memuat halaman Log In Siswa...
-              </div>
-            }
-          >
-            <LoginView
-              embedded
-              hideMentorMode
-              hidePortalTabs
-              simpleEmailPinMode
-              students={students}
-              existingApplicantEmails={existingApplicantEmails}
-              allowNewRegistration={allowNewRegistration}
-              registrationLocked={registrationLocked}
-              initialRole="student"
-              initialPortalMode="active-student"
-              onAuthenticated={handlePublicStudentAuthenticated}
-              onSaveStudentPin={onSaveStudentPin}
-              onSubmitApplicant={onSubmitApplicant}
-              onBackToPublic={() => openSubView('home')}
-            />
-          </Suspense>
+          <div className="space-y-3">
+            <Suspense
+              fallback={
+                <div className="rounded-[24px] bg-white dark:bg-[#101A24] p-6 text-center text-xs text-slate-400">
+                  Memuat halaman Log In Siswa...
+                </div>
+              }
+            >
+              <LoginView
+                embedded
+                hideMentorMode
+                hidePortalTabs
+                simpleEmailPinMode
+                students={students}
+                existingApplicantEmails={existingApplicantEmails}
+                allowNewRegistration={allowNewRegistration}
+                registrationLocked={registrationLocked}
+                initialRole="student"
+                initialPortalMode="active-student"
+                onAuthenticated={handlePublicStudentAuthenticated}
+                onSaveStudentPin={onSaveStudentPin}
+                onSubmitApplicant={onSubmitApplicant}
+                onBackToPublic={() => openSubView('home')}
+              />
+            </Suspense>
+
+            {typeof window !== 'undefined' &&
+              (window.location.hostname === 'localhost' ||
+                window.location.hostname === '127.0.0.1') && (
+                <div className="rounded-[20px] bg-amber-500/10 border border-amber-400/30 p-3.5 text-center space-y-2">
+                  <p className="text-[11px] text-amber-200 leading-relaxed">
+                    <strong>Mode Uji Lokal (Localhost):</strong> Lihat langsung tampilan menu siswa setelah Sign In tanpa mengubah PIN siswa di database.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handlePublicStudentAuthenticated({
+                        id: 'local-student-preview',
+                        name: 'Siswa Uji Lokal',
+                        email: 'preview-local@ids-lab.local',
+                        role: 'student',
+                        batch: 'test',
+                        authProvider: 'email-code',
+                        canUseMentorTools: false,
+                      })
+                    }
+                    className="w-full h-10 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#131314] text-xs font-extrabold cursor-pointer transition-colors"
+                  >
+                    Coba Tampilan Menu Siswa (Preview Lokal)
+                  </button>
+                </div>
+              )}
+          </div>
         )}
 
         {/* SUB-VIEW: PORTAL MENU SISWA AKTIF (SETELAH SIGN IN) */}
@@ -895,8 +992,10 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                     {currentLabStudent?.name ?? user.name}
                   </p>
                   <p className="text-[11px] font-mono text-[#6E6E73] dark:text-slate-400 truncate">
-                    Batch {currentLabStudent?.batch ?? user.batch} · Level{' '}
-                    {currentLabStudent?.level ?? 0}
+                    Batch{' '}
+                    {currentLabStudent?.batch ??
+                      (user.batch === 'test' ? 'Uji Lokal' : user.batch)}{' '}
+                    · Level {currentLabStudent?.level ?? 0}
                   </p>
                 </div>
               </div>
@@ -938,9 +1037,13 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                     >
                       <div className="relative">
                         <div
-                          className={`w-[58px] h-[58px] rounded-[17px] bg-gradient-to-br ${item.gradient} shadow-[0_8px_20px_-6px_rgba(0,0,0,0.42)] flex items-center justify-center transition-transform duration-150 group-active:scale-90 group-hover:scale-105`}
+                          className={`relative overflow-hidden w-[58px] h-[58px] rounded-[17px] bg-gradient-to-br ${item.gradient} ring-1 ring-inset ring-white/30 shadow-[0_8px_20px_-6px_rgba(0,0,0,0.42)] flex items-center justify-center transition-transform duration-150 group-active:scale-90 group-hover:scale-105`}
                         >
-                          <Icon className="w-7 h-7 text-white" />
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent"
+                          />
+                          <Icon className="relative z-10 w-9 h-9 drop-shadow-[0_2px_3px_rgba(0,0,0,0.22)]" />
                         </div>
                         {item.badge && (
                           <span className="absolute -top-1.5 -right-2 px-1.5 py-0.5 rounded-full bg-[#1C1C1E] dark:bg-[#007AFF] text-white text-[9px] font-extrabold font-mono shadow-sm border border-white/80 dark:border-white/25">
@@ -968,13 +1071,12 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               </div>
             }
           >
-            <div className="rounded-[24px] bg-white/95 dark:bg-[#131314] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-6 shadow-sm">
-              <LogicGameView
-                user={user}
-                currentStudent={currentLabStudent}
-                onRecordGameResult={onRecordGameResult}
-              />
-            </div>
+            <LogicGameView
+              compactMobile
+              user={user}
+              currentStudent={currentLabStudent}
+              onRecordGameResult={onRecordGameResult}
+            />
           </Suspense>
         )}
 
@@ -987,21 +1089,22 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               </div>
             }
           >
-            <div className="rounded-[24px] bg-white/95 dark:bg-[#131314] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-6 shadow-sm">
-              <DigitalLibraryView
-                activeLevel={currentLabStudent?.level ?? 0}
-                allowAllLevels={
-                  user.role === 'mentor' ||
-                  user.batch === 'test' ||
-                  user.batch === 10 ||
-                  Boolean(user.canUseMentorTools) ||
-                  Boolean(currentLabStudent?.graduated)
-                }
-                canManageBooks={false}
-                initialTab="smp"
-                lockBookTabsOnly
-              />
-            </div>
+            <DigitalLibraryView
+              compactMobile
+              activeLevel={currentLabStudent?.level ?? 0}
+              allowAllLevels={
+                user.role === 'mentor' ||
+                user.batch === 'test' ||
+                user.batch === 10 ||
+                Boolean(user.canUseMentorTools) ||
+                Boolean(currentLabStudent?.graduated)
+              }
+              canManageBooks={false}
+              initialTab={inferBookMenuFromGradeClass(
+                currentLabStudent?.gradeClass
+              )}
+              lockBookTabsOnly
+            />
           </Suspense>
         )}
 
@@ -1014,9 +1117,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               </div>
             }
           >
-            <div className="rounded-[24px] bg-white/95 dark:bg-[#131314] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-6 shadow-sm">
-              <EnglishView />
-            </div>
+            <EnglishView compactMobile />
           </Suspense>
         )}
 
@@ -1029,20 +1130,19 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               </div>
             }
           >
-            <div className="rounded-[24px] bg-white/95 dark:bg-[#131314] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-6 shadow-sm">
-              <DigitalLibraryView
-                activeLevel={currentLabStudent?.level ?? 0}
-                allowAllLevels={
-                  user.role === 'mentor' ||
-                  user.batch === 'test' ||
-                  user.batch === 10 ||
-                  Boolean(user.canUseMentorTools) ||
-                  Boolean(currentLabStudent?.graduated)
-                }
-                canManageBooks={false}
-                initialTab="materi"
-              />
-            </div>
+            <DigitalLibraryView
+              compactMobile
+              activeLevel={currentLabStudent?.level ?? 0}
+              allowAllLevels={
+                user.role === 'mentor' ||
+                user.batch === 'test' ||
+                user.batch === 10 ||
+                Boolean(user.canUseMentorTools) ||
+                Boolean(currentLabStudent?.graduated)
+              }
+              canManageBooks={false}
+              initialTab="materi"
+            />
           </Suspense>
         )}
 
@@ -1055,14 +1155,13 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               </div>
             }
           >
-            <div className="rounded-[24px] bg-white/95 dark:bg-[#131314] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-6 shadow-sm">
-              <ScheduleView
-                activeBatch={user.batch === 'test' ? 1 : user.batch}
-                userRole={user.role}
-                students={students}
-                onInspectBatchStudents={() => openSubView('student-jadwal')}
-              />
-            </div>
+            <ScheduleView
+              compactMobile
+              activeBatch={user.batch === 'test' ? 1 : user.batch}
+              userRole={user.role}
+              students={students}
+              onInspectBatchStudents={() => openSubView('student-jadwal')}
+            />
           </Suspense>
         )}
 
@@ -1075,14 +1174,13 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               </div>
             }
           >
-            <div className="rounded-[24px] bg-white/95 dark:bg-[#131314] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-6 shadow-sm">
-              <CertificatesView
-                user={user}
-                currentStudent={currentLabStudent}
-                allStudents={students}
-                onUpdateStudentPhoto={onUpdateStudentPhoto}
-              />
-            </div>
+            <CertificatesView
+              compactMobile
+              user={user}
+              currentStudent={currentLabStudent}
+              allStudents={students}
+              onUpdateStudentPhoto={onUpdateStudentPhoto}
+            />
           </Suspense>
         )}
 
@@ -1095,17 +1193,16 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               </div>
             }
           >
-            <div className="rounded-[24px] bg-white/95 dark:bg-[#131314] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-6 shadow-sm">
-              <ChatRoomView
-                user={user}
-                currentStudent={currentLabStudent}
-                students={students}
-                messages={chatMessages}
-                onSendMessage={onSendChatMessage}
-                onDeleteMessage={onDeleteChatMessage}
-                onClearRoom={onClearChatRoom}
-              />
-            </div>
+            <ChatRoomView
+              compactMobile
+              user={user}
+              currentStudent={currentLabStudent}
+              students={students}
+              messages={chatMessages}
+              onSendMessage={onSendChatMessage}
+              onDeleteMessage={onDeleteChatMessage}
+              onClearRoom={onClearChatRoom}
+            />
           </Suspense>
         )}
 
@@ -1212,45 +1309,24 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
           </section>
         )}
 
-        {/* SUB-VIEW: TIPS BELAJAR & LAB */}
+        {/* SUB-VIEW: TIPS BELAJAR & LAB (DIKOSONGKAN SEMENTARA) */}
         {subView === 'tips' && (
-          <section className="space-y-3">
-            {[
-              {
-                title: '1. Kuasai Ketik 10 Jari Tanpa Melihat Keyboard',
-                body: 'Biasakan jari telunjuk kiri di huruf F dan telunjuk kanan di huruf J sebelum mengetik. Konsistensi 5–10 menit tiap sesi jauh lebih efektif daripada mengetik cepat tapi salah posisi jari.',
-              },
-              {
-                title: '2. Target Nilai Lulus Minimal 90 per Level',
-                body: 'Pastikan setiap tugas praktik dikerjakan berurutan dan diselesaikan tuntas sebelum meminta verifikasi mentor agar seluruh sertifikat level terbuka tepat waktu.',
-              },
-              {
-                title: '3. Jaga Kerahasiaan Email & PIN 6 Digit',
-                body: 'Gunakan email pribadi yang aktif dan hafalkan PIN 6 angka Anda. Jangan bagikan PIN ke teman agar progres latihan dan skor tetap aman.',
-              },
-              {
-                title: '4. Manfaatkan Game Lab & Digital Library',
-                body: 'Latih logika analisis lewat Game Lab 100 level dan pelajari bank rumus serta istilah informatika di Digital Library untuk persiapan dunia kerja.',
-              },
-            ].map((tip) => (
-              <article
-                key={tip.title}
-                className="rounded-[22px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 space-y-1.5 shadow-sm"
-              >
-                <h2 className="text-xs sm:text-sm font-extrabold text-[#1C1C1E] dark:text-white">
-                  {tip.title}
-                </h2>
-                <p className="text-xs text-[#3A3A3C] dark:text-slate-300 leading-relaxed">
-                  {tip.body}
-                </p>
-              </article>
-            ))}
+          <section className="rounded-[26px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-6 text-center space-y-3 shadow-sm">
+            <div className="w-14 h-14 mx-auto rounded-[18px] bg-[#FFD60A]/15 text-[#F59E0B] flex items-center justify-center">
+              <Lightbulb className="w-7 h-7" />
+            </div>
+            <h2 className="text-base font-extrabold text-[#1C1C1E] dark:text-white">
+              Tips Belajar &amp; Info Lab
+            </h2>
+            <p className="text-xs text-[#6E6E73] dark:text-slate-400 leading-relaxed">
+              Menu ini dikosongkan sementara dan akan diisi dari web utama setelah seluruh proses review selesai.
+            </p>
           </section>
         )}
 
         {/* SUB-VIEW: FORUM ORTU & OWNER */}
         {subView === 'forum-ortu' && (
-          <section className="space-y-3">
+          <section className="space-y-3.5">
             <div className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-5 space-y-2 shadow-sm">
               <div className="flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-[#10B981]" />
@@ -1259,11 +1335,55 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                 </h2>
               </div>
               <p className="text-xs text-[#3A3A3C] dark:text-slate-300 leading-relaxed">
-                Ruang diskusi terbuka bagi orang tua bersama Owner ({ACADEMY_CONTACT.name}) mengenai perkembangan anak, literasi digital keluarga, penggunaan gadget/AI sehat, saran untuk IDS Lab, maupun hal umum lainnya.
+                Ruang diskusi terbuka bagi orang tua bersama Owner ({ACADEMY_CONTACT.name}). Pesan yang dikirim akan masuk langsung ke Dashboard Owner di web utama.
               </p>
             </div>
 
-            <div className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 sm:p-5 space-y-3.5 shadow-sm">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const cleaned = forumMessage.trim();
+                if (!cleaned || forumSubmitting) return;
+                setForumSubmitting(true);
+                try {
+                  await onSubmitForumOrtuMessage({
+                    parentName: forumParentName.trim(),
+                    topic: forumTopic,
+                    message: cleaned,
+                  });
+                  setForumMessage('');
+                  setForumSentNotice(
+                    'Diskusi terkirim dan masuk ke Dashboard Owner di web utama ✓'
+                  );
+                } finally {
+                  setForumSubmitting(false);
+                }
+              }}
+              className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 sm:p-5 space-y-3.5 shadow-sm"
+            >
+              {forumSentNotice && (
+                <div className="rounded-xl bg-emerald-500/12 border border-emerald-500/30 px-3.5 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  {forumSentNotice}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="forum-ortu-name"
+                  className="block text-[11px] font-bold text-[#1C1C1E] dark:text-white"
+                >
+                  Nama Orang Tua / Wali (Opsional)
+                </label>
+                <input
+                  id="forum-ortu-name"
+                  type="text"
+                  value={forumParentName}
+                  onChange={(e) => setForumParentName(e.target.value)}
+                  placeholder="Contoh: Ibu Alysa / Bapak Budi"
+                  className="w-full h-10 rounded-xl bg-[#F2F2F7] dark:bg-[#0B1118] border border-black/10 dark:border-white/12 px-3.5 text-xs text-[#1C1C1E] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#10B981]"
+                />
+              </div>
+
               <div className="space-y-1.5">
                 <p className="text-[11px] font-bold text-[#1C1C1E] dark:text-white">
                   Pilih Topik Diskusi
@@ -1300,83 +1420,209 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                   htmlFor="forum-ortu-msg"
                   className="block text-[11px] font-bold text-[#1C1C1E] dark:text-white"
                 >
-                  Tulis Pertanyaan / Bahan Diskusi
+                  Tulis Pertanyaan / Bahan Diskusi{' '}
+                  <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
                 </label>
                 <textarea
                   id="forum-ortu-msg"
                   rows={4}
+                  required
                   value={forumMessage}
-                  onChange={(e) => setForumMessage(e.target.value)}
+                  onChange={(e) => {
+                    setForumMessage(e.target.value);
+                    if (forumSentNotice) setForumSentNotice(null);
+                  }}
                   placeholder="Contoh: Halo Pak Muslih, saya ingin berdiskusi tentang pendampingan anak menggunakan komputer di rumah..."
                   className="w-full rounded-2xl bg-[#F2F2F7] dark:bg-[#0B1118] border border-black/10 dark:border-white/12 px-3.5 py-2.5 text-xs text-[#1C1C1E] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#10B981]"
                 />
               </div>
 
-              <a
-                href={`${ACADEMY_CONTACT.whatsappUrl}?text=${encodeURIComponent(
-                  `[Forum Ortu · ${forumTopic}]\nHalo Pak Muslih, ${
-                    forumMessage.trim() ||
-                    'saya ingin berdiskusi terkait topik tersebut.'
-                  }`
-                )}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full h-11 rounded-2xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm"
+              <button
+                type="submit"
+                disabled={forumSubmitting || !forumMessage.trim()}
+                className="w-full h-11 rounded-2xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-60"
               >
                 <Send className="w-4 h-4" />
-                <span>Kirim Diskusi ke Owner (WhatsApp)</span>
-              </a>
-            </div>
+                <span>{forumSubmitting ? 'Mengirim...' : 'Kirim Diskusi'}</span>
+              </button>
+            </form>
+
+            {forumOrtuMessages.length > 0 && (
+              <div className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 space-y-2.5 shadow-sm">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#10B981]">
+                  Riwayat Diskusi &amp; Balasan Owner ({forumOrtuMessages.length})
+                </p>
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  {[...forumOrtuMessages]
+                    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+                    .map((msg) => {
+                      const isOwner = msg.senderRole === 'mentor';
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`rounded-2xl p-3 text-xs space-y-1 ${
+                            isOwner
+                              ? 'bg-[#C81E1E]/[0.07] dark:bg-[#E5B94C]/12 border border-[#C81E1E]/20 dark:border-[#E5B94C]/25'
+                              : 'bg-[#F2F2F7] dark:bg-white/[0.05]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`font-bold text-[11px] ${
+                                isOwner
+                                  ? 'text-[#C81E1E] dark:text-[#E5B94C]'
+                                  : 'text-[#1C1C1E] dark:text-white'
+                              }`}
+                            >
+                              {msg.senderName}
+                            </span>
+                            <span className="text-[10px] font-mono text-[#6E6E73] dark:text-slate-400">
+                              {new Date(msg.createdAt).toLocaleDateString('id-ID', {
+                                day: '2-digit',
+                                month: 'short',
+                              })}
+                            </span>
+                          </div>
+                          <p className="text-[#3A3A3C] dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
+                            {msg.text}
+                          </p>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
           </section>
         )}
 
-        {/* SUB-VIEW: OWNER */}
+        {/* SUB-VIEW: OWNER (INFO PUBLIK PROFIL LENGKAP OWNER, TANPA TOMBOL DASHBOARD) */}
         {subView === 'owner' && ownerProfile && (
-          <section className="rounded-[26px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-5 space-y-4 shadow-sm">
-            <div className="flex items-center gap-3.5">
-              <img
-                src={ownerProfile.photoUrl}
-                alt={ownerProfile.name}
-                className="w-16 h-16 rounded-[18px] object-cover border border-black/10 dark:border-white/15 shrink-0"
-              />
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#FF9F0A]">
-                  Founder &amp; Owner
+          <section className="space-y-3.5">
+            <article className="rounded-[26px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-5 space-y-5 shadow-sm">
+              {/* Foto 3:4 & Identitas Utama */}
+              <div className="flex flex-col items-center text-center gap-3.5 pb-4 border-b border-black/[0.06] dark:border-white/[0.08]">
+                <div className="w-36 aspect-[3/4] rounded-[20px] overflow-hidden ring-2 ring-[#C48A14]/55 dark:ring-[#E5B94C]/55 bg-[#14171A] shadow-sm">
+                  {ownerProfile.photoUrl ? (
+                    <img
+                      src={ownerProfile.photoUrl}
+                      alt={`Foto ${ownerProfile.name}`}
+                      className="block w-full h-full object-cover object-top"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center font-bold text-2xl text-[#C81E1E] dark:text-[#E5B94C]">
+                      {getInitials(ownerProfile.name)}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="inline-block px-3 py-1 rounded-full text-[11px] font-semibold border bg-[#C81E1E]/[0.08] dark:bg-[#E5B94C]/[0.14] text-[#B91C1C] dark:text-[#E5B94C] border-[#C81E1E]/20 dark:border-[#E5B94C]/30">
+                    {ownerProfile.role}
+                  </span>
+                  <h2 className="text-lg font-extrabold tracking-tight text-[#1C1C1E] dark:text-white">
+                    {ownerProfile.name}
+                  </h2>
+                </div>
+
+                <p className="text-xs text-[#3A3A3C] dark:text-slate-300 leading-relaxed">
+                  {ownerProfile.summary}
                 </p>
-                <h2 className="text-base font-extrabold text-[#1C1C1E] dark:text-white">
-                  {ownerProfile.name}
-                </h2>
-                <p className="text-xs text-[#6E6E73] dark:text-slate-400">
-                  {ownerProfile.role}
+
+                {ownerProfile.parents && (
+                  <div className="inline-flex flex-wrap items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-[#E5B94C]/25 text-[11px]">
+                    <Heart className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C] shrink-0" />
+                    <span className="text-[#6E6E73] dark:text-slate-400">
+                      Orang Tua Terkasih:
+                    </span>
+                    <strong className="text-[#1C1C1E] dark:text-white">
+                      {ownerProfile.parents}
+                    </strong>
+                  </div>
+                )}
+              </div>
+
+              {/* Riwayat Pendidikan */}
+              <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-white/[0.04] border border-black/[0.04] dark:border-white/[0.06] space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <GraduationCap className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C]" />
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#1C1C1E] dark:text-white">
+                    Riwayat Pendidikan
+                  </h3>
+                </div>
+                <ol className="space-y-2">
+                  {ownerProfile.educationHistory.map((edu, idx) => (
+                    <li
+                      key={idx}
+                      className="flex items-start gap-2.5 text-xs text-[#3A3A3C] dark:text-slate-300 leading-relaxed"
+                    >
+                      <span className="mt-0.5 w-5 h-5 rounded-md bg-white dark:bg-[#0B1118] border border-black/10 dark:border-white/10 text-[10px] font-mono font-bold text-[#B91C1C] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <span>{edu}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              {/* Riwayat Pekerjaan */}
+              <div className="p-4 rounded-2xl bg-[#F2F2F7] dark:bg-white/[0.04] border border-black/[0.04] dark:border-white/[0.06] space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <Briefcase className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C]" />
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#1C1C1E] dark:text-white">
+                    Riwayat Pekerjaan
+                  </h3>
+                </div>
+                <ol className="space-y-2">
+                  {ownerProfile.workHistory.map((work, idx) => (
+                    <li
+                      key={idx}
+                      className="flex items-start gap-2.5 text-xs text-[#3A3A3C] dark:text-slate-300 leading-relaxed"
+                    >
+                      <span className="mt-0.5 w-5 h-5 rounded-md bg-white dark:bg-[#0B1118] border border-black/10 dark:border-white/10 text-[10px] font-mono font-bold text-[#0D274A] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <span>{work}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              {/* Spesifikasi Keahlian */}
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <Award className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C]" />
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#1C1C1E] dark:text-white">
+                    Spesifikasi
+                  </h3>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {ownerProfile.specializations.map((spec) => (
+                    <span
+                      key={spec}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#F2F2F7] dark:bg-white/[0.05] border border-black/[0.06] dark:border-white/10 text-[11px] font-semibold text-[#1C1C1E] dark:text-slate-200"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C] shrink-0" />
+                      <span>{spec}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Kontak Resmi Owner */}
+              <div className="rounded-2xl bg-[#F2F2F7] dark:bg-white/[0.05] p-3.5 space-y-1.5 text-xs">
+                <p className="font-bold text-[#1C1C1E] dark:text-white">
+                  Kontak Resmi Owner
+                </p>
+                <p className="text-[#3A3A3C] dark:text-slate-300 inline-flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#38BDF8]" />
+                  <span>{ACADEMY_CONTACT.email}</span>
+                </p>
+                <p className="text-[#3A3A3C] dark:text-slate-300 flex items-center gap-1.5">
+                  <MessageCircle className="w-3.5 h-3.5 text-[#34C759]" />
+                  <span>WhatsApp: {ACADEMY_CONTACT.phoneDisplay}</span>
                 </p>
               </div>
-            </div>
-
-            <p className="text-xs text-[#3A3A3C] dark:text-slate-300 leading-relaxed">
-              {ownerProfile.summary}
-            </p>
-
-            <div className="rounded-2xl bg-[#F2F2F7] dark:bg-white/[0.05] p-3.5 space-y-1.5 text-xs">
-              <p className="font-bold text-[#1C1C1E] dark:text-white">
-                Kontak Resmi Owner
-              </p>
-              <p className="text-[#3A3A3C] dark:text-slate-300 inline-flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#38BDF8]" />
-                <span>{ACADEMY_CONTACT.email}</span>
-              </p>
-              <p className="text-[#3A3A3C] dark:text-slate-300 flex items-center gap-1.5">
-                <MessageCircle className="w-3.5 h-3.5 text-[#34C759]" />
-                <span>WhatsApp: {ACADEMY_CONTACT.phoneDisplay}</span>
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={onGoToLabRoot}
-              className="w-full h-11 rounded-2xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-bold cursor-pointer"
-            >
-              Masuk Dashboard Owner / Lab (/)
-            </button>
+            </article>
           </section>
         )}
 
@@ -1460,24 +1706,43 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
             </div>
 
             <div className="rounded-[24px] bg-white/95 dark:bg-[#101A24]/90 border border-black/[0.06] dark:border-white/[0.12] p-4 divide-y divide-black/[0.06] dark:divide-white/[0.08] shadow-sm">
-              {SUNDAY_SCHEDULE.map((slot) => (
-                <div
-                  key={slot.id}
-                  className="py-3 first:pt-1 last:pb-1 flex items-start justify-between gap-3 text-xs"
-                >
-                  <div className="space-y-0.5">
-                    <p className="font-extrabold text-[#1C1C1E] dark:text-white">
-                      {slot.batchLabel}
-                    </p>
-                    <p className="text-[11px] text-[#3A3A3C] dark:text-slate-300">
-                      {slot.activeTopic}
-                    </p>
+              {SUNDAY_SCHEDULE.map((slot) => {
+                const batchStudents = uniqueStudents.filter((s) =>
+                  slot.batches.includes(s.batch)
+                );
+                return (
+                  <div
+                    key={slot.id}
+                    className="py-3 first:pt-1 last:pb-1 space-y-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="font-extrabold text-[#1C1C1E] dark:text-white">
+                        {slot.batchLabel}
+                      </p>
+                      <span className="px-2.5 py-1 rounded-full bg-[#6366F1]/12 dark:bg-[#818CF8]/15 text-[#4F46E5] dark:text-[#A5B4FC] font-mono text-[11px] font-bold whitespace-nowrap shrink-0">
+                        {slot.time}
+                      </span>
+                    </div>
+
+                    {batchStudents.length > 0 ? (
+                      <ol className="flex flex-wrap gap-1.5">
+                        {batchStudents.map((stu, idx) => (
+                          <li
+                            key={stu.id}
+                            className="px-2.5 py-1 rounded-lg bg-[#F2F2F7] dark:bg-white/[0.06] text-[11px] font-medium text-[#1C1C1E] dark:text-slate-200"
+                          >
+                            {idx + 1}. {stu.name}
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="text-[11px] text-[#6E6E73] dark:text-slate-400">
+                        Belum ada siswa di batch ini
+                      </p>
+                    )}
                   </div>
-                  <span className="px-2.5 py-1 rounded-full bg-[#6366F1]/12 dark:bg-[#818CF8]/15 text-[#4F46E5] dark:text-[#A5B4FC] font-mono text-[11px] font-bold whitespace-nowrap">
-                    {slot.time}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         )}

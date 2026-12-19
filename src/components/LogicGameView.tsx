@@ -22,12 +22,14 @@ interface LogicGameViewProps {
   user: AuthUser;
   currentStudent: StudentRecord | null;
   onRecordGameResult: (levelCompleted: number, isCorrect: boolean) => void;
+  compactMobile?: boolean;
 }
 
 export const LogicGameView: React.FC<LogicGameViewProps> = ({
   user,
   currentStudent,
   onRecordGameResult,
+  compactMobile = false,
 }) => {
   const isMentorOrTest =
     user.role === 'mentor' ||
@@ -100,15 +102,25 @@ export const LogicGameView: React.FC<LogicGameViewProps> = ({
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
+    <div className={compactMobile ? 'space-y-4' : 'max-w-6xl mx-auto space-y-6'}>
       {/* Header Banner */}
-      <section className="rounded-2xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <section
+        className={`rounded-2xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] flex justify-between gap-4 ${
+          compactMobile
+            ? 'p-4 flex-col'
+            : 'p-6 sm:p-7 flex-col lg:flex-row lg:items-center gap-5'
+        }`}
+      >
         <div className="space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#C81E1E]/[0.08] dark:bg-[#E5B94C]/[0.15] text-[11px] font-bold uppercase tracking-wider text-[#B91C1C] dark:text-[#E5B94C]">
             <Gamepad2 className="w-3.5 h-3.5" />
             <span>IDS Brain Lab · 100 Level Berjenjang</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white">
+          <h1
+            className={`font-bold tracking-tight text-[#1E293B] dark:text-white ${
+              compactMobile ? 'text-lg' : 'text-2xl sm:text-3xl'
+            }`}
+          >
             Tantangan Logika, Analisis Data &amp; Berpikir Kritis
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 max-w-2xl leading-relaxed">
@@ -116,7 +128,7 @@ export const LogicGameView: React.FC<LogicGameViewProps> = ({
           </p>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5 shrink-0">
+        <div className="grid grid-cols-3 gap-2 shrink-0">
           <div className="rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 px-3.5 py-2.5 text-center">
             <p className="text-[10px] uppercase tracking-wider text-slate-400 dark:text-neutral-500 font-semibold">
               Progres
@@ -144,9 +156,17 @@ export const LogicGameView: React.FC<LogicGameViewProps> = ({
         </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div
+        className={`grid gap-4 items-start ${
+          compactMobile ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12 gap-6'
+        }`}
+      >
         {/* Left Column: Active Level Workspace */}
-        <section className="lg:col-span-8 bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 sm:p-7 space-y-6">
+        <section
+          className={`${
+            compactMobile ? 'p-4 space-y-4' : 'lg:col-span-8 p-6 sm:p-7 space-y-6'
+          } bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08]`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100 dark:border-white/[0.07]">
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2.5 py-1 rounded-lg bg-[#0D274A] dark:bg-[#E5B94C] text-white dark:text-[#131314] text-xs font-mono font-bold tabular-nums">
@@ -336,7 +356,11 @@ export const LogicGameView: React.FC<LogicGameViewProps> = ({
         </section>
 
         {/* Right Column: Tier Tabs + 100-Level Map */}
-        <aside className="lg:col-span-4 bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 space-y-4">
+        <aside
+          className={`${
+            compactMobile ? 'p-4' : 'lg:col-span-4 p-5'
+          } bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] space-y-4`}
+        >
           <div className="space-y-1">
             <h3 className="text-sm font-bold text-[#1E293B] dark:text-white">
               Peta Level (1 – 100)
