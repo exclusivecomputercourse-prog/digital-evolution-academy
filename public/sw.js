@@ -1,9 +1,10 @@
-const CACHE_NAME = 'ids-world-shell-v53';
+const CACHE_NAME = 'ids-world-shell-v54';
 
 const PRECACHE_URLS = [
   '/',
   '/public',
   '/index.html',
+  '/login-bg-gemini.jpg',
   '/manifest.webmanifest',
   '/manifest-public.webmanifest',
   '/favicon.svg',

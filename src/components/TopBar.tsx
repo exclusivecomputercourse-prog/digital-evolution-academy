@@ -4,6 +4,7 @@ import {
   BookMarked,
   Calendar,
   CalendarClock,
+  ClipboardCheck,
   Clock,
   Database,
   Download,
@@ -17,6 +18,7 @@ import {
   MessageSquare,
   Share,
   Smartphone,
+  Sparkles,
   Users,
   X,
 } from 'lucide-react';
@@ -51,13 +53,13 @@ const OWNER_LAB_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'owner-dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'applicants', label: 'Data Base', icon: Database },
+  { id: 'applicants', label: 'Pendaftaran', icon: Database },
+  { id: 'database-siswa', label: 'Data Base Siswa', icon: Database },
   { id: 'mentor', label: 'Panel Mentor', icon: Users },
-  { id: 'games', label: 'Game Lab', icon: Gamepad2 },
+  { id: 'student-assessment', label: 'Student Score', icon: ClipboardCheck },
   { id: 'schedule', label: 'Jadwal Batch', icon: CalendarClock },
-  { id: 'certificates', label: 'Badge & Sertifikat', icon: Award },
-  { id: 'library', label: 'Digital Library', icon: BookMarked },
-  { id: 'english', label: 'English', icon: Languages },
+  { id: 'badges', label: 'Badge', icon: Sparkles },
+  { id: 'certificates', label: 'Sertifikat', icon: Award },
   { id: 'chat', label: 'Chat Room', icon: MessageSquare },
 ];
 

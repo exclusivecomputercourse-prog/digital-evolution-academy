@@ -62,6 +62,7 @@ import {
   ApplicantRecord,
   AuthUser,
   ChatRoomMessage,
+  DigitalBookItem,
   NewStudentInput,
   StudentRecord,
   ThemeMode,
@@ -148,7 +149,14 @@ interface PublicPortalViewProps {
   onSubmitApplicant: (
     input: NewStudentInput
   ) => Promise<ApplicantRecord> | ApplicantRecord;
-  onRecordGameResult: (levelCompleted: number, isCorrect: boolean) => void;
+  onRecordGameResult: (
+    levelCompleted: number,
+    isCorrect: boolean,
+    penaltyDropLevels?: number
+  ) => void;
+  onSyncEnglishProgress?: (masteredCount: number, scorePct: number) => void;
+  onBookOpened?: (book: DigitalBookItem) => void;
+  onRecordPublicActivity?: (activityLabel: string) => void;
   onUpdateStudentPhoto: (
     studentId: string,
     photoDataUrl: string | undefined
@@ -192,6 +200,9 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
   onSaveStudentPin,
   onSubmitApplicant,
   onRecordGameResult,
+  onSyncEnglishProgress,
+  onBookOpened,
+  onRecordPublicActivity,
   onUpdateStudentPhoto,
   onSendChatMessage,
   onDeleteChatMessage,
@@ -1032,7 +1043,10 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => openSubView(item.id)}
+                      onClick={() => {
+                        onRecordPublicActivity?.(`Public · ${item.label}`);
+                        openSubView(item.id);
+                      }}
                       className="group flex flex-col items-center text-center focus:outline-none cursor-pointer"
                     >
                       <div className="relative">
@@ -1076,6 +1090,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               user={user}
               currentStudent={currentLabStudent}
               onRecordGameResult={onRecordGameResult}
+              onOpenEnglish={() => setSubView('student-english')}
             />
           </Suspense>
         )}
@@ -1104,6 +1119,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
                 currentLabStudent?.gradeClass
               )}
               lockBookTabsOnly
+              onBookOpened={onBookOpened}
             />
           </Suspense>
         )}
@@ -1117,7 +1133,10 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               </div>
             }
           >
-            <EnglishView compactMobile />
+            <EnglishView
+              compactMobile
+              onMasteryChange={onSyncEnglishProgress}
+            />
           </Suspense>
         )}
 
@@ -1142,6 +1161,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               }
               canManageBooks={false}
               initialTab="materi"
+              onBookOpened={onBookOpened}
             />
           </Suspense>
         )}

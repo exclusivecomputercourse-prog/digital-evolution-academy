@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Download,
@@ -10,6 +11,7 @@ import {
   Mail,
   ShieldAlert,
   ShieldCheck,
+  Trophy,
   UserCheck,
   UserPlus,
   Users,
@@ -18,12 +20,14 @@ import {
 import {
   BATCH_LIST,
   BATCH_TIME_MAP,
+  MAX_LEVEL,
   MENTOR_ACCESS_PIN,
   REGISTRATION_QUOTA_MAX,
   TEST_ACCOUNT,
   getRegistrationQuotaStats,
 } from '../data/mockData';
 import { signInMentorOrTesterAccount } from '../services/firebaseAuth';
+import { HeroArrowOrbit3D } from './HeroArrowOrbit3D';
 import {
   ApplicantRecord,
   AuthUser,
@@ -456,14 +460,373 @@ export const LoginView: React.FC<LoginViewProps> = ({
     [existingApplicantEmails.length, students.length]
   );
 
+  const top3LevelStudents = useMemo(() => {
+    return [...students]
+      .sort((a, b) => {
+        const rankA = a.graduated ? MAX_LEVEL + 1 : a.level;
+        const rankB = b.graduated ? MAX_LEVEL + 1 : b.level;
+        if (rankB !== rankA) return rankB - rankA;
+        if (b.score !== a.score) return b.score - a.score;
+        const gameA = a.gameProgress?.highestLevelCompleted ?? 0;
+        const gameB = b.gameProgress?.highestLevelCompleted ?? 0;
+        if (gameB !== gameA) return gameB - gameA;
+        return a.name.localeCompare(b.name);
+      })
+      .slice(0, 3);
+  }, [students]);
+
+  const sortedStudentsForSelect = useMemo(
+    () => [...students].sort((a, b) => a.name.localeCompare(b.name)),
+    [students]
+  );
+
+  const useCleanShowcaseLogin =
+    !embedded && !simpleEmailPinMode && portalMode !== 'applicant';
+
   return (
-    <div
-      className={
-        embedded
-          ? 'w-full'
-          : 'w-full max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14 flex items-center justify-center'
-      }
-    >
+    <>
+      {useCleanShowcaseLogin ? (
+        <div className="relative min-h-screen md:h-[100dvh] w-full overflow-hidden flex flex-col justify-between p-4 sm:p-6 lg:p-7">
+          {/* Full-Bleed Gemini Background Image (anchored to bottom so logo tagline never clips) */}
+          <img
+            src="/login-bg-gemini.jpg"
+            alt="IDS Lab Toward a Brighter Future"
+            className="absolute inset-0 w-full h-full object-cover object-bottom select-none"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-l from-slate-950/65 via-slate-950/15 to-transparent"
+          />
+
+          {/* Animasi Panah 3D Perspektif Mengelilingi Logo IDS & Kenshin */}
+          <HeroArrowOrbit3D />
+
+          {/* Baris Atas: Kiri (Link Kembali) + Kanan Atas (Top 3 Siswa Level Tertinggi) */}
+          <div className="relative z-20 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <button
+              type="button"
+              onClick={onBackToPublic}
+              className="self-start h-9 px-3.5 rounded-xl bg-slate-950/55 hover:bg-slate-950/75 backdrop-blur-md border border-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Portal IDS World</span>
+            </button>
+
+            {/* Kanan Atas: 3 Siswa Level Tertinggi */}
+            <aside
+              aria-label="3 Siswa Level Tertinggi"
+              className="w-full sm:w-[320px] rounded-2xl bg-slate-950/65 backdrop-blur-xl border border-white/20 p-4 shadow-2xl space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-2 text-xs font-bold text-white">
+                  <Trophy className="w-4 h-4 text-[#FBBF24]" />
+                  <span>Top 3 Siswa Level Tertinggi</span>
+                </div>
+                <span className="text-[10px] font-mono text-amber-200/80">
+                  IDS Rank
+                </span>
+              </div>
+
+              {top3LevelStudents.length === 0 ? (
+                <p className="text-[11px] text-slate-300">
+                  Belum ada data siswa terdaftar.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {top3LevelStudents.map((stu, idx) => {
+                    const rankBadgeCls =
+                      idx === 0
+                        ? 'bg-gradient-to-br from-[#FDE68A] to-[#D97706] text-[#131314]'
+                        : idx === 1
+                          ? 'bg-gradient-to-br from-slate-100 to-slate-400 text-[#131314]'
+                          : 'bg-gradient-to-br from-amber-300 to-amber-700 text-white';
+                    return (
+                      <div
+                        key={stu.id}
+                        className="rounded-xl bg-white/[0.08] border border-white/10 px-3 py-2 flex items-center gap-2.5"
+                      >
+                        <span
+                          className={`w-6 h-6 rounded-full text-[11px] font-extrabold font-mono flex items-center justify-center shrink-0 shadow-xs ${rankBadgeCls}`}
+                        >
+                          {idx + 1}
+                        </span>
+                        {stu.photoDataUrl ? (
+                          <img
+                            src={stu.photoDataUrl}
+                            alt={stu.name}
+                            className="w-8 h-8 rounded-full object-cover border border-white/25 shrink-0"
+                          />
+                        ) : (
+                          <span className="w-8 h-8 rounded-full bg-white/15 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                            {getInitials(stu.name)}
+                          </span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-bold text-white truncate">
+                            {stu.name}
+                          </p>
+                          <p className="text-[10px] font-mono text-slate-300 truncate">
+                            {stu.graduated ? 'Lulus L0–10' : `Level ${stu.level}`} · Batch {stu.batch} · {stu.score}%
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </aside>
+          </div>
+
+          {/* Baris Bawah: Area Logo Kiri Bawah Kosong + Kanan Bawah Card Sign In Clean (Student & Owner) */}
+          <div className="relative z-20 flex flex-col sm:flex-row sm:items-end justify-end pt-6">
+            <section
+              aria-label="Sign In Lab IDS"
+              className="w-full sm:w-[360px] rounded-2xl bg-slate-950/75 backdrop-blur-xl border border-white/20 p-5 shadow-2xl space-y-4"
+            >
+              {/* Toggle Clean: Student vs Owner */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-white/[0.08] border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPortalMode('active-student');
+                    setErrorMessage(null);
+                  }}
+                  className={`h-9 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    portalMode === 'active-student'
+                      ? 'bg-gradient-to-r from-[#C81E1E] to-[#E5B94C] text-white shadow-sm'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Student
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPortalMode('mentor');
+                    setErrorMessage(null);
+                  }}
+                  className={`h-9 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    portalMode === 'mentor'
+                      ? 'bg-gradient-to-r from-[#C81E1E] to-[#E5B94C] text-white shadow-sm'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Owner
+                </button>
+              </div>
+
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="px-3 py-2.5 rounded-xl bg-red-500/20 border border-red-400/40 text-[11px] font-medium text-red-100"
+                >
+                  {errorMessage}
+                </div>
+              )}
+
+              {portalMode === 'active-student' ? (
+                <form onSubmit={handleStudentEmailLogin} className="space-y-3">
+                  <div>
+                    <label
+                      htmlFor="clean-student-picker"
+                      className="block text-[11px] font-semibold text-slate-200 mb-1"
+                    >
+                      Pilih Nama Siswa
+                    </label>
+                    <select
+                      id="clean-student-picker"
+                      value={selectedStudentId ?? ''}
+                      onChange={(e) => {
+                        const found = students.find(
+                          (s) => s.id === e.target.value
+                        );
+                        if (found) {
+                          handleSelectStudentCard(found);
+                        } else {
+                          setSelectedStudentId(null);
+                          setEmailInput('');
+                        }
+                      }}
+                      className="w-full h-10 px-3 rounded-xl bg-white/10 border border-white/20 text-xs font-medium text-white focus:outline-none focus:border-[#E5B94C]"
+                    >
+                      <option value="" className="bg-slate-900 text-slate-300">
+                        -- Pilih Nama atau Ketik Email --
+                      </option>
+                      {sortedStudentsForSelect.map((stu) => (
+                        <option
+                          key={stu.id}
+                          value={stu.id}
+                          className="bg-slate-900 text-white"
+                        >
+                          {stu.name} (Batch {stu.batch})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {selectedBatch !== 10 ? (
+                    <div>
+                      <label
+                        htmlFor="clean-student-email"
+                        className="block text-[11px] font-semibold text-slate-200 mb-1"
+                      >
+                        Email Siswa Terdaftar
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="clean-student-email"
+                          type="email"
+                          required
+                          value={emailInput}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setEmailInput(val);
+                            const trimmed = val.trim().toLowerCase();
+                            const autoMatched = students.find(
+                              (s) => s.email.trim().toLowerCase() === trimmed
+                            );
+                            if (autoMatched) {
+                              setSelectedStudentId(autoMatched.id);
+                              setSelectedBatch(autoMatched.batch);
+                            }
+                            if (errorMessage) {
+                              setErrorMessage(null);
+                              setIsRejectedStudentAttempt(false);
+                            }
+                          }}
+                          placeholder="nama.siswa@gmail.com"
+                          className="w-full h-10 pl-9 pr-3 rounded-xl bg-white/10 border border-white/20 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#E5B94C]"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <label
+                        htmlFor="clean-batch10-pin"
+                        className="block text-[11px] font-semibold text-amber-300 mb-1"
+                      >
+                        PIN Uji Lab Batch 10
+                      </label>
+                      <input
+                        id="clean-batch10-pin"
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={10}
+                        value={batch10PinInput}
+                        onChange={(e) => {
+                          setBatch10PinInput(e.target.value);
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        placeholder="Masukkan PIN Batch 10"
+                        className="w-full h-10 px-3 rounded-xl bg-white/10 border border-amber-400/40 text-xs font-mono text-white placeholder:text-slate-400 focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="w-full h-11 rounded-xl bg-[#E5B94C] hover:bg-[#D4A73A] text-[#131314] font-bold text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <span>
+                      {isLoading ? 'Memproses...' : 'Sign In'}
+                    </span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+
+                  <div className="flex items-center justify-between text-[10px] text-slate-300 pt-0.5">
+                    <span>
+                      {selectedStudent
+                        ? `Batch ${selectedStudent.batch} · ${selectedStudent.studentCode}`
+                        : 'PIN 6 angka muncul setelah Sign In'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedBatch((prev) => (prev === 10 ? 1 : 10));
+                        setErrorMessage(null);
+                      }}
+                      className="text-amber-300/90 hover:underline cursor-pointer"
+                    >
+                      {selectedBatch === 10 ? 'Kembali ke Siswa' : 'Uji Batch 10'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleMentorEmailSubmit} className="space-y-3">
+                  <div>
+                    <label
+                      htmlFor="clean-mentor-email"
+                      className="block text-[11px] font-semibold text-slate-200 mb-1"
+                    >
+                      Email Owner / Mentor
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="clean-mentor-email"
+                        type="email"
+                        required
+                        value={mentorEmailInput}
+                        onChange={(e) => {
+                          setMentorEmailInput(e.target.value);
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        placeholder="Email Owner"
+                        className="w-full h-10 pl-9 pr-3 rounded-xl bg-white/10 border border-white/20 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#E5B94C]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="clean-mentor-pin"
+                      className="block text-[11px] font-semibold text-slate-200 mb-1"
+                    >
+                      PIN Akses Owner
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="clean-mentor-pin"
+                        type="password"
+                        inputMode="numeric"
+                        required
+                        value={mentorPinInput}
+                        onChange={(e) => {
+                          setMentorPinInput(e.target.value);
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        placeholder="6 digit PIN Owner"
+                        className="w-full h-10 pl-9 pr-3 rounded-xl bg-white/10 border border-white/20 text-xs font-mono tracking-widest text-white placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 focus:outline-none focus:border-[#E5B94C]"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="w-full h-11 rounded-xl bg-[#E5B94C] hover:bg-[#D4A73A] text-[#131314] font-bold text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <span>
+                      {isLoading ? 'Membuka Dashboard Owner...' : 'Sign In Owner'}
+                    </span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </form>
+              )}
+            </section>
+          </div>
+        </div>
+      ) : (
+        <div
+          className={
+            embedded
+              ? 'w-full'
+              : 'w-full max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14 flex items-center justify-center'
+          }
+        >
       <div
         className={`w-full transition-all duration-200 bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] ${
           embedded ? 'p-4 sm:p-6' : 'p-7 sm:p-10'
@@ -1202,6 +1565,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </form>
         )}
       </div>
+      </div>
+      )}
 
       {/* Dialog Pembuatan & Verifikasi PIN 6 Angka Siswa */}
       {pinDialogStudent && (
@@ -1429,6 +1794,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };

@@ -60,6 +60,7 @@ interface DigitalLibraryViewProps {
   initialTab?: DigitalLibraryTab;
   lockBookTabsOnly?: boolean;
   compactMobile?: boolean;
+  onBookOpened?: (book: DigitalBookItem) => void;
 }
 type MateriSubMenu =
   | 'materi-lab'
@@ -207,6 +208,7 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
   initialTab = 'materi',
   lockBookTabsOnly = false,
   compactMobile = false,
+  onBookOpened,
 }) => {
   const [activeTab, setActiveTab] = useState<DigitalLibraryTab>(
     lockBookTabsOnly && initialTab === 'materi' ? 'smp' : initialTab
@@ -576,6 +578,7 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
       if (resolved.shouldRevoke) {
         window.setTimeout(() => URL.revokeObjectURL(resolved.url), 10000);
       }
+      onBookOpened?.(book);
       showBookFeedback(
         isExternalHttp
           ? `Membuka "${book.fileName}" untuk diunduh...`
@@ -600,6 +603,7 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
         return;
       }
       if (resolved.url.includes('files.cloudapp.web.id')) {
+        onBookOpened?.(book);
         window.open(resolved.url, '_blank', 'noopener,noreferrer');
         showBookFeedback(`Membuka pratinjau "${book.title}" di tab baru.`);
         return;
@@ -607,6 +611,7 @@ export const DigitalLibraryView: React.FC<DigitalLibraryViewProps> = ({
       if (previewUrl && previewRevokeOnClose) {
         URL.revokeObjectURL(previewUrl);
       }
+      onBookOpened?.(book);
       setPreviewBook(book);
       setPreviewUrl(resolved.url);
       setPreviewRevokeOnClose(resolved.shouldRevoke);

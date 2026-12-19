@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { LabSidebar } from './components/LabSidebar';
 import {
   ScreenTimeStatusAndOverlay,
   SubscriptionExpiredLockScreen,
@@ -48,6 +49,11 @@ const LogicGameView = lazy(() =>
 const LoginView = lazy(() =>
   import('./components/LoginView').then((m) => ({ default: m.LoginView }))
 );
+const OwnerAssessmentView = lazy(() =>
+  import('./components/OwnerAssessmentView').then((m) => ({
+    default: m.OwnerAssessmentView,
+  }))
+);
 const OwnerOverviewView = lazy(() =>
   import('./components/OwnerOverviewView').then((m) => ({
     default: m.OwnerOverviewView,
@@ -61,6 +67,11 @@ const PublicPortalView = lazy(() =>
 const ScheduleView = lazy(() =>
   import('./components/ScheduleView').then((m) => ({ default: m.ScheduleView }))
 );
+const StudentDashboardView = lazy(() =>
+  import('./components/StudentDashboardView').then((m) => ({
+    default: m.StudentDashboardView,
+  }))
+);
 const StudentOnboardingView = lazy(() =>
   import('./components/StudentOnboardingView').then((m) => ({
     default: m.StudentOnboardingView,
@@ -73,6 +84,7 @@ import {
   INITIAL_STUDENTS,
   MAX_LEVEL,
   MIN_LEVEL,
+  PASSING_SCORE_THRESHOLD,
   TEST_ACCOUNT,
   getLevelMeta,
   getRegistrationQuotaStats,
@@ -103,6 +115,7 @@ import {
   AuthUser,
   BatchNumber,
   ChatRoomMessage,
+  DigitalBookItem,
   LabMenu,
   LevelQuizResult,
   NewStudentInput,
@@ -239,8 +252,10 @@ function loadStoredSession(): StoredSessionPayload | null {
     if (!parsed?.user?.id || !parsed?.user?.role) return null;
     return {
       user: parsed.user,
-      activePage: parsed.activePage === 'lab' ? 'lab' : 'public',
-      activeLabMenu: parsed.activeLabMenu ?? 'practice',
+      activePage: parsed.activePage === 'public' ? 'public' : 'lab',
+      activeLabMenu:
+        parsed.activeLabMenu ??
+        (parsed.user.role === 'mentor' ? 'owner-dashboard' : 'student-dashboard'),
     };
   } catch {
     return null;
@@ -262,7 +277,7 @@ export default function App() {
   );
   const [theme, setTheme] = useState<ThemeMode>('dark');
   const [activePage, setActivePage] = useState<AppPage>(
-    initialSession?.activePage ?? 'public'
+    initialSession?.activePage ?? 'lab'
   );
   const [openPublicSection, setOpenPublicSection] =
     useState<PublicSectionKey | null>(null);
@@ -310,7 +325,7 @@ export default function App() {
     initialSession?.user ?? null
   );
   const [activeLabMenu, setActiveLabMenu] = useState<LabMenu>(
-    initialSession?.activeLabMenu ?? 'practice'
+    initialSession?.activeLabMenu ?? 'student-dashboard'
   );
   const [mentorBatchFilter, setMentorBatchFilter] = useState<
     BatchNumber | 'all'
@@ -737,7 +752,9 @@ export default function App() {
     setPendingLabMenuAfterLogin(null);
     setActiveLabMenu(
       resolvedTarget ??
-        (authenticatedUser.role === 'mentor' ? 'owner-dashboard' : 'practice')
+        (authenticatedUser.role === 'mentor'
+          ? 'owner-dashboard'
+          : 'student-dashboard')
     );
     setMentorBatchFilter('all');
   };
@@ -776,7 +793,9 @@ export default function App() {
           : batchStudent?.email ?? `siswa.batch${user.batch}@idslab.id`,
       studentRecordId: nextRole === 'student' ? batchStudent?.id : undefined,
     });
-    setActiveLabMenu(nextRole === 'mentor' ? 'owner-dashboard' : 'practice');
+    setActiveLabMenu(
+      nextRole === 'mentor' ? 'owner-dashboard' : 'student-dashboard'
+    );
   };
 
   const getMaxLocalStudentCodeNum = () => {
@@ -1157,6 +1176,25 @@ export default function App() {
           [student.level]: safeScore,
         },
       };
+    });
+  };
+
+  const handleBatchSetScore = (studentIds: string[], nextScoreRaw: number) => {
+    const safeScore = Number.isFinite(nextScoreRaw)
+      ? Math.max(0, Math.min(100, Math.round(nextScoreRaw)))
+      : 100;
+    studentIds.forEach((studentId) => {
+      updateStudentAndSync(studentId, (student) => {
+        if (student.graduated) return student;
+        return {
+          ...student,
+          score: safeScore,
+          levelScores: {
+            ...student.levelScores,
+            [student.level]: safeScore,
+          },
+        };
+      });
     });
   };
 
@@ -1543,7 +1581,8 @@ export default function App() {
 
   const handleRecordStudentGameResult = (
     levelCompleted: number,
-    isCorrect: boolean
+    isCorrect: boolean,
+    penaltyDropLevels = 0
   ) => {
     if (!currentLabStudent) return;
     const nowIso = new Date().toISOString();
@@ -1555,7 +1594,9 @@ export default function App() {
       };
       const nextHighest = isCorrect
         ? Math.max(prev.highestLevelCompleted, levelCompleted)
-        : prev.highestLevelCompleted;
+        : penaltyDropLevels > 0
+          ? Math.max(0, prev.highestLevelCompleted - penaltyDropLevels)
+          : prev.highestLevelCompleted;
 
       return {
         ...student,
@@ -1571,6 +1612,110 @@ export default function App() {
             ? { level100CompletedAt: nowIso }
             : {}),
           lastPlayedAt: nowIso,
+        },
+      };
+    });
+  };
+
+  const handleSyncStudentEnglishProgress = (
+    masteredCount: number,
+    scorePct: number
+  ) => {
+    if (!currentLabStudent) return;
+    const nowIso = new Date().toISOString();
+    updateStudentAndSync(currentLabStudent.id, (student) => {
+      const prev = student.gameProgress ?? {
+        highestLevelCompleted: 0,
+        totalSolved: 0,
+        totalAttempts: 0,
+      };
+      return {
+        ...student,
+        liveActivity:
+          student.helpRequest || student.liveActivity?.kind === 'help'
+            ? student.liveActivity
+            : {
+                kind: 'working',
+                level: student.level,
+                stepIndex: 0,
+                label: `English Lab · ${masteredCount} Dialog (${scorePct}%)`,
+                updatedAt: nowIso,
+              },
+        gameProgress: {
+          ...prev,
+          englishMasteredCount: masteredCount,
+          englishScorePct: scorePct,
+          lastPlayedAt: nowIso,
+        },
+      };
+    });
+  };
+
+  const handleRecordStudentBookRead = (book: DigitalBookItem) => {
+    if (!currentLabStudent) return;
+    const nowIso = new Date().toISOString();
+    let totalReadCount = currentLabStudent.gameProgress?.booksOpenedCount ?? 0;
+    try {
+      const storageKey = `ids_books_read_v1:${currentLabStudent.id}`;
+      const raw = window.localStorage.getItem(storageKey);
+      const existing = raw ? (JSON.parse(raw) as unknown) : [];
+      const readSet = new Set<string>(
+        Array.isArray(existing)
+          ? existing.filter((x): x is string => typeof x === 'string')
+          : []
+      );
+      readSet.add(book.id);
+      const nextList = Array.from(readSet);
+      window.localStorage.setItem(storageKey, JSON.stringify(nextList));
+      totalReadCount = Math.max(totalReadCount, nextList.length);
+    } catch {
+      totalReadCount = Math.max(totalReadCount, 1);
+    }
+
+    updateStudentAndSync(currentLabStudent.id, (student) => {
+      const prev = student.gameProgress ?? {
+        highestLevelCompleted: 0,
+        totalSolved: 0,
+        totalAttempts: 0,
+      };
+      const shortTitle =
+        book.title.length > 34 ? `${book.title.slice(0, 31)}...` : book.title;
+      return {
+        ...student,
+        liveActivity:
+          student.helpRequest || student.liveActivity?.kind === 'help'
+            ? student.liveActivity
+            : {
+                kind: 'working',
+                level: student.level,
+                stepIndex: 0,
+                label: `Baca Buku: ${shortTitle}`,
+                updatedAt: nowIso,
+              },
+        gameProgress: {
+          ...prev,
+          booksOpenedCount: Math.max(prev.booksOpenedCount ?? 0, totalReadCount),
+          lastPlayedAt: nowIso,
+        },
+      };
+    });
+  };
+
+  const handleRecordPublicStudentActivity = (activityLabel: string) => {
+    if (!currentLabStudent) return;
+    const nowIso = new Date().toISOString();
+    updateStudentAndSync(currentLabStudent.id, (student) => {
+      if (student.helpRequest || student.liveActivity?.kind === 'help') {
+        return student;
+      }
+      return {
+        ...student,
+        liveActivity: {
+          kind: 'working',
+          level: student.level,
+          stepIndex: 0,
+          label: activityLabel,
+          updatedAt: nowIso,
         },
       };
     });
@@ -1685,6 +1830,24 @@ export default function App() {
     void clearChatMessagesInCloud(ids).catch(() => undefined);
   };
 
+  const pendingLabVerificationCount = useMemo(() => {
+    let count = 0;
+    students.forEach((stu) => {
+      const summary = getStudentLevelTaskSummary(stu);
+      count += summary.readyCount;
+      if (stu.helpRequest) count += 1;
+      if (summary.canGraduateLevel) count += 1;
+    });
+    return count;
+  }, [students]);
+
+  const ownerVerificationCount = useMemo(() => {
+    const pendingApplicants = applicants.filter(
+      (a) => (a.verificationStatus ?? 'pending') === 'pending'
+    ).length;
+    return pendingLabVerificationCount + pendingApplicants;
+  }, [applicants, pendingLabVerificationCount]);
+
   if (routeMode === 'public-portal') {
     return (
       <Suspense fallback={<RouteLoadFallback />}>
@@ -1707,6 +1870,9 @@ export default function App() {
           onSaveStudentPin={handleSaveStudentAccessPin}
           onSubmitApplicant={handleSubmitApplicant}
           onRecordGameResult={handleRecordStudentGameResult}
+          onSyncEnglishProgress={handleSyncStudentEnglishProgress}
+          onBookOpened={handleRecordStudentBookRead}
+          onRecordPublicActivity={handleRecordPublicStudentActivity}
           onUpdateStudentPhoto={handleUpdateStudentPhoto}
           onSendChatMessage={handleSendChatMessage}
           onDeleteChatMessage={handleDeleteChatMessage}
@@ -1724,26 +1890,34 @@ export default function App() {
     );
   }
 
+  const showTopBar =
+    activePage === 'public' ||
+    (activePage === 'lab' &&
+      Boolean(user) &&
+      (needsStudentOnboarding || isSubscriptionLockedStudent));
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#131314] text-[#1E293B] dark:text-[#E3E3E3]">
-      {/* Unified Persistent Top Bar: Left Main Menu + Right Live Clock & Icon Mode Switch */}
-      <TopBar
-        activePage={activePage}
-        activeSection={openPublicSection}
-        user={user}
-        activeLabMenu={activeLabMenu}
-        pendingApplicantsCount={applicants.length}
-        theme={theme}
-        onGoToPublic={() => {
-          setHomeClickNonce((n) => n + 1);
-          handleSelectPublicSection(null);
-        }}
-        onSelectPublicSection={handleSelectPublicSection}
-        onSelectLabMenu={setActiveLabMenu}
-        onSwitchRole={handleSwitchRole}
-        onLogout={handleLogout}
-        onToggleTheme={toggleTheme}
-      />
+      {/* Unified Persistent Top Bar: Hanya untuk Halaman Publik & Guard Onboarding/Subscription */}
+      {showTopBar && (
+        <TopBar
+          activePage={activePage}
+          activeSection={openPublicSection}
+          user={user}
+          activeLabMenu={activeLabMenu}
+          pendingApplicantsCount={applicants.length}
+          theme={theme}
+          onGoToPublic={() => {
+            setHomeClickNonce((n) => n + 1);
+            handleSelectPublicSection(null);
+          }}
+          onSelectPublicSection={handleSelectPublicSection}
+          onSelectLabMenu={setActiveLabMenu}
+          onSwitchRole={handleSwitchRole}
+          onLogout={handleLogout}
+          onToggleTheme={toggleTheme}
+        />
+      )}
 
       {(storageWarning || cloudSyncWarning) && (
         <div
@@ -1780,35 +1954,22 @@ export default function App() {
 
       {/* BAGIAN 2: Halaman Sign In & Lab Praktik (Siswa Terdaftar & Mentor) */}
       {activePage === 'lab' && !user && (
-        <main className="relative flex-1">
-          <div
-            aria-hidden="true"
-            className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
-          >
-            <img
-              src="/ids-samurai-wallpaper.jpg"
-              alt=""
-              className="w-full h-full object-cover object-right opacity-70 dark:opacity-45 select-none"
+        <main className="relative flex-1 bg-[#070B14]">
+          <Suspense fallback={<RouteLoadFallback />}>
+            <LoginView
+              students={students}
+              existingApplicantEmails={applicants.map((a) => a.email)}
+              allowNewRegistration={allowNewRegistration}
+              registrationLocked={registrationMode === 'locked'}
+              initialRole={loginRoleIntent}
+              initialPortalMode={loginPortalIntent}
+              preselectedStudent={preselectedLoginStudent}
+              onAuthenticated={handleAuthenticated}
+              onSaveStudentPin={handleSaveStudentAccessPin}
+              onSubmitApplicant={handleSubmitApplicant}
+              onBackToPublic={() => navigateAppRoute('public-portal')}
             />
-            <div className="absolute inset-0 bg-[#F8FAFC]/82 dark:bg-[#0B0F1A]/82 backdrop-blur-[2px]" />
-          </div>
-          <div className="relative z-10">
-            <Suspense fallback={<RouteLoadFallback />}>
-              <LoginView
-                students={students}
-                existingApplicantEmails={applicants.map((a) => a.email)}
-                allowNewRegistration={allowNewRegistration}
-                registrationLocked={registrationMode === 'locked'}
-                initialRole={loginRoleIntent}
-                initialPortalMode={loginPortalIntent}
-                preselectedStudent={preselectedLoginStudent}
-                onAuthenticated={handleAuthenticated}
-                onSaveStudentPin={handleSaveStudentAccessPin}
-                onSubmitApplicant={handleSubmitApplicant}
-                onBackToPublic={() => handleSelectPublicSection(null)}
-              />
-            </Suspense>
-          </div>
+          </Suspense>
         </main>
       )}
 
@@ -1837,7 +1998,7 @@ export default function App() {
               subscription={currentSubscriptionState}
               onUploadRenewalProof={handleUploadRenewalProof}
               onLogout={handleLogout}
-              onBackToPublic={() => handleSelectPublicSection(null)}
+              onBackToPublic={() => navigateAppRoute('public-portal')}
             />
           </main>
         )}
@@ -1846,83 +2007,172 @@ export default function App() {
         user &&
         !needsStudentOnboarding &&
         !isSubscriptionLockedStudent && (
-          <main className="flex-1 min-w-0 w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-            {user.role === 'student' && !isExclusiveTester(user) && (
-              <>
-                <SubscriptionReminderBanner
-                  subscription={currentSubscriptionState}
-                />
-                <ScreenTimeStatusAndOverlay
-                  activeMinutes={Math.floor(screenTimeRecord.activeSeconds / 60)}
-                  activeReminderMilestone={getActiveBreakReminderMilestone(
-                    screenTimeRecord
-                  )}
-                  lockedUntilMs={screenTimeRecord.lockedUntilMs}
-                  nowMs={nowMs}
-                  onDismissReminder={(milestone) => {
-                    if (!screenTimeStudentKey) return;
-                    setScreenTimeRecord(
-                      dismissScreenTimeMilestone(
-                        screenTimeStudentKey,
-                        getLocalDateKey(),
-                        milestone
-                      )
-                    );
-                  }}
-                  onMentorUnlock={() => {
-                    if (!screenTimeStudentKey) return;
-                    setScreenTimeRecord(
-                      clearScreenTimeLockByMentor(
-                        screenTimeStudentKey,
-                        getLocalDateKey()
-                      )
-                    );
-                  }}
-                  onLogout={handleLogout}
-                />
-              </>
-            )}
-            <Suspense fallback={<RouteLoadFallback />}>
-              {activeLabMenu === 'owner-dashboard' && (
-                <OwnerOverviewView
-                  students={students}
-                  applicants={applicants}
-                  forumMessages={forumOrtuMessages}
-                  allowNewRegistration={allowNewRegistration}
-                  onToggleAllowRegistration={handleToggleAllowRegistration}
-                  onOpenApplicants={() => setActiveLabMenu('applicants')}
-                  onOpenMentorPanel={(batchFilter) => {
-                    setMentorBatchFilter(batchFilter ?? 'all');
-                    setActiveLabMenu('mentor');
-                  }}
-                  onReplyForumMessage={handleReplyForumOrtuMessage}
-                  onDeleteForumMessage={handleDeleteChatMessage}
-                />
+          <div className="flex-1 flex flex-col md:flex-row min-h-0">
+            <LabSidebar
+              user={user}
+              activeLabMenu={activeLabMenu}
+              pendingApplicantsCount={applicants.length}
+              pendingVerificationCount={ownerVerificationCount}
+              pendingLabVerificationCount={pendingLabVerificationCount}
+              activeMinutes={Math.floor(screenTimeRecord.activeSeconds / 60)}
+              theme={theme}
+              onSelectLabMenu={setActiveLabMenu}
+              onGoToPublic={() => navigateAppRoute('public-portal')}
+              onSwitchRole={handleSwitchRole}
+              onLogout={handleLogout}
+              onToggleTheme={toggleTheme}
+            />
+            <main className="flex-1 min-w-0 w-full px-4 sm:px-5 lg:px-6 xl:px-8 py-5 sm:py-6">
+              {user.role === 'student' && !isExclusiveTester(user) && (
+                <>
+                  <SubscriptionReminderBanner
+                    subscription={currentSubscriptionState}
+                  />
+                  <ScreenTimeStatusAndOverlay
+                    activeMinutes={Math.floor(screenTimeRecord.activeSeconds / 60)}
+                    activeReminderMilestone={getActiveBreakReminderMilestone(
+                      screenTimeRecord
+                    )}
+                    lockedUntilMs={screenTimeRecord.lockedUntilMs}
+                    nowMs={nowMs}
+                    onDismissReminder={(milestone) => {
+                      if (!screenTimeStudentKey) return;
+                      setScreenTimeRecord(
+                        dismissScreenTimeMilestone(
+                          screenTimeStudentKey,
+                          getLocalDateKey(),
+                          milestone
+                        )
+                      );
+                    }}
+                    onMentorUnlock={() => {
+                      if (!screenTimeStudentKey) return;
+                      setScreenTimeRecord(
+                        clearScreenTimeLockByMentor(
+                          screenTimeStudentKey,
+                          getLocalDateKey()
+                        )
+                      );
+                    }}
+                    onLogout={handleLogout}
+                  />
+                </>
               )}
+              <Suspense fallback={<RouteLoadFallback />}>
+                {activeLabMenu === 'owner-dashboard' && (
+                  <OwnerOverviewView
+                    students={students}
+                    applicants={applicants}
+                    forumMessages={forumOrtuMessages}
+                    allowNewRegistration={allowNewRegistration}
+                    onToggleAllowRegistration={handleToggleAllowRegistration}
+                    onOpenApplicants={() => setActiveLabMenu('applicants')}
+                    onOpenMentorPanel={(batchFilter) => {
+                      setMentorBatchFilter(batchFilter ?? 'all');
+                      setActiveLabMenu('mentor');
+                    }}
+                    onVerifyStudentTask={handleVerifyStudentTask}
+                    onVerifyGraduation={handleVerifyGraduation}
+                    onResolveMentorHelp={handleResolveMentorHelp}
+                    onSetScore={handleSetScore}
+                    onBatchSetScore={handleBatchSetScore}
+                    onReplyForumMessage={handleReplyForumOrtuMessage}
+                    onDeleteForumMessage={handleDeleteChatMessage}
+                  />
+                )}
 
-              {activeLabMenu === 'practice' && (
-                <DashboardView
-                  user={user}
-                  currentStudent={currentLabStudent}
-                  allStudents={students}
-                  onTypingStart={handleTypingStart}
-                  onStartTask={handleStartTask}
-                  onSubmitTaskWork={handleSubmitTaskWork}
-                  onSaveTypingScore={handleSaveTypingScore}
-                  onCompleteTypingGate={handleCompleteTypingTaskKey}
-                  onSaveQuizResult={handleSaveQuizResult}
-                  onRequestMentorHelp={handleRequestMentorHelp}
-                  onOpenMentorPanel={() => setActiveLabMenu('mentor')}
-                  onOpenSchedule={() => setActiveLabMenu('schedule')}
-                  onOpenLibrary={() => setActiveLabMenu('library')}
-                />
-              )}
+                {activeLabMenu === 'student-assessment' && (
+                  <OwnerAssessmentView
+                    students={students}
+                    onVerifyStudentTask={handleVerifyStudentTask}
+                    onVerifyAllReadyTasks={handleVerifyAllReadyTasks}
+                    onVerifyGraduation={handleVerifyGraduation}
+                    onSetScore={handleSetScore}
+                    onBatchSetScore={handleBatchSetScore}
+                    onResolveMentorHelp={handleResolveMentorHelp}
+                    onViewPublicReport={handleViewParentsReport}
+                  />
+                )}
+
+                {user.role === 'student' &&
+                (activeLabMenu === 'student-dashboard' ||
+                  activeLabMenu === 'practice') ? (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 xl:gap-6 items-start">
+                    <div className="lg:col-span-8 2xl:col-span-9 min-w-0">
+                      {activeLabMenu === 'student-dashboard' ? (
+                        <StudentDashboardView
+                          user={user}
+                          currentStudent={currentLabStudent}
+                          onOpenMenu={setActiveLabMenu}
+                          onRequestMentorHelp={handleRequestMentorHelp}
+                        />
+                      ) : (
+                        <DashboardView
+                          user={user}
+                          currentStudent={currentLabStudent}
+                          allStudents={students}
+                          onTypingStart={handleTypingStart}
+                          onStartTask={handleStartTask}
+                          onSubmitTaskWork={handleSubmitTaskWork}
+                          onSaveTypingScore={handleSaveTypingScore}
+                          onCompleteTypingGate={handleCompleteTypingTaskKey}
+                          onSaveQuizResult={handleSaveQuizResult}
+                          onRequestMentorHelp={handleRequestMentorHelp}
+                          onOpenMentorPanel={() => setActiveLabMenu('mentor')}
+                          onOpenSchedule={() => setActiveLabMenu('schedule')}
+                          onOpenLibrary={() => setActiveLabMenu('library')}
+                        />
+                      )}
+                    </div>
+                    <aside className="hidden lg:block lg:col-span-4 2xl:col-span-3 h-[calc(100vh-3rem)] sticky top-5">
+                      <ChatRoomView
+                        compactDocked
+                        user={user}
+                        currentStudent={currentLabStudent}
+                        students={students}
+                        messages={studentChatMessages}
+                        onSendMessage={handleSendChatMessage}
+                        onDeleteMessage={handleDeleteChatMessage}
+                        onClearRoom={handleClearChatRoom}
+                      />
+                    </aside>
+                  </div>
+                ) : (
+                  <>
+                    {activeLabMenu === 'student-dashboard' && (
+                      <StudentDashboardView
+                        user={user}
+                        currentStudent={currentLabStudent}
+                        onOpenMenu={setActiveLabMenu}
+                        onRequestMentorHelp={handleRequestMentorHelp}
+                      />
+                    )}
+                    {activeLabMenu === 'practice' && (
+                      <DashboardView
+                        user={user}
+                        currentStudent={currentLabStudent}
+                        allStudents={students}
+                        onTypingStart={handleTypingStart}
+                        onStartTask={handleStartTask}
+                        onSubmitTaskWork={handleSubmitTaskWork}
+                        onSaveTypingScore={handleSaveTypingScore}
+                        onCompleteTypingGate={handleCompleteTypingTaskKey}
+                        onSaveQuizResult={handleSaveQuizResult}
+                        onRequestMentorHelp={handleRequestMentorHelp}
+                        onOpenMentorPanel={() => setActiveLabMenu('mentor')}
+                        onOpenSchedule={() => setActiveLabMenu('schedule')}
+                        onOpenLibrary={() => setActiveLabMenu('library')}
+                      />
+                    )}
+                  </>
+                )}
 
               {activeLabMenu === 'games' && (
                 <LogicGameView
                   user={user}
                   currentStudent={currentLabStudent}
                   onRecordGameResult={handleRecordStudentGameResult}
+                  onOpenEnglish={() => setActiveLabMenu('english')}
                 />
               )}
 
@@ -1939,10 +2189,15 @@ export default function App() {
                   canManageBooks={
                     user.role === 'mentor' || Boolean(user.canUseMentorTools)
                   }
+                  onBookOpened={handleRecordStudentBookRead}
                 />
               )}
 
-              {activeLabMenu === 'english' && <EnglishView />}
+              {activeLabMenu === 'english' && (
+                <EnglishView
+                  onMasteryChange={handleSyncStudentEnglishProgress}
+                />
+              )}
 
               {activeLabMenu === 'schedule' && (
                 <ScheduleView
@@ -1956,11 +2211,16 @@ export default function App() {
                 />
               )}
 
-              {activeLabMenu === 'certificates' && (
+              {(activeLabMenu === 'certificates' ||
+                activeLabMenu === 'badges') && (
                 <CertificatesView
                   user={user}
                   currentStudent={currentLabStudent}
                   allStudents={students}
+                  ownerSection={activeLabMenu === 'badges' ? 'badges' : 'certificates'}
+                  onSelectOwnerSection={(sec) =>
+                    setActiveLabMenu(sec === 'badges' ? 'badges' : 'certificates')
+                  }
                   onUpdateStudentPhoto={handleUpdateStudentPhoto}
                 />
               )}
@@ -1988,6 +2248,7 @@ export default function App() {
                   onVerifyStudentTask={handleVerifyStudentTask}
                   onVerifyAllReadyTasks={handleVerifyAllReadyTasks}
                   onSetScore={handleSetScore}
+                  onBatchSetScore={handleBatchSetScore}
                   onMarkSessionPending={handleMarkSessionPending}
                   onResolveMentorHelp={handleResolveMentorHelp}
                   onDeleteStudent={handleDeleteStudent}
@@ -1997,10 +2258,16 @@ export default function App() {
                 />
               )}
 
-              {activeLabMenu === 'applicants' && (
+              {(activeLabMenu === 'applicants' ||
+                activeLabMenu === 'database-siswa') && (
                 <ApplicantsView
                   applicants={applicants}
                   students={students}
+                  initialSubMenu={
+                    activeLabMenu === 'database-siswa'
+                      ? 'database-siswa'
+                      : 'pendaftar'
+                  }
                   onVerifyApplicant={handleVerifyApplicant}
                   onAssignApplicantToBatch={handleAssignApplicantToBatch}
                   onDeleteApplicant={handleDeleteApplicant}
@@ -2010,8 +2277,9 @@ export default function App() {
                 />
               )}
             </Suspense>
-        </main>
-      )}
+            </main>
+          </div>
+        )}
     </div>
   );
 }

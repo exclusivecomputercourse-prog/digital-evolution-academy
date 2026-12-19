@@ -19,7 +19,6 @@ import {
   Lock,
   Search,
   ShieldAlert,
-  ShieldCheck,
   Trash2,
   Unlock,
   X,
@@ -63,6 +62,7 @@ interface StudentsViewProps {
   ) => void;
   onVerifyAllReadyTasks?: (studentId: string) => void;
   onSetScore: (studentId: string, nextScore: number) => void;
+  onBatchSetScore?: (studentIds: string[], nextScore: number) => void;
   onMarkSessionPending: (studentId: string) => void;
   onResolveMentorHelp?: (studentId: string) => void;
   onDeleteStudent: (studentId: string) => void;
@@ -162,13 +162,16 @@ const MentorScoreInput: React.FC<MentorScoreInputProps> = ({
   const handleBlur = () => {
     setIsEditing(false);
     if (draft.trim() === '') {
-      setDraft(String(value));
+      setDraft('100');
+      if (value !== 100) {
+        onCommit(100);
+      }
       return;
     }
     const parsed = Number(draft);
     const clamped = Number.isFinite(parsed)
       ? Math.max(0, Math.min(100, Math.round(parsed)))
-      : value;
+      : 100;
     setDraft(String(clamped));
     if (clamped !== value) {
       onCommit(clamped);
@@ -180,7 +183,7 @@ const MentorScoreInput: React.FC<MentorScoreInputProps> = ({
   const isPassing = numericDisplay >= PASSING_SCORE_THRESHOLD;
 
   return (
-    <div className="inline-flex items-center gap-1">
+    <div className="inline-flex items-center gap-1.5">
       <input
         type="text"
         inputMode="numeric"
@@ -203,7 +206,7 @@ const MentorScoreInput: React.FC<MentorScoreInputProps> = ({
           }
         }}
         aria-label={`Skor ${studentName}`}
-        title="Ketik angka skor 0–100"
+        title="Ketik angka skor 0–100 (kosongkan = default 100)"
         className={`w-14 h-8 px-2 rounded-lg border text-center font-mono text-sm font-semibold tabular-nums bg-white dark:bg-[#1E1F20] focus:outline-none focus:ring-2 focus:ring-[#D99B26]/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
           isPassing
             ? 'border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-400'
@@ -213,6 +216,20 @@ const MentorScoreInput: React.FC<MentorScoreInputProps> = ({
       <span className="text-xs font-mono font-semibold text-slate-400 dark:text-neutral-500">
         %
       </span>
+      {!disabled && numericDisplay < 100 && (
+        <button
+          type="button"
+          onClick={() => {
+            setIsEditing(false);
+            setDraft('100');
+            onCommit(100);
+          }}
+          title="Set langsung skor 100%"
+          className="h-7 px-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-mono font-bold transition-colors cursor-pointer"
+        >
+          100
+        </button>
+      )}
     </div>
   );
 };
@@ -221,12 +238,11 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   userRole,
   students,
   initialBatchFilter,
-  allowNewRegistration,
-  onToggleAllowRegistration,
   onVerifyGraduation,
   onVerifyStudentTask,
   onVerifyAllReadyTasks,
   onSetScore,
+  onBatchSetScore,
   onMarkSessionPending,
   onResolveMentorHelp,
   onDeleteStudent,
@@ -315,14 +331,6 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       .sort((a, b) => a.batch - b.batch || a.pcNumber - b.pcNumber);
   }, [students, selectedBatch, pendingOnly, searchQuery]);
 
-  const readyCount = useMemo(
-    () =>
-      filteredStudents.filter(
-        (s) => getStudentLevelTaskSummary(s).canGraduateLevel
-      ).length,
-    [filteredStudents]
-  );
-
   if (userRole !== 'mentor') {
     return (
       <div className="max-w-xl bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-8 space-y-5">
@@ -367,9 +375,6 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white">
             Panel Mentor — Data & Evaluasi Siswa
           </h1>
-          <p className="mt-1.5 text-sm text-slate-500 dark:text-neutral-400 tabular-nums">
-            {filteredStudents.length} siswa ditampilkan · {readyCount} siap verifikasi lulus (≥{PASSING_SCORE_THRESHOLD}%) · {pendingStudentCount} memiliki tugas pending
-          </p>
         </div>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -393,66 +398,6 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             <span>Data Base</span>
           </button>
         </div>
-      </section>
-
-      {/* Kontrol Keamanan Whitelist Email Login Lab Praktik */}
-      <section
-        aria-label="Kontrol Whitelist Login Lab Praktik"
-        className={`rounded-2xl border p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-          !allowNewRegistration
-            ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50'
-            : 'bg-amber-50/80 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/50'
-        }`}
-      >
-        <div className="flex items-start sm:items-center gap-3">
-          <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-              !allowNewRegistration
-                ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300'
-                : 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300'
-            }`}
-          >
-            {!allowNewRegistration ? (
-              <ShieldCheck className="w-4 h-4" />
-            ) : (
-              <Unlock className="w-4 h-4" />
-            )}
-          </div>
-          <div>
-            <p className="text-xs sm:text-sm font-bold text-[#1E293B] dark:text-white">
-              {!allowNewRegistration
-                ? `Whitelist Aktif (${students.length} Email Siswa Terdaftar)`
-                : 'Mode Pendaftaran Siswa Baru Terbuka'}
-            </p>
-            <p className="text-xs text-slate-600 dark:text-neutral-300 mt-0.5">
-              {!allowNewRegistration
-                ? 'Login email di luar daftar siswa (termasuk uji coba akun orang tua) otomatis ditolak sebelum masuk Lab Praktik.'
-                : 'Email baru saat ini diizinkan mendaftar mandiri dan langsung masuk ke Whitelist setelah mengisi data siswa.'}
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={onToggleAllowRegistration}
-          className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            !allowNewRegistration
-              ? 'bg-white dark:bg-[#1E1F20] text-[#1E293B] dark:text-[#E3E3E3] border border-slate-200 dark:border-white/10 hover:border-amber-400'
-              : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-          }`}
-        >
-          {!allowNewRegistration ? (
-            <>
-              <Unlock className="w-3.5 h-3.5" />
-              <span>Buka Pendaftaran Siswa Baru</span>
-            </>
-          ) : (
-            <>
-              <Lock className="w-3.5 h-3.5" />
-              <span>Kunci Mode Whitelist</span>
-            </>
-          )}
-        </button>
       </section>
 
       {/* Pengaturan Drive Inti Penyimpanan Capture (Akun Exclusive) */}
@@ -664,6 +609,34 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             </button>
           );
         })}
+
+        {(() => {
+          const upgradableStudents = filteredStudents.filter(
+            (s) => !s.graduated && s.score < 100
+          );
+          if (upgradableStudents.length === 0) return null;
+          return (
+            <button
+              type="button"
+              onClick={() => {
+                const targetIds = upgradableStudents.map((s) => s.id);
+                if (onBatchSetScore) {
+                  onBatchSetScore(targetIds, 100);
+                } else {
+                  targetIds.forEach((id) => onSetScore(id, 100));
+                }
+                setLastVerified({
+                  studentId: targetIds[0],
+                  message: `Skor default 100% berhasil diterapkan untuk ${targetIds.length} siswa aktif pada filter ini.`,
+                });
+              }}
+              className="ml-auto h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Set Default Skor 100 ({upgradableStudents.length} Siswa)</span>
+            </button>
+          );
+        })()}
       </section>
 
       {/* Verification Confirmation Toast */}

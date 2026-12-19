@@ -14,15 +14,19 @@ export type UserRole = 'student' | 'mentor';
 
 export type LabMenu =
   | 'owner-dashboard'
+  | 'student-dashboard'
+  | 'student-assessment'
   | 'practice'
   | 'games'
   | 'library'
   | 'english'
   | 'schedule'
+  | 'badges'
   | 'certificates'
   | 'chat'
   | 'mentor'
-  | 'applicants';
+  | 'applicants'
+  | 'database-siswa';
 
 export type BatchNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
@@ -404,6 +408,9 @@ export interface StudentGameProgress {
   level50CompletedAt?: string;
   level100CompletedAt?: string;
   lastPlayedAt?: string;
+  englishMasteredCount?: number;
+  englishScorePct?: number;
+  booksOpenedCount?: number;
 }
 
 export interface StudentRecord {

@@ -24,6 +24,7 @@ interface ChatRoomViewProps {
   onDeleteMessage: (messageId: string) => void;
   onClearRoom?: (roomId: string) => void;
   compactMobile?: boolean;
+  compactDocked?: boolean;
 }
 
 const QUICK_PROMPTS = [
@@ -61,6 +62,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   onDeleteMessage,
   onClearRoom,
   compactMobile = false,
+  compactDocked = false,
 }) => {
   const isMentor = user.role === 'mentor';
   const isTestBatch10 =
@@ -110,6 +112,137 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
   const activeRoomLabel = 'Chat Room Bersama · Seluruh Siswa Terdaftar IDS Lab';
 
+  if (compactDocked) {
+    return (
+      <section className="h-full flex flex-col bg-white dark:bg-[#1A1E26] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden shadow-xs">
+        <div className="px-4 py-3.5 border-b border-slate-200/70 dark:border-white/[0.07] flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-[#131314]/70 shrink-0">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+              <h2 className="text-xs font-bold text-[#1E293B] dark:text-white truncate">
+                Chat Room · Siswa &amp; Mentor
+              </h2>
+            </div>
+            <p className="text-[10px] text-slate-500 dark:text-neutral-400 mt-0.5">
+              {roomMembers.length} Siswa Terdaftar
+            </p>
+          </div>
+          {isMentor && roomMessages.length > 0 && onClearRoom && (
+            <button
+              type="button"
+              onClick={() => onClearRoom('all')}
+              title="Bersihkan Room"
+              className="text-slate-400 hover:text-[#C81E1E] cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-3 min-h-0">
+          {roomMessages.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-center px-3 space-y-1.5">
+              <MessageSquare className="w-6 h-6 text-slate-300 dark:text-neutral-600" />
+              <p className="text-xs font-semibold text-slate-500 dark:text-neutral-400">
+                Belum ada pesan. Sapa teman atau Mentor!
+              </p>
+            </div>
+          ) : (
+            roomMessages.map((msg) => {
+              const activeSenderId =
+                isTestBatch10 && !user.studentRecordId
+                  ? user.id
+                  : (currentStudent?.id ?? user.id);
+              const isMine = msg.senderId === activeSenderId;
+              const isMsgMentor = msg.senderRole === 'mentor';
+              const canDelete = isMentor || isMine;
+
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex items-end gap-2 ${
+                    isMine ? 'justify-end' : 'justify-start'
+                  }`}
+                >
+                  {!isMine &&
+                    (msg.senderPhotoUrl ? (
+                      <img
+                        src={msg.senderPhotoUrl}
+                        alt={msg.senderName}
+                        referrerPolicy="no-referrer"
+                        className="w-7 h-7 rounded-lg object-cover border border-slate-200 dark:border-white/10 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#131314] text-[10px] font-bold text-slate-600 dark:text-neutral-300 flex items-center justify-center shrink-0">
+                        {getInitials(msg.senderName)}
+                      </div>
+                    ))}
+                  <div
+                    className={`max-w-[85%] space-y-0.5 ${
+                      isMine ? 'items-end flex flex-col' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-neutral-400">
+                      <span className="font-semibold text-[#1E293B] dark:text-neutral-200 truncate max-w-[130px]">
+                        {isMine ? 'Anda' : msg.senderName}
+                      </span>
+                      <span className="font-mono opacity-75">
+                        {formatChatTime(msg.createdAt)}
+                      </span>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteMessage(msg.id)}
+                          title="Hapus pesan"
+                          className="text-slate-400 hover:text-[#C81E1E] cursor-pointer"
+                        >
+                          <Trash2 className="w-2.5 h-2.5" />
+                        </button>
+                      )}
+                    </div>
+                    <div
+                      className={`rounded-xl px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap break-words ${
+                        isMine
+                          ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] rounded-br-xs'
+                          : isMsgMentor
+                            ? 'bg-amber-50 dark:bg-[#E5B94C]/[0.12] border border-amber-300/70 dark:border-[#E5B94C]/35 text-[#1E293B] dark:text-white rounded-bl-xs'
+                            : 'bg-slate-100 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.08] text-[#1E293B] dark:text-[#E3E3E3] rounded-bl-xs'
+                      }`}
+                    >
+                      {msg.text}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+          <div ref={bottomRef} />
+        </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="p-3 border-t border-slate-200/70 dark:border-white/[0.07] bg-slate-50/70 dark:bg-[#131314]/70 flex items-center gap-2 shrink-0"
+        >
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Ketik pesan..."
+            className="flex-1 min-w-0 h-9 px-3 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1A1E26] text-xs text-[#1E293B] dark:text-white focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+          />
+          <button
+            type="submit"
+            disabled={!draft.trim()}
+            aria-label="Kirim pesan"
+            className="w-9 h-9 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] disabled:bg-slate-200 disabled:text-slate-400 dark:disabled:bg-white/[0.08] text-white dark:text-[#131314] flex items-center justify-center shrink-0 cursor-pointer disabled:cursor-not-allowed"
+          >
+            <Send className="w-3.5 h-3.5" />
+          </button>
+        </form>
+      </section>
+    );
+  }
+
   return (
     <div className={compactMobile ? 'space-y-3.5' : 'space-y-6'}>
       {/* Page Header */}
@@ -122,7 +255,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       >
         <div>
           <p className="text-[11px] font-mono uppercase tracking-wider text-[#B45309] dark:text-[#E5B94C]">
-            Komunitas Belajar · Terhubung dengan Lab
+            Komunitas Belajar
           </p>
           <h1
             className={`mt-1 font-bold tracking-tight text-[#1E293B] dark:text-white ${

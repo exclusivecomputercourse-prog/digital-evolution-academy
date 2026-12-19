@@ -34,10 +34,12 @@ function loadMasteredIds(): number[] {
 
 interface EnglishViewProps {
   compactMobile?: boolean;
+  onMasteryChange?: (masteredCount: number, scorePct: number) => void;
 }
 
 export const EnglishView: React.FC<EnglishViewProps> = ({
   compactMobile = false,
+  onMasteryChange,
 }) => {
   const [selectedTopic, setSelectedTopic] = useState<
     EnglishTopicCategory | 'Semua'
@@ -134,9 +136,16 @@ export const EnglishView: React.FC<EnglishViewProps> = ({
   };
 
   const toggleMastered = (id: number) => {
-    setMasteredIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setMasteredIds((prev) => {
+      const next = prev.includes(id)
+        ? prev.filter((x) => x !== id)
+        : [...prev, id];
+      const nextPct = Math.round(
+        (next.length / DAILY_ENGLISH_CONVERSATIONS.length) * 100
+      );
+      onMasteryChange?.(next.length, nextPct);
+      return next;
+    });
   };
 
   const toggleRevealItem = (id: number) => {

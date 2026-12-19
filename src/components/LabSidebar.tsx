@@ -1,0 +1,305 @@
+import React, { useState } from 'react';
+import {
+  ArrowLeftRight,
+  Award,
+  BookOpen,
+  Calendar,
+  ClipboardCheck,
+  Clock,
+  Database,
+  Gamepad2,
+  Languages,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  MessageSquare,
+  MonitorPlay,
+  ScrollText,
+  ShieldCheck,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import { AuthUser, LabMenu, ThemeMode, UserRole } from '../types/lms';
+import { ThemeToggle } from './ThemeToggle';
+
+interface LabSidebarProps {
+  user: AuthUser;
+  activeLabMenu: LabMenu;
+  pendingApplicantsCount?: number;
+  pendingVerificationCount?: number;
+  pendingLabVerificationCount?: number;
+  activeMinutes?: number;
+  theme: ThemeMode;
+  onSelectLabMenu: (menu: LabMenu) => void;
+  onGoToPublic?: () => void;
+  onSwitchRole?: (nextRole: UserRole) => void;
+  onLogout: () => void;
+  onToggleTheme: () => void;
+}
+
+interface NavItem {
+  id: LabMenu;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
+}
+
+export const LabSidebar: React.FC<LabSidebarProps> = ({
+  user,
+  activeLabMenu,
+  pendingApplicantsCount = 0,
+  pendingVerificationCount = 0,
+  pendingLabVerificationCount = 0,
+  activeMinutes = 0,
+  theme,
+  onSelectLabMenu,
+  onSwitchRole,
+  onLogout,
+  onToggleTheme,
+}) => {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const isOwner = user.role === 'mentor';
+
+  const navItems: NavItem[] = isOwner
+    ? [
+        {
+          id: 'owner-dashboard',
+          label: 'Command Center',
+          icon: LayoutDashboard,
+          badge:
+            pendingVerificationCount > 0 ? pendingVerificationCount : undefined,
+        },
+        {
+          id: 'applicants',
+          label: 'Pendaftaran',
+          icon: UserPlus,
+          badge: pendingApplicantsCount > 0 ? pendingApplicantsCount : undefined,
+        },
+        {
+          id: 'database-siswa',
+          label: 'Data Base Siswa',
+          icon: Database,
+        },
+        { id: 'mentor', label: 'Panel Mentor', icon: Users },
+        {
+          id: 'student-assessment',
+          label: 'Student Score',
+          icon: ClipboardCheck,
+          badge:
+            pendingLabVerificationCount > 0
+              ? pendingLabVerificationCount
+              : undefined,
+        },
+        { id: 'badges', label: 'Badge', icon: Award },
+        { id: 'certificates', label: 'Sertifikat', icon: ScrollText },
+        { id: 'schedule', label: 'Jadwal', icon: Calendar },
+        { id: 'chat', label: 'Chat Room', icon: MessageSquare },
+      ]
+    : [
+        { id: 'student-dashboard', label: 'Dashboard', icon: LayoutDashboard },
+        { id: 'practice', label: 'Lab Practice', icon: MonitorPlay },
+        { id: 'games', label: 'IDS Brain', icon: Gamepad2 },
+        { id: 'library', label: 'Textbooks', icon: BookOpen },
+        { id: 'english', label: 'English Lab', icon: Languages },
+        { id: 'schedule', label: 'Schedule', icon: Calendar },
+        { id: 'certificates', label: 'Badges & Certificates', icon: Award },
+        { id: 'chat', label: 'Chat Room', icon: MessageSquare },
+      ];
+
+  const handleSelect = (menu: LabMenu) => {
+    onSelectLabMenu(menu);
+    setMobileOpen(false);
+  };
+
+  const sidebarBody = (
+    <div className="flex flex-col h-full">
+      {/* Brand Header */}
+      <div className="px-4 py-4 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs tracking-wider shadow-sm shrink-0 ${
+              isOwner
+                ? 'bg-gradient-to-br from-[#B45309] to-[#E5B94C] text-[#090D16]'
+                : 'bg-gradient-to-br from-[#1D4ED8] to-[#0EA5E9] text-white'
+            }`}
+          >
+            IDS
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-black tracking-[0.16em] uppercase text-slate-900 dark:text-white truncate">
+              {isOwner ? 'IDS WORLD · OWNER' : 'IDS WORLD · LAB'}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              {user.name}
+            </div>
+          </div>
+        </div>
+        <div className="hidden md:block">
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        </div>
+      </div>
+
+      {/* Navigation */}
+      <nav
+        aria-label={isOwner ? 'Menu Owner' : 'Student Lab Menu'}
+        className="flex-1 overflow-y-auto px-3 py-3 space-y-1"
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = activeLabMenu === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSelect(item.id)}
+              className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                active
+                  ? isOwner
+                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 shadow-xs'
+                    : 'bg-blue-600 text-white shadow-sm shadow-blue-600/20'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white border border-transparent'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${
+                    active
+                      ? isOwner
+                        ? 'text-amber-600 dark:text-amber-300'
+                        : 'text-white'
+                      : 'text-slate-400 dark:text-slate-500'
+                  }`}
+                />
+                <span className="truncate">{item.label}</span>
+              </span>
+              {item.badge !== undefined && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white shrink-0">
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Live Status Widget & Footer Controls */}
+      <div className="p-3 border-t border-slate-200 dark:border-white/10 space-y-2.5 bg-slate-50/70 dark:bg-black/20">
+        {isOwner ? (
+          <div className="rounded-xl px-3 py-2.5 bg-white dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Cloud Firestore Live
+              </span>
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            </div>
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              Pendaftar antre: <strong className="text-slate-800 dark:text-slate-200">{pendingApplicantsCount}</strong>
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-xl px-3 py-2.5 bg-white dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                <Clock className="w-3.5 h-3.5" />
+                Screen Time Safe
+              </span>
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            </div>
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              Active session:{' '}
+              <strong className="text-slate-800 dark:text-slate-200">
+                {activeMinutes} min
+              </strong>
+            </p>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={onLogout}
+          className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-semibold bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition-colors cursor-pointer"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          {isOwner ? 'Keluar' : 'Sign Out'}
+        </button>
+
+        {onSwitchRole && (
+          <button
+            type="button"
+            onClick={() => {
+              onSwitchRole(isOwner ? 'student' : 'mentor');
+              setMobileOpen(false);
+            }}
+            className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/5 transition-colors cursor-pointer"
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5" />
+            {isOwner ? 'Beralih ke Lab Siswa' : 'Switch to Owner'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop & Tablet 11" Sticky Sidebar */}
+      <aside className="hidden md:flex md:flex-col w-52 lg:w-56 xl:w-64 shrink-0 h-screen sticky top-0 z-30 border-r border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#0D1119]/95 backdrop-blur-md">
+        {sidebarBody}
+      </aside>
+
+      {/* Compact Fallback Header + Drawer (<768px) */}
+      <header className="md:hidden sticky top-0 z-40 w-full border-b border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#0D1119]/95 backdrop-blur-md">
+        <div className="px-4 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen((v) => !v)}
+              aria-label="Buka menu navigasi"
+              className="p-2 -ml-1 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+            >
+              {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+            <div
+              className={`w-7 h-7 rounded-lg flex items-center justify-center font-black text-[10px] tracking-wider shrink-0 ${
+                isOwner
+                  ? 'bg-gradient-to-br from-[#B45309] to-[#E5B94C] text-[#090D16]'
+                  : 'bg-gradient-to-br from-[#1D4ED8] to-[#0EA5E9] text-white'
+              }`}
+            >
+              IDS
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-black tracking-wider uppercase text-slate-900 dark:text-white truncate">
+                {navItems.find((n) => n.id === activeLabMenu)?.label ?? 'IDS Lab'}
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                {user.name}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Keluar"
+              aria-label="Keluar"
+              className="p-2 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {mobileOpen && (
+          <div className="border-t border-slate-200 dark:border-white/10 bg-white dark:bg-[#0D1119] max-h-[80vh] overflow-y-auto shadow-2xl">
+            {sidebarBody}
+          </div>
+        )}
+      </header>
+    </>
+  );
+};

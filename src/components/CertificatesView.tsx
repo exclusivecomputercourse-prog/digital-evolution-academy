@@ -1,17 +1,19 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Award,
+  Calendar,
   Camera,
   CheckCircle2,
   Download,
   Eye,
   IdCard,
   Lock,
+  Search,
   Sparkles,
-  UserCheck,
   X,
 } from 'lucide-react';
 import {
+  BATCH_LIST,
   CURRICULUM_LEVELS,
   MAX_LEVEL,
   PASSING_SCORE_THRESHOLD,
@@ -31,15 +33,132 @@ import {
 } from '../utils/ktsGenerator';
 import { KtsCardPreview } from './KtsCardPreview';
 
+export type OwnerCertificatesSection = 'certificates' | 'badges';
+
 interface CertificatesViewProps {
   user: AuthUser;
   currentStudent: StudentRecord | null;
   allStudents: StudentRecord[];
+  ownerSection?: OwnerCertificatesSection;
+  onSelectOwnerSection?: (section: OwnerCertificatesSection) => void;
   onUpdateStudentPhoto?: (
     studentId: string,
     photoDataUrl: string | undefined
   ) => void;
   compactMobile?: boolean;
+}
+
+interface IssuedCertificateItem {
+  key: string;
+  student: StudentRecord;
+  levelMeta: CurriculumLevel;
+  score: number;
+  issuedIso: string;
+  dateKey: string; // YYYY-MM-DD local date
+}
+
+function toLocalDateKey(iso?: string): string {
+  const d = iso ? new Date(iso) : new Date();
+  const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+  const yyyy = safe.getFullYear();
+  const mm = String(safe.getMonth() + 1).padStart(2, '0');
+  const dd = String(safe.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function formatDateHeading(dateKey: string): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  if (!y || !m || !d) return dateKey;
+  const dt = new Date(y, m - 1, d);
+  return new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(dt);
+}
+
+function resolveIssuedIsoForLevel(
+  student: StudentRecord,
+  level: number
+): string {
+  const latestPassedLevel = student.graduated ? MAX_LEVEL : student.level - 1;
+  if (level === latestPassedLevel && student.lastVerifiedAt) {
+    return student.lastVerifiedAt;
+  }
+  const taskDates = Object.values(student.taskSubmissions ?? {})
+    .filter((t) => t.level === level && t.submittedAt)
+    .map((t) => t.submittedAt as string)
+    .sort((a, b) => b.localeCompare(a));
+  if (taskDates.length > 0) return taskDates[0];
+
+  const quizDate = student.quizResults?.[level]?.completedAt;
+  if (quizDate) return quizDate;
+
+  return student.lastVerifiedAt || student.createdAt;
+}
+
+function buildStudentKtsData(student: StudentRecord): KtsStudentData {
+  return {
+    studentCode: student.studentCode,
+    name: student.name,
+    email: student.email,
+    schoolOrigin: student.schoolOrigin,
+    gradeClass: student.gradeClass,
+    batchLabel: `BATCH ${student.batch}`,
+    pcLabel: `PC-${String(student.pcNumber).padStart(2, '0')}`,
+    photoDataUrl: student.photoDataUrl,
+    joinedAtIso: student.createdAt,
+  };
+}
+
+function formatBirthDateAndAge(rawBirthDate?: string): {
+  dateLabel: string;
+  ageLabel: string;
+} {
+  const clean = (rawBirthDate ?? '').trim();
+  if (!clean) return { dateLabel: '-', ageLabel: '-' };
+
+  let y = 0;
+  let m = 0;
+  let d = 0;
+  const isoMatch = clean.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  const dmyMatch = clean.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (isoMatch) {
+    y = Number(isoMatch[1]);
+    m = Number(isoMatch[2]);
+    d = Number(isoMatch[3]);
+  } else if (dmyMatch) {
+    d = Number(dmyMatch[1]);
+    m = Number(dmyMatch[2]);
+    y = Number(dmyMatch[3]);
+  }
+
+  if (!y || !m || !d) {
+    return { dateLabel: clean, ageLabel: '-' };
+  }
+
+  const birth = new Date(y, m - 1, d);
+  if (Number.isNaN(birth.getTime())) {
+    return { dateLabel: clean, ageLabel: '-' };
+  }
+
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+  ];
+  const dateLabel = `${d} ${months[m - 1] ?? m} ${y}`;
+
+  const now = new Date();
+  let age = now.getFullYear() - y;
+  const monthDiff = now.getMonth() - (m - 1);
+  if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < d)) {
+    age -= 1;
+  }
+  return {
+    dateLabel,
+    ageLabel: age >= 0 && age <= 99 ? `${age} Thn` : '-',
+  };
 }
 
 const DEMO_FALLBACK_STUDENT: StudentRecord = {
@@ -92,6 +211,8 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   user,
   currentStudent,
   allStudents,
+  ownerSection,
+  onSelectOwnerSection,
   onUpdateStudentPhoto,
   compactMobile = false,
 }) => {
@@ -100,43 +221,166 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
     user.batch === 'test' ||
     user.batch === 10 ||
     user.email.toLowerCase() === 'exclusivecomputercourse@gmail.com';
-  const isMentorOrTest = user.role === 'mentor' || isExclusiveTester;
-  const [selectedStudentId, setSelectedStudentId] = useState<string>(
-    currentStudent?.id ?? allStudents[0]?.id ?? ''
+  const isOwnerMode = user.role === 'mentor';
+  const [localOwnerSection, setLocalOwnerSection] =
+    useState<OwnerCertificatesSection>(ownerSection ?? 'certificates');
+  const activeOwnerSection = ownerSection ?? localOwnerSection;
+
+  const switchOwnerSection = (sec: OwnerCertificatesSection) => {
+    setLocalOwnerSection(sec);
+    onSelectOwnerSection?.(sec);
+  };
+
+  // Filter khusus Owner (tanpa dropdown pilih satu siswa)
+  const [ownerQuery, setOwnerQuery] = useState('');
+  const [ownerBatchFilter, setOwnerBatchFilter] = useState<number | 'all'>('all');
+  const [selectedDateFilter, setSelectedDateFilter] = useState<string>('all');
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [batchDownloadingDate, setBatchDownloadingDate] = useState<string | null>(
+    null
   );
-  const [downloadingLevel, setDownloadingLevel] = useState<number | null>(null);
-  const [previewLevel, setPreviewLevel] = useState<CurriculumLevel | null>(null);
+  const [batchDownloadProgress, setBatchDownloadProgress] = useState<string>('');
+
+  // Modal Preview (dipakai baik oleh Owner maupun Siswa)
+  const [previewCert, setPreviewCert] = useState<{
+    student: StudentRecord;
+    levelMeta: CurriculumLevel;
+    score: number;
+    issuedIso?: string;
+  } | null>(null);
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
   const [isGeneratingPreview, setIsGeneratingPreview] = useState<boolean>(false);
 
   // State KTS / KTM Siswa
-  const [downloadingKts, setDownloadingKts] = useState(false);
-  const [ktsPreviewOpen, setKtsPreviewOpen] = useState(false);
+  const [downloadingKtsId, setDownloadingKtsId] = useState<string | null>(null);
+  const [batchDownloadingKts, setBatchDownloadingKts] = useState(false);
+  const [batchKtsProgress, setBatchKtsProgress] = useState('');
+  const [ktsPreviewStudent, setKtsPreviewStudent] =
+    useState<StudentRecord | null>(null);
   const [ktsPreviewUrl, setKtsPreviewUrl] = useState<string | null>(null);
   const [isGeneratingKtsPreview, setIsGeneratingKtsPreview] = useState(false);
   const [ktsPhotoError, setKtsPhotoError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (
-      isMentorOrTest &&
-      allStudents.length > 0 &&
-      !allStudents.some((s) => s.id === selectedStudentId)
-    ) {
-      setSelectedStudentId(currentStudent?.id ?? allStudents[0].id);
-    }
-  }, [allStudents, currentStudent?.id, isMentorOrTest, selectedStudentId]);
-
   const targetStudent = useMemo<StudentRecord | null>(() => {
-    if (isMentorOrTest) {
-      const picked = allStudents.find((s) => s.id === selectedStudentId);
-      if (picked) return picked;
-      if (currentStudent) return currentStudent;
-      if (allStudents[0]) return allStudents[0];
-      return isExclusiveTester ? DEMO_FALLBACK_STUDENT : null;
-    }
-    return currentStudent;
-  }, [allStudents, currentStudent, isExclusiveTester, isMentorOrTest, selectedStudentId]);
+    if (currentStudent) return currentStudent;
+    if (isExclusiveTester) return allStudents[0] ?? DEMO_FALLBACK_STUDENT;
+    return null;
+  }, [allStudents, currentStudent, isExclusiveTester]);
 
+  // === DATA OWNER: Kumpulan Sertifikat Semua Siswa Per Tanggal ===
+  const allIssuedCertificates = useMemo<IssuedCertificateItem[]>(() => {
+    const items: IssuedCertificateItem[] = [];
+    for (const student of allStudents) {
+      for (const lvl of CURRICULUM_LEVELS) {
+        const isUnlocked =
+          Boolean(student.graduated) || lvl.level < student.level;
+        if (!isUnlocked) continue;
+        const score = Math.max(
+          PASSING_SCORE_THRESHOLD,
+          getScoreForLevel(student, lvl.level)
+        );
+        const issuedIso = resolveIssuedIsoForLevel(student, lvl.level);
+        const dateKey = toLocalDateKey(issuedIso);
+        items.push({
+          key: `${student.id}-L${lvl.level}`,
+          student,
+          levelMeta: lvl,
+          score,
+          issuedIso,
+          dateKey,
+        });
+      }
+    }
+    return items.sort(
+      (a, b) =>
+        b.dateKey.localeCompare(a.dateKey) ||
+        b.issuedIso.localeCompare(a.issuedIso) ||
+        a.student.name.localeCompare(b.student.name) ||
+        a.levelMeta.level - b.levelMeta.level
+    );
+  }, [allStudents]);
+
+  const ownerFilteredStudents = useMemo(() => {
+    const q = ownerQuery.trim().toLowerCase();
+    return allStudents.filter((stu) => {
+      if (ownerBatchFilter !== 'all' && stu.batch !== ownerBatchFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        stu.name.toLowerCase().includes(q) ||
+        stu.studentCode.toLowerCase().includes(q) ||
+        stu.schoolOrigin.toLowerCase().includes(q)
+      );
+    });
+  }, [allStudents, ownerBatchFilter, ownerQuery]);
+
+  const availableCertDates = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of allIssuedCertificates) {
+      counts.set(c.dateKey, (counts.get(c.dateKey) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([dateKey, count]) => ({ dateKey, count }));
+  }, [allIssuedCertificates]);
+
+  const groupedCertsByDate = useMemo(() => {
+    const q = ownerQuery.trim().toLowerCase();
+    const filtered = allIssuedCertificates.filter((item) => {
+      if (
+        ownerBatchFilter !== 'all' &&
+        item.student.batch !== ownerBatchFilter
+      ) {
+        return false;
+      }
+      if (selectedDateFilter !== 'all' && item.dateKey !== selectedDateFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        item.student.name.toLowerCase().includes(q) ||
+        item.student.studentCode.toLowerCase().includes(q) ||
+        item.levelMeta.title.toLowerCase().includes(q) ||
+        `level ${item.levelMeta.level}`.includes(q)
+      );
+    });
+
+    const groups = new Map<string, IssuedCertificateItem[]>();
+    for (const item of filtered) {
+      const arr = groups.get(item.dateKey) ?? [];
+      arr.push(item);
+      groups.set(item.dateKey, arr);
+    }
+    return Array.from(groups.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([dateKey, items]) => ({ dateKey, items }));
+  }, [
+    allIssuedCertificates,
+    ownerBatchFilter,
+    ownerQuery,
+    selectedDateFilter,
+  ]);
+
+  const badgeCountsByLevel = useMemo(() => {
+    const counts: Record<number, number> = {};
+    for (const lvl of CURRICULUM_LEVELS) counts[lvl.level] = 0;
+    for (const stu of allStudents) {
+      for (const lvl of CURRICULUM_LEVELS) {
+        if (Boolean(stu.graduated) || lvl.level < stu.level) {
+          counts[lvl.level] = (counts[lvl.level] ?? 0) + 1;
+        }
+      }
+    }
+    return counts;
+  }, [allStudents]);
+
+  const totalEarnedBadgesAllStudents = useMemo(
+    () => Object.values(badgeCountsByLevel).reduce((acc, n) => acc + n, 0),
+    [badgeCountsByLevel]
+  );
+
+  // === DATA SISWA TUNGGAL ===
   const certificateEntries = useMemo(() => {
     return CURRICULUM_LEVELS.map((lvl) => {
       if (!targetStudent) {
@@ -178,20 +422,21 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
     [certificateEntries]
   );
 
-  const handleOpenPreview = async (
+  const handleOpenPreviewFor = async (
+    student: StudentRecord,
     levelMeta: CurriculumLevel,
-    score: number
+    score: number,
+    issuedIso?: string
   ) => {
-    if (!targetStudent) return;
-    setPreviewLevel(levelMeta);
+    setPreviewCert({ student, levelMeta, score, issuedIso });
     setPreviewDataUrl(null);
     setIsGeneratingPreview(true);
     try {
       const url = await renderCertificateDataUrl({
-        student: targetStudent,
+        student,
         levelMeta,
         score,
-        issuedDateIso: targetStudent.lastVerifiedAt,
+        issuedDateIso: issuedIso ?? student.lastVerifiedAt,
       });
       setPreviewDataUrl(url);
     } finally {
@@ -199,34 +444,56 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
     }
   };
 
-  const handleDownload = async (levelMeta: CurriculumLevel, score: number) => {
-    if (!targetStudent) return;
-    setDownloadingLevel(levelMeta.level);
+  const handleDownloadFor = async (
+    student: StudentRecord,
+    levelMeta: CurriculumLevel,
+    score: number,
+    issuedIso?: string,
+    keyOverride?: string
+  ) => {
+    const key = keyOverride ?? `${student.id}-L${levelMeta.level}`;
+    setDownloadingKey(key);
     try {
       await downloadCertificatePng({
-        student: targetStudent,
+        student,
         levelMeta,
         score,
-        issuedDateIso: targetStudent.lastVerifiedAt,
+        issuedDateIso: issuedIso ?? student.lastVerifiedAt,
       });
     } finally {
-      setDownloadingLevel(null);
+      setDownloadingKey(null);
+    }
+  };
+
+  const handleBatchDownloadDate = async (
+    dateKey: string,
+    items: IssuedCertificateItem[]
+  ) => {
+    if (items.length === 0 || batchDownloadingDate) return;
+    setBatchDownloadingDate(dateKey);
+    try {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        setBatchDownloadProgress(`${i + 1}/${items.length}`);
+        await downloadCertificatePng({
+          student: item.student,
+          levelMeta: item.levelMeta,
+          score: item.score,
+          issuedDateIso: item.issuedIso,
+        });
+        if (i < items.length - 1) {
+          await new Promise((r) => window.setTimeout(r, 250));
+        }
+      }
+    } finally {
+      setBatchDownloadingDate(null);
+      setBatchDownloadProgress('');
     }
   };
 
   const ktsData: KtsStudentData | null = useMemo(() => {
     if (!targetStudent) return null;
-    return {
-      studentCode: targetStudent.studentCode,
-      name: targetStudent.name,
-      email: targetStudent.email,
-      schoolOrigin: targetStudent.schoolOrigin,
-      gradeClass: targetStudent.gradeClass,
-      batchLabel: `BATCH ${targetStudent.batch}`,
-      pcLabel: `PC-${String(targetStudent.pcNumber).padStart(2, '0')}`,
-      photoDataUrl: targetStudent.photoDataUrl,
-      joinedAtIso: targetStudent.createdAt,
-    };
+    return buildStudentKtsData(targetStudent);
   }, [targetStudent]);
 
   const canUploadStudentPhoto = Boolean(
@@ -252,28 +519,580 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
     }
   };
 
-  const handleOpenKtsPreview = async () => {
-    if (!ktsData) return;
-    setKtsPreviewOpen(true);
+  const handleOpenKtsPreviewFor = async (student: StudentRecord) => {
+    setKtsPreviewStudent(student);
     setKtsPreviewUrl(null);
     setIsGeneratingKtsPreview(true);
     try {
-      const url = await renderKtsDataUrl(ktsData);
+      const url = await renderKtsDataUrl(buildStudentKtsData(student));
       setKtsPreviewUrl(url);
     } finally {
       setIsGeneratingKtsPreview(false);
     }
   };
 
-  const handleDownloadKts = async () => {
-    if (!ktsData) return;
-    setDownloadingKts(true);
+  const handleDownloadKtsFor = async (student: StudentRecord) => {
+    setDownloadingKtsId(student.id);
     try {
-      await downloadKtsPng(ktsData);
+      await downloadKtsPng(buildStudentKtsData(student));
     } finally {
-      setDownloadingKts(false);
+      setDownloadingKtsId(null);
     }
   };
+
+  const handleBatchDownloadKts = async (studentsList: StudentRecord[]) => {
+    if (studentsList.length === 0 || batchDownloadingKts) return;
+    setBatchDownloadingKts(true);
+    try {
+      for (let i = 0; i < studentsList.length; i++) {
+        setBatchKtsProgress(`${i + 1}/${studentsList.length}`);
+        await downloadKtsPng(buildStudentKtsData(studentsList[i]));
+        if (i < studentsList.length - 1) {
+          await new Promise((r) => window.setTimeout(r, 250));
+        }
+      }
+    } finally {
+      setBatchDownloadingKts(false);
+      setBatchKtsProgress('');
+    }
+  };
+
+  if (isOwnerMode) {
+    return (
+      <div className="space-y-6">
+        {/* Header & Switcher Menu Khusus Badge vs Menu Khusus Sertifikat */}
+        <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 sm:p-7 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white">
+                {activeOwnerSection === 'badges'
+                  ? 'Rekap Badge Level Siswa'
+                  : 'Kumpulan Sertifikat Per Tanggal'}
+              </h1>
+              {activeOwnerSection === 'badges' && (
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 max-w-2xl">
+                  Daftar ringkas nama siswa beserta badge level yang telah diraih.
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/[0.08]">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-neutral-400">
+                  {activeOwnerSection === 'badges'
+                    ? 'Total Badge Terbuka'
+                    : 'Total Sertifikat Terbit'}
+                </p>
+                <p className="text-xl font-bold font-mono tabular-nums text-[#C81E1E] dark:text-[#E5B94C]">
+                  {activeOwnerSection === 'badges'
+                    ? totalEarnedBadgesAllStudents
+                    : allIssuedCertificates.length}{' '}
+                  <span className="text-xs font-semibold text-slate-400 dark:text-neutral-500">
+                    ({allStudents.length} Siswa)
+                  </span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Sub-Navigasi Khusus Sertifikat vs Badge + Filter Cepat */}
+          <div className="pt-4 border-t border-slate-100 dark:border-white/[0.07] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => switchOwnerSection('certificates')}
+                className={`h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                  activeOwnerSection === 'certificates'
+                    ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314]'
+                    : 'bg-slate-100 dark:bg-[#131314] text-slate-600 dark:text-neutral-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.06]'
+                }`}
+              >
+                <Award className="w-4 h-4" />
+                <span>Menu Khusus Sertifikat ({allIssuedCertificates.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => switchOwnerSection('badges')}
+                className={`h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                  activeOwnerSection === 'badges'
+                    ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314]'
+                    : 'bg-slate-100 dark:bg-[#131314] text-slate-600 dark:text-neutral-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.06]'
+                }`}
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Menu Khusus Badge ({totalEarnedBadgesAllStudents})</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative w-full sm:w-56">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={ownerQuery}
+                  onChange={(e) => setOwnerQuery(e.target.value)}
+                  placeholder="Cari nama / kode / level..."
+                  className="w-full h-9 pl-8 pr-3 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-xs text-[#1E293B] dark:text-white focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                />
+              </div>
+
+              <select
+                aria-label="Filter Batch"
+                value={ownerBatchFilter === 'all' ? 'all' : String(ownerBatchFilter)}
+                onChange={(e) =>
+                  setOwnerBatchFilter(
+                    e.target.value === 'all' ? 'all' : Number(e.target.value)
+                  )
+                }
+                className="h-9 px-3 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-xs font-semibold text-[#1E293B] dark:text-white"
+              >
+                <option value="all">Semua Batch</option>
+                {BATCH_LIST.map((b) => (
+                  <option key={b} value={b}>
+                    Batch {b}
+                  </option>
+                ))}
+              </select>
+
+              {activeOwnerSection === 'certificates' &&
+                availableCertDates.length > 0 && (
+                  <select
+                    aria-label="Filter Tanggal Sertifikat"
+                    value={selectedDateFilter}
+                    onChange={(e) => setSelectedDateFilter(e.target.value)}
+                    className="h-9 px-3 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-xs font-semibold text-[#1E293B] dark:text-white"
+                  >
+                    <option value="all">
+                      Semua Tanggal ({allIssuedCertificates.length})
+                    </option>
+                    {availableCertDates.map((d) => (
+                      <option key={d.dateKey} value={d.dateKey}>
+                        {formatDateHeading(d.dateKey)} ({d.count})
+                      </option>
+                    ))}
+                  </select>
+                )}
+            </div>
+          </div>
+        </section>
+
+        {/* TAB 1 OWNER: MENU KHUSUS SERTIFIKAT (DIKELOMPOKKAN PER TANGGAL) */}
+        {activeOwnerSection === 'certificates' && (
+          <div className="space-y-5">
+            {groupedCertsByDate.length === 0 ? (
+              <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-10 text-center space-y-3">
+                <Award className="w-10 h-10 text-amber-500/70 mx-auto" />
+                <h2 className="text-base font-bold text-[#1E293B] dark:text-white">
+                  {allIssuedCertificates.length === 0
+                    ? 'Belum Ada Sertifikat yang Diterbitkan'
+                    : 'Tidak Ada Sertifikat pada Filter Ini'}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 max-w-lg mx-auto leading-relaxed">
+                  {allIssuedCertificates.length === 0
+                    ? `Saat ini ${allStudents.length} siswa masih berprogres di level aktifnya. Setelah Anda menekan "Verifikasi Lulus (≥90%)" di Panel Mentor, sertifikat siswa langsung terkumpul otomatis di sini per tanggal kelulusan dan siap didownload.`
+                    : 'Coba pilih Semua Tanggal / Semua Batch atau ubah kata kunci pencarian.'}
+                </p>
+              </section>
+            ) : (
+              groupedCertsByDate.map((group) => {
+                const isGroupDownloading =
+                  batchDownloadingDate === group.dateKey;
+                return (
+                  <section
+                    key={group.dateKey}
+                    className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden"
+                  >
+                    {/* Header Tanggal + Tombol Download Semua Tanggal Ini */}
+                    <div className="px-5 py-4 bg-slate-50/80 dark:bg-[#131314]/70 border-b border-slate-200/80 dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-xl bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 text-[#C81E1E] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
+                          <Calendar className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h2 className="text-sm sm:text-base font-bold text-[#1E293B] dark:text-white">
+                            {formatDateHeading(group.dateKey)}
+                          </h2>
+                          <p className="text-[11px] font-mono text-slate-500 dark:text-neutral-400">
+                            {group.dateKey} · {group.items.length} Sertifikat Siap Unduh
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={Boolean(batchDownloadingDate)}
+                        onClick={() =>
+                          handleBatchDownloadDate(group.dateKey, group.items)
+                        }
+                        className="h-9 px-4 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-60 self-start sm:self-auto"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>
+                          {isGroupDownloading
+                            ? `Mengunduh ${batchDownloadProgress}...`
+                            : `Download Semua Tanggal Ini (${group.items.length} PNG)`}
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Grid Sertifikat di Tanggal Tersebut */}
+                    <div className="p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                      {group.items.map((item) => {
+                        const isBusy = downloadingKey === item.key;
+                        return (
+                          <article
+                            key={item.key}
+                            className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-[#F8FAFC]/70 dark:bg-[#16171A] p-4 flex flex-col justify-between gap-3"
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-center gap-3 min-w-0">
+                                {item.student.photoDataUrl ? (
+                                  <img
+                                    src={item.student.photoDataUrl}
+                                    alt={item.student.name}
+                                    className="w-11 h-11 rounded-xl object-cover border border-slate-200 dark:border-white/10 shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-11 h-11 rounded-xl bg-[#0D274A] dark:bg-[#E5B94C]/20 text-white dark:text-[#E5B94C] flex items-center justify-center font-bold text-xs shrink-0">
+                                    {item.student.name.slice(0, 2).toUpperCase()}
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <h3 className="text-sm font-bold text-[#1E293B] dark:text-white truncate">
+                                    {item.student.name}
+                                  </h3>
+                                  <p className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 truncate">
+                                    {item.student.studentCode} · Batch {item.student.batch}
+                                  </p>
+                                </div>
+                              </div>
+                              <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 shrink-0">
+                                {item.score}%
+                              </span>
+                            </div>
+
+                            <div className="px-3 py-2 rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200/70 dark:border-white/[0.06]">
+                              <p className="text-[11px] font-mono text-[#B45309] dark:text-[#E5B94C] font-semibold">
+                                Level {item.levelMeta.level} · {item.levelMeta.badgeTitle}
+                              </p>
+                              <p className="text-xs font-semibold text-[#1E293B] dark:text-white truncate">
+                                {item.levelMeta.title}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleOpenPreviewFor(
+                                    item.student,
+                                    item.levelMeta,
+                                    item.score,
+                                    item.issuedIso
+                                  )
+                                }
+                                className="flex-1 h-8 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-xs font-semibold text-[#1E293B] dark:text-neutral-200 inline-flex items-center justify-center gap-1.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Preview</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handleDownloadFor(
+                                    item.student,
+                                    item.levelMeta,
+                                    item.score,
+                                    item.issuedIso,
+                                    item.key
+                                  )
+                                }
+                                className="flex-1 h-8 px-3 rounded-lg bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                <span>{isBusy ? 'Menyiapkan...' : 'Download PNG'}</span>
+                              </button>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* TAB 2 OWNER: MENU KHUSUS BADGE (DENGAN HEADER + ASAL SEKOLAH, TGL LAHIR, UMUR, KARTU ID, BADGE + DOWNLOAD ID SEMUA) */}
+        {activeOwnerSection === 'badges' && (
+          <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
+            <div className="px-5 py-4 bg-slate-50/80 dark:bg-[#131314]/70 border-b border-slate-200/80 dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-[#1E293B] dark:text-white">
+                  Daftar Siswa, Kartu ID &amp; Badge ({ownerFilteredStudents.length} Siswa)
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                  Menampilkan Nama Siswa, Asal Sekolah, Tanggal Lahir, Umur, Kartu ID, dan Badge Level.
+                </p>
+              </div>
+
+              {ownerFilteredStudents.length > 0 && (
+                <button
+                  type="button"
+                  disabled={batchDownloadingKts}
+                  onClick={() => handleBatchDownloadKts(ownerFilteredStudents)}
+                  className="h-9 px-4 rounded-xl bg-[#0D274A] hover:bg-[#12335E] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-60 self-start sm:self-auto shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>
+                    {batchDownloadingKts
+                      ? `Mengunduh ID ${batchKtsProgress}...`
+                      : `Download ID Semua (${ownerFilteredStudents.length} PNG)`}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {ownerFilteredStudents.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-neutral-400 py-8 text-center">
+                Tidak ada siswa yang cocok dengan filter ini.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200/80 dark:border-white/[0.08] bg-slate-50/50 dark:bg-white/[0.02] text-xs font-semibold text-slate-500 dark:text-neutral-400">
+                      <th className="py-3.5 pl-5 pr-4 whitespace-nowrap">Nama Siswa</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Asal Sekolah</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Tanggal Lahir</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Umur</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">Kartu ID</th>
+                      <th className="py-3.5 pl-4 pr-5 whitespace-nowrap">Badge</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06] text-xs sm:text-sm">
+                    {ownerFilteredStudents.map((stu) => {
+                      const { dateLabel, ageLabel } = formatBirthDateAndAge(
+                        stu.birthDate
+                      );
+                      const isKtsBusy = downloadingKtsId === stu.id;
+                      return (
+                        <tr
+                          key={stu.id}
+                          className="hover:bg-slate-50/60 dark:hover:bg-white/[0.02] transition-colors"
+                        >
+                          <td className="py-3.5 pl-5 pr-4 font-bold text-[#1E293B] dark:text-white whitespace-nowrap">
+                            {stu.name}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-neutral-300 whitespace-nowrap">
+                            {stu.schoolOrigin || '-'}
+                          </td>
+                          <td className="py-3.5 px-4 font-mono text-xs text-slate-600 dark:text-neutral-300 whitespace-nowrap">
+                            {dateLabel}
+                          </td>
+                          <td className="py-3.5 px-4 font-mono text-xs font-semibold text-[#B45309] dark:text-[#E5B94C] whitespace-nowrap">
+                            {ageLabel}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenKtsPreviewFor(stu)}
+                                className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#131314] hover:bg-slate-50 dark:hover:bg-white/[0.06] text-[11px] font-semibold text-[#1E293B] dark:text-neutral-200 inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>Preview</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isKtsBusy}
+                                onClick={() => handleDownloadKtsFor(stu)}
+                                className="h-7 px-2.5 rounded-lg bg-[#0D274A] hover:bg-[#12335E] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                              >
+                                <Download className="w-3 h-3" />
+                                <span>{isKtsBusy ? '...' : 'Download ID'}</span>
+                              </button>
+                            </div>
+                          </td>
+                          <td className="py-3.5 pl-4 pr-5">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-[260px]">
+                              {CURRICULUM_LEVELS.map((lvl) => {
+                                const unlocked =
+                                  Boolean(stu.graduated) || lvl.level < stu.level;
+                                return (
+                                  <span
+                                    key={`${stu.id}-b-${lvl.level}`}
+                                    title={`${lvl.badgeTitle ?? `Level ${lvl.level}`} (${
+                                      unlocked ? 'Diraih' : 'Belum Diraih'
+                                    })`}
+                                    className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border ${
+                                      unlocked
+                                        ? 'bg-[#C48A14] dark:bg-[#E5B94C] text-white dark:text-[#131314] border-transparent'
+                                        : 'bg-slate-100 dark:bg-white/[0.04] text-slate-400 dark:text-neutral-500 border-slate-200/80 dark:border-white/5'
+                                    }`}
+                                  >
+                                    L{lvl.level}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Certificate Image Preview Modal (Owner) */}
+        {previewCert && (
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="certificate-preview-title"
+            onClick={() => setPreviewCert(null)}
+          >
+            <div
+              className="w-full max-w-4xl max-h-[90vh] overflow-y-auto bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/10 p-5 sm:p-7 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs font-semibold text-[#B45309] dark:text-[#E5B94C]">
+                    Preview Sertifikat · {previewCert.student.name}
+                  </p>
+                  <h2
+                    id="certificate-preview-title"
+                    className="text-lg font-bold text-[#1E293B] dark:text-white"
+                  >
+                    Level {previewCert.levelMeta.level} — {previewCert.levelMeta.title}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewCert(null)}
+                  aria-label="Tutup pratinjau sertifikat"
+                  className="w-9 h-9 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#131314] aspect-[1920/1358] flex items-center justify-center">
+                {isGeneratingPreview || !previewDataUrl ? (
+                  <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">
+                    Menyiapkan gambar sertifikat resolusi tinggi...
+                  </p>
+                ) : (
+                  <img
+                    src={previewDataUrl}
+                    alt={`Sertifikat Level ${previewCert.levelMeta.level} untuk ${previewCert.student.name}`}
+                    className="w-full h-full object-contain"
+                  />
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <p className="text-xs text-slate-500 dark:text-neutral-400">
+                  Format PNG resolusi tinggi (1920 × 1358 px), siap dicetak atau disimpan.
+                </p>
+                <button
+                  type="button"
+                  disabled={
+                    downloadingKey ===
+                    `${previewCert.student.id}-L${previewCert.levelMeta.level}`
+                  }
+                  onClick={() =>
+                    handleDownloadFor(
+                      previewCert.student,
+                      previewCert.levelMeta,
+                      previewCert.score,
+                      previewCert.issuedIso
+                    )
+                  }
+                  className="h-10 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download Gambar (PNG)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* KTS HD Image Preview Modal (Owner) */}
+        {ktsPreviewStudent && (
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Preview KTS ${ktsPreviewStudent.name}`}
+            onClick={() => setKtsPreviewStudent(null)}
+          >
+            <div
+              className="w-full max-w-md max-h-[92vh] overflow-y-auto bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/10 p-5 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-[#B45309] dark:text-[#E5B94C]">
+                    Kartu Tanda Siswa IDS Lab
+                  </p>
+                  <h3 className="text-base font-bold text-[#1E293B] dark:text-white">
+                    {ktsPreviewStudent.name} · {ktsPreviewStudent.studentCode}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setKtsPreviewStudent(null)}
+                  aria-label="Tutup pratinjau KTS"
+                  className="w-9 h-9 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#131314] aspect-[9/14.8] flex items-center justify-center">
+                {isGeneratingKtsPreview || !ktsPreviewUrl ? (
+                  <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">
+                    Menyiapkan gambar KTS resolusi tinggi...
+                  </p>
+                ) : (
+                  <img
+                    src={ktsPreviewUrl}
+                    alt={`KTS ${ktsPreviewStudent.name}`}
+                    className="w-full h-full object-contain"
+                  />
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                  PNG 900 × 1480 px · Siap cetak kartu
+                </p>
+                <button
+                  type="button"
+                  disabled={downloadingKtsId === ktsPreviewStudent.id}
+                  onClick={() => handleDownloadKtsFor(ktsPreviewStudent)}
+                  className="h-10 px-4 rounded-xl bg-[#0D274A] hover:bg-[#12335E] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download ID</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={compactMobile ? 'space-y-4' : 'space-y-8'}>
@@ -318,40 +1137,16 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
           </div>
         </div>
 
-        {/* Mentor / Test Controls */}
-        {(isMentorOrTest || targetStudent) && (
+        {/* Info Siswa */}
+        {targetStudent && (
           <div className="pt-5 border-t border-slate-100 dark:border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            {isMentorOrTest && allStudents.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-2.5">
-                <label
-                  htmlFor="cert-student-select"
-                  className="text-xs font-semibold text-slate-500 dark:text-neutral-400 inline-flex items-center gap-1.5"
-                >
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span>Tampilkan Sertifikat Siswa:</span>
-                </label>
-                <select
-                  id="cert-student-select"
-                  value={targetStudent?.id ?? ''}
-                  onChange={(e) => setSelectedStudentId(e.target.value)}
-                  className="h-9 px-3 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-xs font-semibold text-[#1E293B] dark:text-white focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
-                >
-                  {allStudents.map((stu) => (
-                    <option key={stu.id} value={stu.id}>
-                      {stu.name} ({stu.studentCode} · Level {stu.level})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : targetStudent ? (
-              <div className="text-xs text-slate-500 dark:text-neutral-400">
-                Atas Nama:{' '}
-                <strong className="font-semibold text-[#1E293B] dark:text-white">
-                  {targetStudent.name}
-                </strong>{' '}
-                · {targetStudent.studentCode} · Batch {targetStudent.batch}
-              </div>
-            ) : null}
+            <div className="text-xs text-slate-500 dark:text-neutral-400">
+              Atas Nama:{' '}
+              <strong className="font-semibold text-[#1E293B] dark:text-white">
+                {targetStudent.name}
+              </strong>{' '}
+              · {targetStudent.studentCode} · Batch {targetStudent.batch}
+            </div>
           </div>
         )}
       </section>
@@ -452,13 +1247,13 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                       <>
                         <button
                           type="button"
-                          disabled={downloadingKts}
-                          onClick={handleDownloadKts}
+                          disabled={downloadingKtsId === targetStudent.id}
+                          onClick={() => handleDownloadKtsFor(targetStudent)}
                           className="h-10 px-4 rounded-xl bg-[#0D274A] hover:bg-[#12335E] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
                         >
                           <Download className="w-3.5 h-3.5" />
                           <span>
-                            {downloadingKts
+                            {downloadingKtsId === targetStudent.id
                               ? 'Membuat ID...'
                               : 'Download ID'}
                           </span>
@@ -466,11 +1261,11 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
 
                         <button
                           type="button"
-                          onClick={handleOpenKtsPreview}
+                          onClick={() => handleOpenKtsPreviewFor(targetStudent)}
                           className="h-10 px-4 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#131314] hover:bg-slate-50 dark:hover:bg-white/[0.05] text-[#1E293B] dark:text-[#E3E3E3] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>Pratinjau HD</span>
+                          <span>Preview HD</span>
                         </button>
                       </>
                     ) : (
@@ -706,22 +1501,29 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                     <>
                       <button
                         type="button"
-                        onClick={() => handleOpenPreview(levelMeta, score)}
+                        onClick={() =>
+                          handleOpenPreviewFor(targetStudent, levelMeta, score)
+                        }
                         className="h-10 px-4 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#131314] hover:bg-slate-50 dark:hover:bg-white/[0.05] text-[#1E293B] dark:text-[#E3E3E3] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
-                        <span>Pratinjau</span>
+                        <span>Preview</span>
                       </button>
 
                       <button
                         type="button"
-                        disabled={downloadingLevel === levelMeta.level}
-                        onClick={() => handleDownload(levelMeta, score)}
+                        disabled={
+                          downloadingKey === `${targetStudent.id}-L${levelMeta.level}`
+                        }
+                        onClick={() =>
+                          handleDownloadFor(targetStudent, levelMeta, score)
+                        }
                         className="h-10 px-4 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>
-                          {downloadingLevel === levelMeta.level
+                          {downloadingKey ===
+                          `${targetStudent.id}-L${levelMeta.level}`
                             ? 'Membuat Gambar...'
                             : 'Download Gambar (PNG)'}
                         </span>
@@ -743,14 +1545,14 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
         </div>
       )}
 
-      {/* Certificate Image Preview Modal */}
-      {previewLevel && targetStudent && (
+      {/* Certificate Image Preview Modal (Student) */}
+      {previewCert && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="certificate-preview-title"
-          onClick={() => setPreviewLevel(null)}
+          onClick={() => setPreviewCert(null)}
         >
           <div
             className="w-full max-w-4xl max-h-[90vh] overflow-y-auto bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/10 p-5 sm:p-7 space-y-4"
@@ -759,18 +1561,18 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold text-[#B45309] dark:text-[#E5B94C]">
-                  Pratinjau Sertifikat Digital Evolution Academy
+                  Preview Sertifikat Digital Evolution Academy
                 </p>
                 <h2
                   id="certificate-preview-title"
                   className="text-lg font-bold text-[#1E293B] dark:text-white"
                 >
-                  Level {previewLevel.level} — {previewLevel.title}
+                  Level {previewCert.levelMeta.level} — {previewCert.levelMeta.title}
                 </h2>
               </div>
               <button
                 type="button"
-                onClick={() => setPreviewLevel(null)}
+                onClick={() => setPreviewCert(null)}
                 aria-label="Tutup pratinjau sertifikat"
                 className="w-9 h-9 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"
               >
@@ -786,7 +1588,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
               ) : (
                 <img
                   src={previewDataUrl}
-                  alt={`Sertifikat Level ${previewLevel.level} untuk ${targetStudent.name}`}
+                  alt={`Sertifikat Level ${previewCert.levelMeta.level} untuk ${previewCert.student.name}`}
                   className="w-full h-full object-contain"
                 />
               )}
@@ -798,13 +1600,18 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
               </p>
               <button
                 type="button"
-                disabled={downloadingLevel === previewLevel.level}
-                onClick={() => {
-                  const found = certificateEntries.find(
-                    (c) => c.levelMeta.level === previewLevel.level
-                  );
-                  handleDownload(previewLevel, found?.score ?? 95);
-                }}
+                disabled={
+                  downloadingKey ===
+                  `${previewCert.student.id}-L${previewCert.levelMeta.level}`
+                }
+                onClick={() =>
+                  handleDownloadFor(
+                    previewCert.student,
+                    previewCert.levelMeta,
+                    previewCert.score,
+                    previewCert.issuedIso
+                  )
+                }
                 className="h-10 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -815,14 +1622,14 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
         </div>
       )}
 
-      {/* KTS HD Image Preview Modal */}
-      {ktsPreviewOpen && targetStudent && (
+      {/* KTS HD Image Preview Modal (Student) */}
+      {ktsPreviewStudent && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={`Pratinjau KTS ${targetStudent.name}`}
-          onClick={() => setKtsPreviewOpen(false)}
+          aria-label={`Preview KTS ${ktsPreviewStudent.name}`}
+          onClick={() => setKtsPreviewStudent(null)}
         >
           <div
             className="w-full max-w-md max-h-[92vh] overflow-y-auto bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/10 p-5 space-y-4"
@@ -834,12 +1641,12 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                   Kartu Tanda Siswa IDS Lab
                 </p>
                 <h3 className="text-base font-bold text-[#1E293B] dark:text-white">
-                  {targetStudent.name} · {targetStudent.studentCode}
+                  {ktsPreviewStudent.name} · {ktsPreviewStudent.studentCode}
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setKtsPreviewOpen(false)}
+                onClick={() => setKtsPreviewStudent(null)}
                 aria-label="Tutup pratinjau KTS"
                 className="w-9 h-9 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"
               >
@@ -855,7 +1662,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
               ) : (
                 <img
                   src={ktsPreviewUrl}
-                  alt={`KTS ${targetStudent.name}`}
+                  alt={`KTS ${ktsPreviewStudent.name}`}
                   className="w-full h-full object-contain"
                 />
               )}
@@ -867,8 +1674,8 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
               </p>
               <button
                 type="button"
-                disabled={downloadingKts}
-                onClick={handleDownloadKts}
+                disabled={downloadingKtsId === ktsPreviewStudent.id}
+                onClick={() => handleDownloadKtsFor(ktsPreviewStudent)}
                 className="h-10 px-4 rounded-xl bg-[#0D274A] hover:bg-[#12335E] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />

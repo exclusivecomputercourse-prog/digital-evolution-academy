@@ -1,12 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Award,
+  Camera,
   CheckCircle2,
   ClipboardList,
-  HardDrive,
+  Hand,
   Lock,
   MessageSquare,
+  Monitor,
   Send,
   Trash2,
   Unlock,
@@ -16,6 +19,7 @@ import {
   BATCH_TIME_MAP,
   MAX_LAB_PC,
   PASSING_SCORE_THRESHOLD,
+  REGISTRATION_QUOTA_MAX,
 } from '../data/mockData';
 import {
   ApplicantRecord,
@@ -23,6 +27,10 @@ import {
   ChatRoomMessage,
   StudentRecord,
 } from '../types/lms';
+import {
+  getStudentLevelTaskSummary,
+  getStudentTaskSubmissionsList,
+} from '../utils/taskStatus';
 
 const OWNER_BATCHES: BatchNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -36,6 +44,15 @@ interface OwnerOverviewViewProps {
   onOpenMentorPanel: (batch?: BatchNumber | 'all') => void;
   onReplyForumMessage?: (text: string) => void;
   onDeleteForumMessage?: (messageId: string) => void;
+  onVerifyStudentTask?: (
+    studentId: string,
+    level: number,
+    stepIndex: number
+  ) => void;
+  onVerifyGraduation?: (studentId: string) => void;
+  onResolveMentorHelp?: (studentId: string) => void;
+  onSetScore?: (studentId: string, nextScore: number) => void;
+  onBatchSetScore?: (studentIds: string[], nextScore: number) => void;
 }
 
 export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
@@ -48,8 +65,15 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
   onOpenMentorPanel,
   onReplyForumMessage,
   onDeleteForumMessage,
+  onVerifyStudentTask,
+  onVerifyGraduation,
+  onResolveMentorHelp,
+  onSetScore,
+  onBatchSetScore,
 }) => {
   const [forumReplyDraft, setForumReplyDraft] = useState('');
+  const [liveMonitorBatch, setLiveMonitorBatch] = useState<BatchNumber>(1);
+  const [batchScoreNotice, setBatchScoreNotice] = useState<string | null>(null);
 
   const sortedForumMessages = useMemo(
     () =>
@@ -77,9 +101,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
   );
   const readyToGraduate = useMemo(
     () =>
-      students.filter(
-        (s) => !s.graduated && s.score >= PASSING_SCORE_THRESHOLD
-      ),
+      students.filter((s) => getStudentLevelTaskSummary(s).canGraduateLevel),
     [students]
   );
   const helpRequested = useMemo(
@@ -87,8 +109,71 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
     [students]
   );
 
+  const onlineStudentsCount = useMemo(
+    () => students.filter((s) => s.learningMode === 'online').length,
+    [students]
+  );
+  const offlineStudentsCount = students.length - onlineStudentsCount;
+
+  const upgradableScoreIds = useMemo(
+    () => students.filter((s) => !s.graduated && s.score < 100).map((s) => s.id),
+    [students]
+  );
+
+  const readyTaskQueue = useMemo(() => {
+    const queue: {
+      student: StudentRecord;
+      level: number;
+      stepIndex: number;
+      taskText: string;
+      captureDataUrl?: string;
+    }[] = [];
+    for (const stu of students) {
+      const ready = getStudentTaskSubmissionsList(stu).filter(
+        (t) => t.status === 'siap_dinilai'
+      );
+      ready.forEach((t) => {
+        queue.push({
+          student: stu,
+          level: t.level,
+          stepIndex: t.stepIndex,
+          taskText: t.taskText,
+          captureDataUrl: t.captureDataUrl,
+        });
+      });
+    }
+    return queue;
+  }, [students]);
+
+  const totalVerificationNeeded =
+    readyTaskQueue.length +
+    helpRequested.length +
+    readyToGraduate.length +
+    pendingCount;
+
+  const batchPcSlots = useMemo(() => {
+    const inBatch = students.filter((s) => s.batch === liveMonitorBatch);
+    return Array.from({ length: MAX_LAB_PC }, (_, i) => {
+      const pcNumber = i + 1;
+      const occupant = inBatch.find((s) => s.pcNumber === pcNumber) ?? null;
+      return { pcNumber, occupant };
+    });
+  }, [liveMonitorBatch, students]);
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      {batchScoreNotice && (
+        <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
+          <span>{batchScoreNotice}</span>
+          <button
+            type="button"
+            onClick={() => setBatchScoreNotice(null)}
+            className="text-[11px] underline cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
       {helpRequested.length > 0 && (
         <div className="rounded-2xl border border-[#C81E1E]/40 dark:border-[#E5B94C]/45 bg-red-50/75 dark:bg-[#C81E1E]/[0.1] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs font-semibold text-[#C81E1E] dark:text-[#E5B94C]">
@@ -113,42 +198,77 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
         </div>
       )}
       {/* Header */}
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-mono uppercase tracking-wider text-[#B45309] dark:text-[#E5B94C]">
-            Pusat Kontrol Owner / Mentor · IDS Lab
+            IDS Command Center
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white">
-            Dashboard
+            Dashboard Owner
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-neutral-400">
-            Ringkasan pendaftar baru, siswa aktif, okupansi kursi lab per batch, serta kontrol pendaftaran.
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <div className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-500/30 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Cloud Firestore Live</span>
-          </div>
-          <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] text-xs font-medium text-slate-600 dark:text-neutral-300">
-            <HardDrive className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
-            <span className="font-mono">exclusivecomputercourse@gmail.com</span>
-          </div>
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+          {upgradableScoreIds.length > 0 && (onBatchSetScore || onSetScore) && (
+            <button
+              type="button"
+              onClick={() => {
+                if (onBatchSetScore) {
+                  onBatchSetScore(upgradableScoreIds, 100);
+                } else {
+                  upgradableScoreIds.forEach((id) => onSetScore?.(id, 100));
+                }
+                setBatchScoreNotice(
+                  `Skor default 100% diterapkan ke ${upgradableScoreIds.length} siswa aktif.`
+                );
+              }}
+              className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Set Default Skor 100 ({upgradableScoreIds.length})</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onToggleAllowRegistration}
+            className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              allowNewRegistration
+                ? 'bg-white dark:bg-[#1A1E26] border border-slate-200 dark:border-white/15 text-[#1E293B] dark:text-white'
+                : 'bg-[#E5B94C] hover:bg-[#D4A73A] text-[#131314]'
+            }`}
+          >
+            {allowNewRegistration ? (
+              <>
+                <Lock className="w-3.5 h-3.5" />
+                <span>Kunci Pendaftaran</span>
+              </>
+            ) : (
+              <>
+                <Unlock className="w-3.5 h-3.5" />
+                <span>Buka Pendaftaran</span>
+              </>
+            )}
+          </button>
         </div>
       </header>
 
-      {/* 4 KPI Cards */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {/* Card 1: Total Siswa Aktif */}
-        <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 flex flex-col justify-between gap-4">
+      {/* 3 Executive KPI Cards */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* Card 1: Siswa Aktif & Kuota */}
+        <div className="bg-white dark:bg-[#1A1E26] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">
-                Total Siswa Aktif
+                Siswa Aktif &amp; Kuota
               </p>
-              <p className="mt-1.5 text-3xl font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
-                {students.length}
+              <p className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
+                {students.length}{' '}
+                <span className="text-sm font-semibold text-slate-400 dark:text-neutral-500">
+                  / {REGISTRATION_QUOTA_MAX} Kuota
+                </span>
+              </p>
+              <p className="mt-1 text-[11px] font-mono text-sky-600 dark:text-sky-400">
+                {offlineStudentsCount} Offline · {onlineStudentsCount} Online
               </p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#131314] text-slate-600 dark:text-[#E5B94C] flex items-center justify-center shrink-0">
@@ -166,17 +286,17 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
         </div>
 
         {/* Card 2: Pendaftar Baru */}
-        <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 flex flex-col justify-between gap-4">
+        <div className="bg-white dark:bg-[#1A1E26] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">
                 Pendaftar Baru
               </p>
-              <p className="mt-1.5 text-3xl font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
+              <p className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
                 {applicants.length}
               </p>
-              <p className="mt-1 text-[11px] text-slate-400 dark:text-neutral-500">
-                {pendingCount} tunggu verifikasi · {verifiedReadyCount} siap masuk batch
+              <p className="mt-1 text-[11px] text-amber-600 dark:text-[#E5B94C]">
+                {pendingCount} tunggu verifikasi · {verifiedReadyCount} siap batch
               </p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-[#E5B94C]/15 text-[#B45309] dark:text-[#E5B94C] flex items-center justify-center shrink-0">
@@ -188,20 +308,25 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
             onClick={onOpenApplicants}
             className="text-xs font-semibold text-[#C81E1E] dark:text-[#E5B94C] inline-flex items-center gap-1.5 hover:underline cursor-pointer self-start"
           >
-            <span>Verifikasi &amp; Masukkan ke Batch</span>
+            <span>Verifikasi &amp; Masukkan Batch</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Card 3: Siap Verifikasi Naik Level */}
-        <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 flex flex-col justify-between gap-4">
+        {/* Card 3: Siap Naik Level */}
+        <div className="bg-white dark:bg-[#1A1E26] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">
                 Siap Naik Level (≥ {PASSING_SCORE_THRESHOLD}%)
               </p>
-              <p className="mt-1.5 text-3xl font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
+              <p className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
                 {readyToGraduate.length}
+              </p>
+              <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                {readyToGraduate.length > 0
+                  ? `${readyToGraduate.length} siswa siap diluluskan`
+                  : 'Pantau nilai di Panel Mentor'}
               </p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -217,56 +342,271 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
+      </section>
 
-        {/* Card 4: Kontrol Pendaftaran Baru */}
-        <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 flex flex-col justify-between gap-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">
-                Status Pendaftaran
-              </p>
-              <p className="mt-1.5 text-lg font-bold text-[#1E293B] dark:text-white">
-                {allowNewRegistration ? 'Pendaftaran Dibuka' : 'Mode Whitelist'}
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-400 dark:text-neutral-500">
-                {allowNewRegistration
-                  ? 'Calon siswa baru dapat mengisi formulir.'
-                  : 'Hanya siswa aktif terdaftar yang diizinkan.'}
-              </p>
+      {/* MIDDLE ROW (60% Monitor Kursi Lab Live PC 01–10 / 40% Antrean Verifikasi & Panggilan Bantuan) */}
+      <section className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        {/* Kiri (7 cols): Monitor Kursi Lab Live */}
+        <div className="xl:col-span-7 bg-white dark:bg-[#1A1E26] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                <Monitor className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-[#1E293B] dark:text-white">
+                  Monitor Kursi Lab Live (Batch {liveMonitorBatch} · PC 01–10)
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                  Pantau aktivitas PC real-time &amp; set nilai 100 langsung dari denah kursi.
+                </p>
+              </div>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#131314] text-slate-600 dark:text-neutral-300 flex items-center justify-center shrink-0">
-              {allowNewRegistration ? (
-                <Unlock className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-              ) : (
-                <Lock className="w-5 h-5 text-[#C81E1E] dark:text-[#E5B94C]" />
+
+            <select
+              aria-label="Pilih Batch Monitor PC"
+              value={liveMonitorBatch}
+              onChange={(e) =>
+                setLiveMonitorBatch(Number(e.target.value) as BatchNumber)
+              }
+              className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-xs font-semibold text-[#1E293B] dark:text-white"
+            >
+              {OWNER_BATCHES.map((b) => (
+                <option key={b} value={b}>
+                  Batch {b}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            {batchPcSlots.map(({ pcNumber, occupant }) => {
+              const pcLabel = `PC-${String(pcNumber).padStart(2, '0')}`;
+              const isHelp = Boolean(occupant?.helpRequest);
+              const isReady = occupant?.liveActivity?.kind === 'ready';
+              return (
+                <div
+                  key={pcLabel}
+                  className={`rounded-xl border p-3 flex flex-col justify-between gap-2 min-h-[108px] transition-colors ${
+                    !occupant
+                      ? 'bg-slate-50/50 dark:bg-[#131314]/50 border-dashed border-slate-200 dark:border-white/[0.06]'
+                      : isHelp
+                        ? 'bg-red-50/70 dark:bg-red-950/30 border-[#C81E1E] ring-1 ring-[#C81E1E]/40'
+                        : isReady
+                          ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-400/70 dark:border-emerald-500/40'
+                          : 'bg-slate-50/80 dark:bg-[#131314] border-slate-200/80 dark:border-white/[0.08]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-mono font-bold text-[#1E293B] dark:text-white">
+                      {pcLabel}
+                    </span>
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        !occupant
+                          ? 'bg-slate-300 dark:bg-neutral-600'
+                          : isHelp
+                            ? 'bg-[#C81E1E] animate-pulse'
+                            : isReady
+                              ? 'bg-emerald-500'
+                              : 'bg-sky-500'
+                      }`}
+                    />
+                  </div>
+
+                  {occupant ? (
+                    <>
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-xs font-bold text-[#1E293B] dark:text-white truncate">
+                          {occupant.name.split(' ')[0]} · L{occupant.level}
+                        </p>
+                        <p
+                          className={`text-[10px] leading-tight line-clamp-2 ${
+                            isHelp
+                              ? 'font-bold text-[#C81E1E] dark:text-red-300'
+                              : isReady
+                                ? 'font-semibold text-emerald-700 dark:text-emerald-300'
+                                : 'text-slate-500 dark:text-neutral-400'
+                          }`}
+                        >
+                          {isHelp
+                            ? '✋ Tanya Mentor!'
+                            : occupant.liveActivity?.label ?? 'Aktif di Lab'}
+                        </p>
+                      </div>
+
+                      {!occupant.graduated && occupant.score < 100 && onSetScore && (
+                        <button
+                          type="button"
+                          onClick={() => onSetScore(occupant.id, 100)}
+                          className="h-6 px-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-mono font-bold cursor-pointer self-start"
+                        >
+                          Nilai 100
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-[10px] text-slate-400 dark:text-neutral-500">
+                      Kursi Kosong
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Kanan (5 cols): Antrean Verifikasi & Panggilan Bantuan */}
+        <div
+          id="owner-verification-queue"
+          className="xl:col-span-5 bg-white dark:bg-[#1A1E26] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-5 space-y-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm sm:text-base font-bold text-[#1E293B] dark:text-white">
+                Antrean Verifikasi &amp; Bantuan
+              </h2>
+              {totalVerificationNeeded > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full bg-rose-500 text-white text-xs font-bold font-mono">
+                  {totalVerificationNeeded}
+                </span>
               )}
             </div>
-          </div>
-          <button
-            type="button"
-            onClick={onToggleAllowRegistration}
-            className="text-xs font-semibold text-slate-700 dark:text-neutral-200 hover:text-[#C81E1E] dark:hover:text-[#E5B94C] inline-flex items-center gap-1.5 cursor-pointer self-start"
-          >
-            <span>
-              {allowNewRegistration
-                ? 'Kunci Pendaftaran Baru'
-                : 'Buka Pendaftaran Baru'}
+            <span className="text-[11px] font-mono text-slate-400">
+              {totalVerificationNeeded} Item
             </span>
-          </button>
+          </div>
+
+          {totalVerificationNeeded === 0 ? (
+            <div className="py-10 text-center space-y-1.5 rounded-xl bg-slate-50/70 dark:bg-[#131314] border border-dashed border-slate-200 dark:border-white/[0.06]">
+              <CheckCircle2 className="w-7 h-7 text-emerald-500/70 mx-auto" />
+              <p className="text-xs font-semibold text-slate-600 dark:text-neutral-300">
+                Semua antrean tugas, pendaftar &amp; bantuan sudah beres.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5 max-h-[290px] overflow-y-auto pr-1">
+              {pendingCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenApplicants}
+                  className="w-full text-left rounded-xl border border-amber-500/35 bg-amber-50/70 dark:bg-amber-500/10 p-3 flex items-center justify-between gap-2 hover:border-amber-500 transition-colors cursor-pointer"
+                >
+                  <div>
+                    <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
+                      {pendingCount} Pendaftar Baru Menunggu Verifikasi
+                    </p>
+                    <p className="text-[10px] text-amber-700/80 dark:text-amber-200/75">
+                      Klik untuk buka menu Pendaftaran &amp; penempatan batch
+                    </p>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" />
+                </button>
+              )}
+
+              {readyToGraduate.map((stu) => (
+                <div
+                  key={`grad-${stu.id}`}
+                  className="rounded-xl border border-emerald-500/35 bg-emerald-50/60 dark:bg-emerald-500/10 p-3 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300 truncate">
+                      {stu.name} · Siap Naik Level (L{stu.level} · {stu.score}%)
+                    </p>
+                    <p className="text-[10px] text-emerald-700/80 dark:text-emerald-200/75">
+                      Batch {stu.batch} · PC-{String(stu.pcNumber).padStart(2, '0')}
+                    </p>
+                  </div>
+                  {onVerifyGraduation && (
+                    <button
+                      type="button"
+                      onClick={() => onVerifyGraduation(stu.id)}
+                      className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shrink-0 cursor-pointer"
+                    >
+                      Naik Level ✓
+                    </button>
+                  )}
+                </div>
+              ))}
+              {helpRequested.map((stu) => (
+                <div
+                  key={`help-${stu.id}`}
+                  className="rounded-xl border border-[#C81E1E]/40 bg-red-50/70 dark:bg-red-950/25 p-3 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-[#C81E1E] dark:text-red-300 flex items-center gap-1.5">
+                      <Hand className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {stu.name} · PC-{String(stu.pcNumber).padStart(2, '0')}
+                      </span>
+                    </p>
+                    <span className="text-[10px] font-mono text-slate-500">
+                      Batch {stu.batch}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-neutral-300 line-clamp-2">
+                    {stu.helpRequest?.taskTitle}
+                  </p>
+                  {onResolveMentorHelp && (
+                    <button
+                      type="button"
+                      onClick={() => onResolveMentorHelp(stu.id)}
+                      className="w-full h-7 rounded-lg bg-[#C81E1E] hover:bg-[#B01818] text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      Tandai Sudah Dibantu ✓
+                    </button>
+                  )}
+                </div>
+              ))}
+
+              {readyTaskQueue.slice(0, 6).map((q) => (
+                <div
+                  key={`ready-${q.student.id}-L${q.level}-S${q.stepIndex}`}
+                  className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/80 dark:bg-[#131314] p-3 flex items-center gap-3"
+                >
+                  {q.captureDataUrl ? (
+                    <img
+                      src={q.captureDataUrl}
+                      alt={q.student.name}
+                      className="w-12 h-9 rounded-lg object-cover border border-slate-200 dark:border-white/10 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-12 h-9 rounded-lg bg-slate-200 dark:bg-white/10 flex items-center justify-center text-slate-500 shrink-0">
+                      <Camera className="w-4 h-4" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-[#1E293B] dark:text-white truncate">
+                      {q.student.name} · L{q.level} Tugas {q.stepIndex + 1}
+                    </p>
+                    <p className="text-[10px] text-slate-500 dark:text-neutral-400 truncate">
+                      {q.taskText}
+                    </p>
+                  </div>
+                  {onVerifyStudentTask && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onVerifyStudentTask(q.student.id, q.level, q.stepIndex)
+                      }
+                      className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shrink-0 cursor-pointer"
+                    >
+                      Verifikasi ✓
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
       {/* Okupansi Kursi Lab Batch 1–9 */}
       <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-bold text-[#1E293B] dark:text-white">
-              Okupansi Kursi Lab per Batch (Batch 1–9)
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-neutral-400">
-              Klik salah satu kartu batch untuk melihat daftar siswa dan progres tugas di batch tersebut.
-            </p>
-          </div>
+          <h2 className="text-lg font-bold text-[#1E293B] dark:text-white">
+            Okupansi Kursi Lab per Batch
+          </h2>
           <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-neutral-500">
             Kapasitas {MAX_LAB_PC} PC / Batch
           </span>
@@ -412,11 +752,8 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
             </span>
             <div>
               <h2 className="text-base font-bold text-[#1E293B] dark:text-white">
-                Kotak Masuk Forum Orang Tua (/public)
+                Kotak Masuk Forum Orang Tua
               </h2>
-              <p className="text-xs text-slate-500 dark:text-neutral-400 mt-0.5">
-                Pertanyaan, masukan, dan diskusi dari orang tua di halaman publik masuk langsung ke sini &amp; balasan tampil di Forum Ortu.
-              </p>
             </div>
           </div>
 
@@ -425,11 +762,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
           </span>
         </div>
 
-        {sortedForumMessages.length === 0 ? (
-          <p className="text-xs text-slate-400 dark:text-neutral-500 py-4 text-center rounded-xl bg-slate-50/70 dark:bg-[#131314] border border-slate-200/60 dark:border-white/[0.06]">
-            Belum ada kiriman diskusi dari Forum Orang Tua (`/public`).
-          </p>
-        ) : (
+        {sortedForumMessages.length > 0 && (
           <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
             {sortedForumMessages.map((msg) => {
               const isOwnerReply = msg.senderRole === 'mentor';
@@ -507,7 +840,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
               type="text"
               value={forumReplyDraft}
               onChange={(e) => setForumReplyDraft(e.target.value)}
-              placeholder="Tulis balasan Owner (akan langsung tampil di Forum Ortu /public)..."
+              placeholder="Ketik balasan..."
               className="flex-1 h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
             />
             <button

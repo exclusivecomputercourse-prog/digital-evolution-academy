@@ -984,7 +984,7 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
 // Data siswa dimulai kosong — diisi melalui Onboarding Siswa atau Panel Mentor
 export const INITIAL_STUDENTS: StudentRecord[] = [];
 
-export const REGISTRATION_QUOTA_MAX = 36;
+export const REGISTRATION_QUOTA_MAX = 34;
 export const REGISTRATION_EXISTING_BASELINE = 14;
 
 export interface RegistrationQuotaStats {

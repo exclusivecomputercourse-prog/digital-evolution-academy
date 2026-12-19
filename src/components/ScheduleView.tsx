@@ -36,9 +36,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           >
             Jadwal Batch Lab
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-neutral-400 tabular-nums">
-            Hari Minggu · 60 Menit / Sesi · Maks. {MAX_LAB_PC} PC
-          </p>
         </div>
 
         <div className="text-xs font-medium text-slate-500 dark:text-neutral-400 tabular-nums">
