@@ -530,3 +530,10 @@ export interface NewStudentInput {
   pcNumber: number;
   initialLevel: number;
 }
+
+export interface LabAttentionState {
+  active: boolean;
+  message: string;
+  updatedAt: string;
+  activatedBy?: string;
+}

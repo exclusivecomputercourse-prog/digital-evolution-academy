@@ -12,6 +12,7 @@ import {
 import {
   ApplicantRecord,
   ChatRoomMessage,
+  LabAttentionState,
   StudentRecord,
 } from '../types/lms';
 import { getFirestoreDb } from './firebaseClient';
@@ -23,6 +24,7 @@ const STUDENTS_COL = 'students';
 const CHAT_COL = 'chatMessages';
 const SETTINGS_COL = 'settings';
 const REGISTRATION_DOC_ID = 'registration';
+const ATTENTION_DOC_ID = 'attention';
 const MAX_CLOUD_STUDENT_JSON_BYTES = 850_000;
 const MAX_PHOTO_DATA_URL_LENGTH = 380_000;
 
@@ -216,6 +218,24 @@ export async function saveRegistrationModeInCloud(
   });
 }
 
+export const DEFAULT_LAB_ATTENTION_MESSAGE =
+  'Please pause your work for a moment and pay attention to the Mentor explanation.';
+
+export async function saveLabAttentionInCloud(
+  state: Pick<LabAttentionState, 'active' | 'message' | 'activatedBy'>
+): Promise<void> {
+  const db = getFirestoreDb();
+  const safeMessage =
+    state.message.trim().slice(0, 500) || DEFAULT_LAB_ATTENTION_MESSAGE;
+  const payload = stripUndefinedDeep({
+    active: Boolean(state.active),
+    message: safeMessage,
+    updatedAt: new Date().toISOString(),
+    activatedBy: state.activatedBy?.trim().slice(0, 120) || null,
+  });
+  await setDoc(doc(db, SETTINGS_COL, ATTENTION_DOC_ID), payload);
+}
+
 export function subscribeApplicantsFromCloud(
   onData: (items: ApplicantRecord[], isInitialSnapshot: boolean) => void,
   onError?: (err: Error) => void
@@ -294,6 +314,38 @@ export function subscribeRegistrationModeFromCloud(
       if (mode === 'auto' || mode === 'open' || mode === 'locked') {
         onData(mode);
       }
+    },
+    (err) => {
+      onError?.(err);
+    }
+  );
+}
+
+export function subscribeLabAttentionFromCloud(
+  onData: (state: LabAttentionState) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const db = getFirestoreDb();
+  return onSnapshot(
+    doc(db, SETTINGS_COL, ATTENTION_DOC_ID),
+    (snap) => {
+      const data = snap.data();
+      if (!data || typeof data.active !== 'boolean') {
+        return;
+      }
+      onData({
+        active: data.active,
+        message:
+          typeof data.message === 'string' && data.message.trim()
+            ? data.message
+            : DEFAULT_LAB_ATTENTION_MESSAGE,
+        updatedAt:
+          typeof data.updatedAt === 'string'
+            ? data.updatedAt
+            : new Date().toISOString(),
+        activatedBy:
+          typeof data.activatedBy === 'string' ? data.activatedBy : undefined,
+      });
     },
     (err) => {
       onError?.(err);

@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { LabSidebar } from './components/LabSidebar';
 import {
   ScreenTimeStatusAndOverlay,
+  StudentAttentionOverlay,
   SubscriptionExpiredLockScreen,
   SubscriptionReminderBanner,
 } from './components/StudentSecurityGuards';
@@ -94,6 +95,7 @@ import { signOutAuth } from './services/firebaseAuth';
 import {
   clearChatMessagesInCloud,
   createChatMessageInCloud,
+  DEFAULT_LAB_ATTENTION_MESSAGE,
   deleteApplicantInCloud,
   deleteChatMessageInCloud,
   deleteStudentInCloud,
@@ -101,9 +103,11 @@ import {
   formatStudentCode,
   getLatestMaxStudentCodeFromCloud,
   RegistrationMode,
+  saveLabAttentionInCloud,
   saveRegistrationModeInCloud,
   subscribeApplicantsFromCloud,
   subscribeChatMessagesFromCloud,
+  subscribeLabAttentionFromCloud,
   subscribeRegistrationModeFromCloud,
   subscribeStudentsFromCloud,
   upsertApplicantInCloud,
@@ -116,6 +120,7 @@ import {
   BatchNumber,
   ChatRoomMessage,
   DigitalBookItem,
+  LabAttentionState,
   LabMenu,
   LevelQuizResult,
   NewStudentInput,
@@ -311,6 +316,11 @@ export default function App() {
       // Ignore storage errors
     }
     return 'auto';
+  });
+  const [labAttention, setLabAttention] = useState<LabAttentionState>({
+    active: false,
+    message: DEFAULT_LAB_ATTENTION_MESSAGE,
+    updatedAt: '',
   });
 
   const studentsRef = useRef<StudentRecord[]>(students);
@@ -543,11 +553,16 @@ export default function App() {
       setRegistrationMode(cloudMode);
     });
 
+    const unsubAttention = subscribeLabAttentionFromCloud((cloudAttention) => {
+      setLabAttention(cloudAttention);
+    });
+
     return () => {
       unsubApplicants();
       unsubStudents();
       unsubChat();
       unsubRegMode();
+      unsubAttention();
     };
   }, []);
 
@@ -592,6 +607,42 @@ export default function App() {
     void saveRegistrationModeInCloud(nextMode).catch(() => {
       setCloudSyncWarning(
         'Gagal menyimpan status pendaftaran ke Cloud Firestore.'
+      );
+    });
+  };
+
+  const handleToggleLabAttention = (customMessage?: string) => {
+    const nextActive = !labAttention.active;
+    const nextMessage =
+      customMessage?.trim() ||
+      labAttention.message?.trim() ||
+      DEFAULT_LAB_ATTENTION_MESSAGE;
+    const nextState: LabAttentionState = {
+      active: nextActive,
+      message: nextMessage,
+      updatedAt: new Date().toISOString(),
+      activatedBy: user?.name ?? 'Owner / Mentor',
+    };
+    setLabAttention(nextState);
+    void saveLabAttentionInCloud(nextState).catch(() => {
+      setCloudSyncWarning(
+        'Failed to sync Attention Mode to Cloud Firestore.'
+      );
+    });
+  };
+
+  const handleUpdateLabAttentionMessage = (nextRawMessage: string) => {
+    const nextMessage = nextRawMessage.trim() || DEFAULT_LAB_ATTENTION_MESSAGE;
+    const nextState: LabAttentionState = {
+      ...labAttention,
+      message: nextMessage,
+      updatedAt: new Date().toISOString(),
+      activatedBy: user?.name ?? 'Owner / Mentor',
+    };
+    setLabAttention(nextState);
+    void saveLabAttentionInCloud(nextState).catch(() => {
+      setCloudSyncWarning(
+        'Failed to update Attention message in Cloud Firestore.'
       );
     });
   };
@@ -2023,6 +2074,25 @@ export default function App() {
               onToggleTheme={toggleTheme}
             />
             <main className="flex-1 min-w-0 w-full px-4 sm:px-5 lg:px-6 xl:px-8 py-5 sm:py-6">
+              {user.role === 'student' && (
+                <StudentAttentionOverlay attention={labAttention} />
+              )}
+              {user.role === 'mentor' &&
+                labAttention.active &&
+                activeLabMenu !== 'owner-dashboard' && (
+                  <div className="mb-4 rounded-xl border border-[#C81E1E]/40 dark:border-[#E5B94C]/50 bg-red-50/80 dark:bg-[#C81E1E]/[0.12] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[#C81E1E] dark:text-[#E5B94C]">
+                      Attention Mode is ON — Student screens are currently paused.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleLabAttention()}
+                      className="h-7 px-3 rounded-lg bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-[11px] font-semibold cursor-pointer"
+                    >
+                      Turn Off &amp; Resume Students
+                    </button>
+                  </div>
+                )}
               {user.role === 'student' && !isExclusiveTester(user) && (
                 <>
                   <SubscriptionReminderBanner
@@ -2065,6 +2135,9 @@ export default function App() {
                     applicants={applicants}
                     forumMessages={forumOrtuMessages}
                     allowNewRegistration={allowNewRegistration}
+                    labAttention={labAttention}
+                    onToggleLabAttention={handleToggleLabAttention}
+                    onUpdateLabAttentionMessage={handleUpdateLabAttentionMessage}
                     onToggleAllowRegistration={handleToggleAllowRegistration}
                     onOpenApplicants={() => setActiveLabMenu('applicants')}
                     onOpenMentorPanel={(batchFilter) => {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Hand,
   Lock,
+  Megaphone,
   MessageSquare,
   Monitor,
   Send,
@@ -25,6 +26,7 @@ import {
   ApplicantRecord,
   BatchNumber,
   ChatRoomMessage,
+  LabAttentionState,
   StudentRecord,
 } from '../types/lms';
 import {
@@ -39,6 +41,9 @@ interface OwnerOverviewViewProps {
   applicants: ApplicantRecord[];
   forumMessages?: ChatRoomMessage[];
   allowNewRegistration: boolean;
+  labAttention: LabAttentionState;
+  onToggleLabAttention: (customMessage?: string) => void;
+  onUpdateLabAttentionMessage?: (message: string) => void;
   onToggleAllowRegistration: () => void;
   onOpenApplicants: () => void;
   onOpenMentorPanel: (batch?: BatchNumber | 'all') => void;
@@ -60,6 +65,9 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
   applicants,
   forumMessages = [],
   allowNewRegistration,
+  labAttention,
+  onToggleLabAttention,
+  onUpdateLabAttentionMessage,
   onToggleAllowRegistration,
   onOpenApplicants,
   onOpenMentorPanel,
@@ -74,6 +82,11 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
   const [forumReplyDraft, setForumReplyDraft] = useState('');
   const [liveMonitorBatch, setLiveMonitorBatch] = useState<BatchNumber>(1);
   const [batchScoreNotice, setBatchScoreNotice] = useState<string | null>(null);
+  const [attentionDraft, setAttentionDraft] = useState(labAttention.message);
+
+  useEffect(() => {
+    setAttentionDraft(labAttention.message);
+  }, [labAttention.message]);
 
   const sortedForumMessages = useMemo(
     () =>
@@ -230,6 +243,28 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
           )}
           <button
             type="button"
+            onClick={() => onToggleLabAttention(attentionDraft)}
+            aria-pressed={labAttention.active}
+            title={
+              labAttention.active
+                ? 'Click to deactivate Attention mode and let students resume their work'
+                : 'Click to send a live Attention pause screen to all students'
+            }
+            className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              labAttention.active
+                ? 'bg-[#C81E1E] hover:bg-[#B01818] text-white ring-2 ring-[#E5B94C]/70 shadow-lg shadow-[#C81E1E]/25'
+                : 'bg-white dark:bg-[#1A1E26] border border-slate-200 dark:border-white/15 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] text-[#1E293B] dark:text-white'
+            }`}
+          >
+            {labAttention.active && (
+              <span className="w-2 h-2 rounded-full bg-[#FCD34D] animate-pulse" />
+            )}
+            <Megaphone className="w-3.5 h-3.5" />
+            <span>{labAttention.active ? 'Attention ON · Resume' : 'Attention'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={onToggleAllowRegistration}
             className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
               allowNewRegistration
@@ -251,6 +286,50 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
           </button>
         </div>
       </header>
+
+      {labAttention.active && (
+        <div className="rounded-2xl border border-[#C81E1E]/45 dark:border-[#E5B94C]/55 bg-red-50/80 dark:bg-[#C81E1E]/[0.12] px-4 sm:px-5 py-3.5 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#C81E1E] dark:text-[#E5B94C]">
+              <Megaphone className="w-4 h-4 shrink-0 animate-pulse" />
+              <span>
+                Attention Mode Active — Students are paused to listen to your explanation.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onToggleLabAttention()}
+              className="h-8 px-3 rounded-lg bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold cursor-pointer self-start sm:self-auto shrink-0"
+            >
+              Resume Student Work
+            </button>
+          </div>
+          {onUpdateLabAttentionMessage && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                onUpdateLabAttentionMessage(attentionDraft);
+              }}
+              className="flex flex-col sm:flex-row gap-2"
+            >
+              <input
+                type="text"
+                maxLength={500}
+                value={attentionDraft}
+                onChange={(e) => setAttentionDraft(e.target.value)}
+                placeholder="Optional custom attention message for students..."
+                className="flex-1 h-9 px-3 rounded-xl bg-white dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-xs text-[#1E293B] dark:text-white focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+              />
+              <button
+                type="submit"
+                className="h-9 px-3.5 rounded-xl bg-slate-900 dark:bg-white/15 hover:bg-slate-800 dark:hover:bg-white/25 text-white text-xs font-semibold cursor-pointer shrink-0"
+              >
+                Update Message
+              </button>
+            </form>
+          )}
+        </div>
+      )}
 
       {/* 3 Executive KPI Cards */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4">

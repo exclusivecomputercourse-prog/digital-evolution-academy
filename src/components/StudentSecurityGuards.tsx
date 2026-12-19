@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -9,11 +9,12 @@ import {
   KeyRound,
   Lock,
   LogOut,
+  Megaphone,
   ShieldAlert,
   Upload,
 } from 'lucide-react';
 import { MENTOR_ACCESS_PIN } from '../data/mockData';
-import { StudentRecord } from '../types/lms';
+import { LabAttentionState, StudentRecord } from '../types/lms';
 import { compressTransferProof } from '../utils/imageUtils';
 import {
   DAILY_MAX_SCREEN_MINUTES,
@@ -427,5 +428,102 @@ export const ScreenTimeStatusAndOverlay: React.FC<
         </div>
       )}
     </>
+  );
+};
+
+interface StudentAttentionOverlayProps {
+  attention: LabAttentionState;
+}
+
+function playAttentionChime(): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [587.33, 880]; // D5 -> A5 gentle classroom chime
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const start = ctx.currentTime + idx * 0.14;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.14, start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.45);
+    });
+    window.setTimeout(() => {
+      void ctx.close().catch(() => undefined);
+    }, 1200);
+  } catch {
+    // Ignore Web Audio restrictions when user hasn't interacted yet
+  }
+}
+
+export const StudentAttentionOverlay: React.FC<StudentAttentionOverlayProps> = ({
+  attention,
+}) => {
+  const prevActiveRef = useRef(false);
+
+  useEffect(() => {
+    if (attention.active && !prevActiveRef.current) {
+      playAttentionChime();
+    }
+    prevActiveRef.current = attention.active;
+  }, [attention.active]);
+
+  if (!attention.active) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-4 sm:p-6"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="mentor-attention-title"
+      aria-describedby="mentor-attention-message"
+    >
+      <div className="w-full max-w-xl bg-white dark:bg-[#1E1F20] rounded-3xl border-2 border-[#C81E1E]/70 dark:border-[#E5B94C]/80 p-7 sm:p-9 shadow-2xl text-center space-y-6">
+        <div className="relative w-16 h-16 rounded-2xl bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 text-[#C81E1E] dark:text-[#E5B94C] flex items-center justify-center mx-auto">
+          <span className="absolute inset-0 rounded-2xl border border-[#C81E1E]/40 dark:border-[#E5B94C]/50 animate-ping opacity-35" />
+          <Megaphone className="w-8 h-8 relative" />
+        </div>
+
+        <div className="space-y-2.5">
+          <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 text-[#C81E1E] dark:text-[#E5B94C] border border-[#C81E1E]/25 dark:border-[#E5B94C]/35">
+            <span className="w-2 h-2 rounded-full bg-[#C81E1E] dark:bg-[#E5B94C] animate-pulse" />
+            <span>Mentor Attention · Live Pause</span>
+          </span>
+
+          <h2
+            id="mentor-attention-title"
+            className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1E293B] dark:text-white"
+          >
+            Please Pause &amp; Pay Attention
+          </h2>
+        </div>
+
+        <div className="rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 px-5 py-4">
+          <p
+            id="mentor-attention-message"
+            className="text-sm sm:text-base font-medium text-[#1E293B] dark:text-neutral-100 leading-relaxed"
+          >
+            {attention.message}
+          </p>
+        </div>
+
+        <div className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-500/30 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+          <span>
+            Your work is safely paused and will resume automatically once the Mentor ends Attention mode.
+          </span>
+        </div>
+      </div>
+    </div>
   );
 };

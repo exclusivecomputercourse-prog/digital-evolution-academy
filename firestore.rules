@@ -112,6 +112,13 @@ rules_version = '2';
 //      - mode: string (required, 'auto' | 'open' | 'locked')
 //      - updatedAt: string (required, 1..64 chars)
 //
+// 5. Document: settings/attention
+//    Fields:
+//      - active: bool (required)
+//      - message: string (required, 1..500 chars)
+//      - updatedAt: string (required, 1..64 chars)
+//      - activatedBy: string | null (optional, <= 120 chars)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -391,6 +398,15 @@ service cloud.firestore {
              data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
     }
 
+    function isValidAttentionSettings(data) {
+      return data.keys().hasOnly(['active', 'message', 'updatedAt', 'activatedBy']) &&
+             data.keys().hasAll(['active', 'message', 'updatedAt']) &&
+             data.active is bool &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+             data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64 &&
+             (!('activatedBy' in data) || data.activatedBy == null || (data.activatedBy is string && data.activatedBy.size() <= 120));
+    }
+
     // ===============================================================
     // Allowed Collection & Document Paths
     // ===============================================================
@@ -423,6 +439,12 @@ service cloud.firestore {
     match /settings/registration {
       allow read: if true;
       allow create, update: if isValidRegistrationSettings(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /settings/attention {
+      allow read: if true;
+      allow create, update: if isValidAttentionSettings(request.resource.data);
       allow delete: if false;
     }
 
