@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ids-world-shell-v54';
+const CACHE_NAME = 'ids-world-shell-v55';
 
 const PRECACHE_URLS = [
   '/',
@@ -51,10 +51,10 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/__/')) return;
 
-  // Network-first for HTML navigations so Firebase deploys update cleanly
+  // Network-first (bypassing HTTP cache) for HTML navigations so Firebase deploys update cleanly
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request.url, { cache: 'no-store' })
         .then((response) => {
           if (response && response.ok) {
             const copy = response.clone();
