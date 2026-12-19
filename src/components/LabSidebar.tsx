@@ -62,20 +62,19 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
   const isOwner = user.role === 'mentor';
 
   useEffect(() => {
-    if (!isOwner) return;
     const timer = window.setInterval(() => {
       setNow(new Date());
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isOwner]);
+  }, []);
 
-  const ownerDateLabel = now.toLocaleDateString('en-US', {
+  const liveDateLabel = now.toLocaleDateString('en-US', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   });
-  const ownerTimeLabel = now.toLocaleTimeString('en-GB', {
+  const liveTimeLabel = now.toLocaleTimeString('en-GB', {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -206,21 +205,21 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
 
       {/* Live Status Widget & Footer Controls */}
       <div className="p-3 border-t border-slate-200 dark:border-white/10 space-y-2.5 bg-slate-50/70 dark:bg-black/20">
-        {isOwner ? (
-          <div className="rounded-xl px-3 py-2.5 bg-white dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">
-                <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span className="truncate">{ownerDateLabel}</span>
-              </span>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-            </div>
-            <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-mono font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-              <Clock className="w-3 h-3 shrink-0" />
-              <span>{ownerTimeLabel}</span>
-            </p>
+        <div className="rounded-xl px-3 py-2.5 bg-white dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">
+              <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="truncate">{liveDateLabel}</span>
+            </span>
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
           </div>
-        ) : (
+          <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-mono font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+            <Clock className="w-3 h-3 shrink-0" />
+            <span>{liveTimeLabel}</span>
+          </p>
+        </div>
+
+        {!isOwner && (
           <div className="rounded-xl px-3 py-2.5 bg-white dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
