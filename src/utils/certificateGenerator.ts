@@ -6,6 +6,7 @@ import {
   drawThreeLayerChevron,
   loadImageSafe,
 } from './ktsGenerator';
+import { normalizeSchoolOrigin } from './schoolName';
 
 export interface CertificateRenderInput {
   student: StudentRecord;
@@ -209,7 +210,7 @@ export async function renderCertificateCanvas(
   ctx.font = `500 22px ${FONT_SANS}`;
   const metaParts = [
     `ID: ${student.studentCode}`,
-    student.schoolOrigin,
+    normalizeSchoolOrigin(student.schoolOrigin),
     student.gradeClass ? `Kelas ${student.gradeClass}` : null,
     `Batch ${student.batch}`,
   ].filter(Boolean);

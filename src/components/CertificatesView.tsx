@@ -31,6 +31,7 @@ import {
   KtsStudentData,
   renderKtsDataUrl,
 } from '../utils/ktsGenerator';
+import { normalizeSchoolOrigin } from '../utils/schoolName';
 import { KtsCardPreview } from './KtsCardPreview';
 
 export type OwnerCertificatesSection = 'certificates' | 'badges';
@@ -103,7 +104,7 @@ function buildStudentKtsData(student: StudentRecord): KtsStudentData {
     studentCode: student.studentCode,
     name: student.name,
     email: student.email,
-    schoolOrigin: student.schoolOrigin,
+    schoolOrigin: normalizeSchoolOrigin(student.schoolOrigin),
     gradeClass: student.gradeClass,
     batchLabel: `BATCH ${student.batch}`,
     pcLabel: `PC-${String(student.pcNumber).padStart(2, '0')}`,
@@ -888,7 +889,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                             {stu.name}
                           </td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-neutral-300 whitespace-nowrap">
-                            {stu.schoolOrigin || '-'}
+                            {normalizeSchoolOrigin(stu.schoolOrigin) || '-'}
                           </td>
                           <td className="py-3.5 px-4 font-mono text-xs text-slate-600 dark:text-neutral-300 whitespace-nowrap">
                             {dateLabel}

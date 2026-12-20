@@ -91,6 +91,7 @@ import {
   getRegistrationQuotaStats,
 } from './data/mockData';
 import { normalizePhoneNumber } from './utils/phone';
+import { normalizeSchoolOrigin } from './utils/schoolName';
 import { signOutAuth } from './services/firebaseAuth';
 import {
   clearChatMessagesInCloud,
@@ -189,13 +190,31 @@ function computeAutoLevelTaskScore(
   return Math.round((doneCount / totalSteps) * maxTaskWeight);
 }
 
+function normalizeStudentSchools(list: StudentRecord[]): StudentRecord[] {
+  return list.map((s) => ({
+    ...s,
+    schoolOrigin: normalizeSchoolOrigin(s.schoolOrigin),
+  }));
+}
+
+function normalizeApplicantSchools(
+  list: ApplicantRecord[]
+): ApplicantRecord[] {
+  return list.map((a) => ({
+    ...a,
+    schoolOrigin: normalizeSchoolOrigin(a.schoolOrigin),
+  }));
+}
+
 function loadStoredStudents(): StudentRecord[] {
   try {
     const raw = window.localStorage.getItem(STUDENTS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       return Array.isArray(parsed)
-        ? parsed.filter((s: StudentRecord) => !LEGACY_DUMMY_IDS.has(s.id))
+        ? normalizeStudentSchools(
+            parsed.filter((s: StudentRecord) => !LEGACY_DUMMY_IDS.has(s.id))
+          )
         : INITIAL_STUDENTS;
     }
 
@@ -205,8 +224,10 @@ function loadStoredStudents(): StudentRecord[] {
       const legacyParsed = JSON.parse(legacyRaw);
       window.localStorage.removeItem('dea_students_v2');
       if (Array.isArray(legacyParsed)) {
-        return legacyParsed.filter(
-          (s: StudentRecord) => !LEGACY_DUMMY_IDS.has(s.id)
+        return normalizeStudentSchools(
+          legacyParsed.filter(
+            (s: StudentRecord) => !LEGACY_DUMMY_IDS.has(s.id)
+          )
         );
       }
     }
@@ -222,7 +243,7 @@ function loadStoredApplicants(): ApplicantRecord[] {
     const raw = window.localStorage.getItem(APPLICANTS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
+      return Array.isArray(parsed) ? normalizeApplicantSchools(parsed) : [];
     }
     return [];
   } catch {
@@ -484,12 +505,14 @@ export default function App() {
               localOnly.forEach((a) => {
                 void upsertApplicantInCloud(a).catch(() => undefined);
               });
-              setApplicants([...localOnly, ...cloudApplicants]);
+              setApplicants(
+                normalizeApplicantSchools([...localOnly, ...cloudApplicants])
+              );
               return;
             }
           }
         }
-        setApplicants(cloudApplicants);
+        setApplicants(normalizeApplicantSchools(cloudApplicants));
       },
       () => {
         setCloudSyncWarning(
@@ -524,18 +547,22 @@ export default function App() {
               localOnly.forEach((s) => {
                 void upsertStudentInCloud(s).catch(() => undefined);
               });
-              const merged = [...cloudStudents, ...localOnly];
+              const merged = normalizeStudentSchools([
+                ...cloudStudents,
+                ...localOnly,
+              ]);
               setStudents(merged);
               setTrackedStudentId((prev) => prev ?? merged[0]?.id ?? null);
               return;
             }
           }
         }
-        setStudents(cloudStudents);
+        const normalizedCloudStudents = normalizeStudentSchools(cloudStudents);
+        setStudents(normalizedCloudStudents);
         setTrackedStudentId((prev) =>
-          prev && cloudStudents.some((s) => s.id === prev)
+          prev && normalizedCloudStudents.some((s) => s.id === prev)
             ? prev
-            : (cloudStudents[0]?.id ?? null)
+            : (normalizedCloudStudents[0]?.id ?? null)
         );
       },
       () => {
@@ -904,7 +931,7 @@ export default function App() {
       ...(normalizePhoneNumber(input.parentPhoneNumber)
         ? { parentPhoneNumber: normalizePhoneNumber(input.parentPhoneNumber) }
         : {}),
-      schoolOrigin: input.schoolOrigin,
+      schoolOrigin: normalizeSchoolOrigin(input.schoolOrigin),
       gradeClass: input.gradeClass,
       address: input.address,
       structuredAddress: input.structuredAddress,
@@ -989,7 +1016,7 @@ export default function App() {
       ...(normalizePhoneNumber(input.parentPhoneNumber)
         ? { parentPhoneNumber: normalizePhoneNumber(input.parentPhoneNumber) }
         : {}),
-      schoolOrigin: input.schoolOrigin,
+      schoolOrigin: normalizeSchoolOrigin(input.schoolOrigin),
       gradeClass: input.gradeClass,
       address: input.address,
       structuredAddress: input.structuredAddress,
