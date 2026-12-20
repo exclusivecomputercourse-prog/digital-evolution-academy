@@ -1,4 +1,4 @@
-import { PASSING_SCORE_THRESHOLD, getLevelMeta } from '../data/mockData';
+import { MAX_LEVEL, PASSING_SCORE_THRESHOLD, getLevelMeta } from '../data/mockData';
 import { QUIZ_PASSING_SCORE } from '../data/quizData';
 import {
   StudentRecord,
@@ -233,6 +233,52 @@ export function computeStudentAttendance(
     expectedSessions,
     percentage,
   };
+}
+
+/**
+ * Computes the objective 0–100 composite average across the 5 IDS pillars:
+ * Lab Level, Lab Practice, IDS Brain Game, Self-Study Quiz, and Attendance.
+ */
+export function computeStudentAverageScore(
+  student: StudentRecord | null | undefined,
+  attendancePercentage?: number
+): number {
+  if (!student) return 0;
+  const quizEntries = Object.values(student.quizResults ?? {});
+  const quizAvg =
+    quizEntries.length > 0
+      ? Math.round(
+          quizEntries.reduce((sum, q) => sum + q.score, 0) / quizEntries.length
+        )
+      : 0;
+  const gameLevel = student.gameProgress?.highestLevelCompleted ?? 0;
+  const resolvedAttendancePct =
+    attendancePercentage ?? computeStudentAttendance(student).percentage;
+
+  const levelPctScore = Math.min(
+    100,
+    Math.max(0, Math.round((student.level / MAX_LEVEL) * 100))
+  );
+  const practicePctScore = Math.min(
+    100,
+    Math.max(0, Math.round(student.score))
+  );
+  const gamePctScore = Math.min(100, Math.max(0, Math.round(gameLevel)));
+  const quizPctScore =
+    quizEntries.length > 0 ? Math.min(100, Math.max(0, quizAvg)) : 0;
+  const attendancePctScore = Math.min(
+    100,
+    Math.max(0, Math.round(resolvedAttendancePct))
+  );
+
+  return Math.round(
+    (levelPctScore +
+      practicePctScore +
+      gamePctScore +
+      quizPctScore +
+      attendancePctScore) /
+      5
+  );
 }
 
 export interface StudentLevelTaskSummary {

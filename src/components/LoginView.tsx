@@ -38,6 +38,7 @@ import {
 } from '../types/lms';
 import { KtsCardPreview } from './KtsCardPreview';
 import { downloadKtsPng } from '../utils/ktsGenerator';
+import { computeStudentAverageScore } from '../utils/taskStatus';
 
 const StudentOnboardingView = lazy(() =>
   import('./StudentOnboardingView').then((m) => ({
@@ -460,17 +461,26 @@ export const LoginView: React.FC<LoginViewProps> = ({
     [existingApplicantEmails.length, students.length]
   );
 
-  const top3LevelStudents = useMemo(() => {
-    return [...students]
+  const top3AverageStudents = useMemo(() => {
+    return students
+      .map((student) => ({
+        student,
+        averageScore: computeStudentAverageScore(student),
+      }))
       .sort((a, b) => {
-        const rankA = a.graduated ? MAX_LEVEL + 1 : a.level;
-        const rankB = b.graduated ? MAX_LEVEL + 1 : b.level;
+        if (b.averageScore !== a.averageScore) {
+          return b.averageScore - a.averageScore;
+        }
+        const rankA = a.student.graduated ? MAX_LEVEL + 1 : a.student.level;
+        const rankB = b.student.graduated ? MAX_LEVEL + 1 : b.student.level;
         if (rankB !== rankA) return rankB - rankA;
-        if (b.score !== a.score) return b.score - a.score;
-        const gameA = a.gameProgress?.highestLevelCompleted ?? 0;
-        const gameB = b.gameProgress?.highestLevelCompleted ?? 0;
+        const gameA = a.student.gameProgress?.highestLevelCompleted ?? 0;
+        const gameB = b.student.gameProgress?.highestLevelCompleted ?? 0;
         if (gameB !== gameA) return gameB - gameA;
-        return a.name.localeCompare(b.name);
+        if (b.student.score !== a.student.score) {
+          return b.student.score - a.student.score;
+        }
+        return a.student.name.localeCompare(b.student.name);
       })
       .slice(0, 3);
   }, [students]);
@@ -501,7 +511,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           {/* Animasi Panah 3D Perspektif Mengelilingi Logo IDS & Kenshin */}
           <HeroArrowOrbit3D />
 
-          {/* Baris Atas: Kiri (Link Kembali) + Kanan Atas (Top 3 Siswa Level Tertinggi) */}
+          {/* Baris Atas: Kiri (Link Kembali) + Kanan Atas (Top 3 Average Score Siswa) */}
           <div className="relative z-20 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
             <button
               type="button"
@@ -512,28 +522,28 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <span>Portal IDS World</span>
             </button>
 
-            {/* Kanan Atas: 3 Siswa Level Tertinggi */}
+            {/* Kanan Atas: Top 3 Average Score Tertinggi */}
             <aside
-              aria-label="3 Siswa Level Tertinggi"
+              aria-label="Top 3 Average Score"
               className="w-full sm:w-[320px] rounded-2xl bg-slate-950/65 backdrop-blur-xl border border-white/20 p-4 shadow-2xl space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-2 text-xs font-bold text-white">
                   <Trophy className="w-4 h-4 text-[#FBBF24]" />
-                  <span>Top 3 Siswa Level Tertinggi</span>
+                  <span>Top 3 Average Score</span>
                 </div>
                 <span className="text-[10px] font-mono text-amber-200/80">
                   IDS Rank
                 </span>
               </div>
 
-              {top3LevelStudents.length === 0 ? (
+              {top3AverageStudents.length === 0 ? (
                 <p className="text-[11px] text-slate-300">
-                  Belum ada data siswa terdaftar.
+                  No registered student data yet.
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {top3LevelStudents.map((stu, idx) => {
+                  {top3AverageStudents.map(({ student: stu, averageScore }, idx) => {
                     const rankBadgeCls =
                       idx === 0
                         ? 'bg-gradient-to-br from-[#FDE68A] to-[#D97706] text-[#131314]'
@@ -562,11 +572,16 @@ export const LoginView: React.FC<LoginViewProps> = ({
                           </span>
                         )}
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold text-white truncate">
-                            {stu.name}
-                          </p>
+                          <div className="flex items-center justify-between gap-1.5">
+                            <p className="text-xs font-bold text-white truncate">
+                              {stu.name}
+                            </p>
+                            <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-[#FCD34D] border border-amber-400/35 text-[10px] font-mono font-bold shrink-0">
+                              Avg {averageScore}
+                            </span>
+                          </div>
                           <p className="text-[10px] font-mono text-slate-300 truncate">
-                            {stu.graduated ? 'Lulus L0–10' : `Level ${stu.level}`} · Batch {stu.batch} · {stu.score}%
+                            {stu.graduated ? 'Graduated L0–10' : `Level ${stu.level}`} · Batch {stu.batch}
                           </p>
                         </div>
                       </div>

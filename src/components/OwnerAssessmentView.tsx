@@ -27,6 +27,7 @@ import {
 import { BatchNumber, StudentRecord } from '../types/lms';
 import {
   computeStudentAttendance,
+  computeStudentAverageScore,
   getStudentLevelTaskSummary,
   getStudentTaskSubmissionsList,
 } from '../utils/taskStatus';
@@ -107,28 +108,9 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
       const englishScorePct = student.gameProgress?.englishScorePct ?? 0;
       const booksOpenedCount = student.gameProgress?.booksOpenedCount ?? 0;
       const attendance = computeStudentAttendance(student);
-      const levelPctScore = Math.min(
-        100,
-        Math.max(0, Math.round((student.level / MAX_LEVEL) * 100))
-      );
-      const practicePctScore = Math.min(
-        100,
-        Math.max(0, Math.round(student.score))
-      );
-      const gamePctScore = Math.min(100, Math.max(0, Math.round(gameLevel)));
-      const quizPctScore =
-        quizCount > 0 ? Math.min(100, Math.max(0, Math.round(quizAvg))) : 0;
-      const attendancePctScore = Math.min(
-        100,
-        Math.max(0, Math.round(attendance.percentage))
-      );
-      const averageScore = Math.round(
-        (levelPctScore +
-          practicePctScore +
-          gamePctScore +
-          quizPctScore +
-          attendancePctScore) /
-          5
+      const averageScore = computeStudentAverageScore(
+        student,
+        attendance.percentage
       );
       const canGraduate = taskSummary.canGraduateLevel;
       const needsVerifyCount =
