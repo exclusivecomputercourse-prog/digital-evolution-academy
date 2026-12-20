@@ -3,7 +3,6 @@ import { CurriculumLevel, StudentRecord } from '../types/lms';
 import {
   drawPolygon,
   drawRoundedRectPath,
-  drawThreeLayerChevron,
   loadImageSafe,
 } from './ktsGenerator';
 import { normalizeSchoolOrigin } from './schoolName';
@@ -73,8 +72,8 @@ export async function renderCertificateCanvas(
     await document.fonts.ready;
   }
 
-  const [idsSymbolImg, signatureImg] = await Promise.all([
-    loadImageSafe('/ids-symbol-light.png'),
+  const [idsLogoImg, signatureImg] = await Promise.all([
+    loadImageSafe('/logo-ids-baru-light.png'),
     loadImageSafe('/mentor-signature-muslih.png'),
   ]);
 
@@ -140,29 +139,22 @@ export async function renderCertificateCanvas(
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
 
-  // Top-Right Brand Block (IDS Symbol + 3-Layer Chevron + Brand Name & Tagline)
+  // Top-Right Brand Block: New Official Horizontal IDS Logo aligned with Competency Panel (1330..1815)
   const brandX = 1330;
-  const brandY = 92;
-  let symW = 148;
-  if (idsSymbolImg && idsSymbolImg.height > 0) {
-    const symH = 84;
-    symW = Math.round(idsSymbolImg.width * (symH / idsSymbolImg.height));
-    ctx.drawImage(idsSymbolImg, brandX, brandY, symW, symH);
+  const brandW = 485;
+  if (idsLogoImg && idsLogoImg.height > 0 && idsLogoImg.width > 0) {
+    const drawH = Math.round(brandW * (idsLogoImg.height / idsLogoImg.width));
+    const drawY = Math.round(182 - drawH / 2);
+    ctx.drawImage(idsLogoImg, brandX, drawY, brandW, drawH);
   } else {
     ctx.fillStyle = DARK;
-    ctx.font = `800 62px ${FONT_SANS}`;
-    ctx.fillText('IDS', brandX, brandY + 66);
-    symW = 112;
+    ctx.font = `700 25px ${FONT_SANS}`;
+    ctx.fillText('INFORMATICS & DIGITAL SKILLS LAB', brandX, 165);
+
+    ctx.fillStyle = NAVY;
+    ctx.font = `700 20px ${FONT_SANS}`;
+    ctx.fillText('TOWARD A BRIGHTER FUTURE', brandX, 199);
   }
-  drawThreeLayerChevron(ctx, brandX + symW + 18, brandY + 2, 0.23);
-
-  ctx.fillStyle = DARK;
-  ctx.font = `700 25px ${FONT_SANS}`;
-  ctx.fillText('INFORMATICS & DIGITAL SKILLS LAB', brandX, brandY + 122);
-
-  ctx.fillStyle = NAVY;
-  ctx.font = `700 20px ${FONT_SANS}`;
-  ctx.fillText('TOWARD A BRIGHTER FUTURE', brandX, brandY + 156);
 
   // Left-Aligned Main Content (x = 150 .. 1240)
   const X0 = 150;
