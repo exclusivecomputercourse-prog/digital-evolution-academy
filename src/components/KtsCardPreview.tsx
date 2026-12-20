@@ -68,31 +68,13 @@ export const KtsCardPreview: React.FC<KtsCardPreviewProps> = ({
           compact ? 'px-3.5 pt-4 pb-5' : 'px-5 pt-5 pb-6'
         }`}
       >
-        {/* Top Brand Header: IDS Emblem + INFORMATICS & DIGITAL SKILLS LAB */}
-        <div className="flex items-center justify-center gap-2 pt-1">
+        {/* Top Brand Header: New Official IDS Logo */}
+        <div className="flex items-center justify-center pt-1 px-1">
           <img
-            src="/ids-symbol-light.png"
-            alt="Logo IDS"
-            className={`${compact ? 'h-7' : 'h-9'} w-auto object-contain shrink-0`}
+            src="/logo-ids-baru-light.png"
+            alt="Informatics & Digital Skills Lab"
+            className={`${compact ? 'h-9' : 'h-12'} w-auto max-w-full object-contain shrink-0`}
           />
-          <div className="min-w-0 leading-tight">
-            <p
-              className={`${
-                compact ? 'text-[8.5px]' : 'text-[10.5px]'
-              } font-extrabold text-[#0B0F1A] tracking-tight`}
-            >
-              INFORMATICS &amp;
-              <br />
-              DIGITAL SKILLS LAB
-            </p>
-            <p
-              className={`${
-                compact ? 'text-[5.5px]' : 'text-[6.8px]'
-              } font-semibold text-slate-600 tracking-wide`}
-            >
-              TOWARD A BRIGHTER FUTURE
-            </p>
-          </div>
         </div>
 
         {/* Center Rounded Portrait Passfoto */}
@@ -107,7 +89,7 @@ export const KtsCardPreview: React.FC<KtsCardPreviewProps> = ({
             {student.photoDataUrl ? (
               <img
                 src={student.photoDataUrl}
-                alt={`Foto ${student.name}`}
+                alt={`Photo of ${student.name}`}
                 className="w-full h-full object-cover"
               />
             ) : (
@@ -116,7 +98,7 @@ export const KtsCardPreview: React.FC<KtsCardPreviewProps> = ({
           </div>
         </div>
 
-        {/* Student Name + Gold Bar + KTS Label */}
+        {/* Student Name + Gold Bar + ID Label */}
         <div className={compact ? 'space-y-1.5' : 'space-y-2'}>
           <div>
             <p
@@ -138,11 +120,11 @@ export const KtsCardPreview: React.FC<KtsCardPreviewProps> = ({
               compact ? 'text-[7.5px]' : 'text-[9.5px]'
             } font-bold text-[#0E2240] leading-snug tracking-tight`}
           >
-            <p>KARTU TANDA SISWA</p>
+            <p>STUDENT ID CARD</p>
             <p>INFORMATICS &amp; DIGITAL SKILLS LAB</p>
           </div>
 
-          {/* 4 Structured Metadata Rows: ID, Program, Berlaku, Email */}
+          {/* 4 Structured Metadata Rows: ID, Program, Valid Until, Email */}
           <div
             className={`${
               compact ? 'pt-1 space-y-1.5 text-[8px]' : 'pt-1.5 space-y-2 text-[9.5px]'
@@ -156,7 +138,7 @@ export const KtsCardPreview: React.FC<KtsCardPreviewProps> = ({
               >
                 <IdCard className={compact ? 'w-2.5 h-2.5' : 'w-3 h-3'} />
               </span>
-              <span className="w-11 font-semibold shrink-0">ID</span>
+              <span className={`${compact ? 'w-12' : 'w-14'} font-semibold shrink-0`}>ID</span>
               <span className="font-mono font-bold text-[#0E2240] truncate">
                 : {student.studentCode}
               </span>
@@ -170,7 +152,7 @@ export const KtsCardPreview: React.FC<KtsCardPreviewProps> = ({
               >
                 <GraduationCap className={compact ? 'w-2.5 h-2.5' : 'w-3 h-3'} />
               </span>
-              <span className="w-11 font-semibold shrink-0">Program</span>
+              <span className={`${compact ? 'w-12' : 'w-14'} font-semibold shrink-0`}>Program</span>
               <span className="truncate">: Informatics &amp; Digital Skills</span>
             </div>
 
@@ -182,7 +164,7 @@ export const KtsCardPreview: React.FC<KtsCardPreviewProps> = ({
               >
                 <Calendar className={compact ? 'w-2.5 h-2.5' : 'w-3 h-3'} />
               </span>
-              <span className="w-11 font-semibold shrink-0">Berlaku</span>
+              <span className={`${compact ? 'w-12' : 'w-14'} font-semibold shrink-0 whitespace-nowrap`}>Valid Until</span>
               <span className="truncate">: {validUntil}</span>
             </div>
 
@@ -194,20 +176,20 @@ export const KtsCardPreview: React.FC<KtsCardPreviewProps> = ({
               >
                 <Mail className={compact ? 'w-2.5 h-2.5' : 'w-3 h-3'} />
               </span>
-              <span className="w-11 font-semibold shrink-0">Email</span>
+              <span className={`${compact ? 'w-12' : 'w-14'} font-semibold shrink-0`}>Email</span>
               <span className="truncate">: {student.email || '-'}</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom-Left 3-Layer Chevron Icon */}
+      {/* Bottom-Left New 4-Arrow Emblem Icon */}
       <img
-        src="/favicon.svg"
+        src="/icon-ids-baru.png"
         alt=""
         aria-hidden="true"
         className={`absolute ${
-          compact ? 'left-2 bottom-2.5 w-8 h-8' : 'left-2.5 bottom-3 w-10 h-10'
+          compact ? 'left-1.5 bottom-2 w-8 h-8' : 'left-2 bottom-2.5 w-10 h-10'
         } object-contain pointer-events-none z-20`}
       />
     </div>

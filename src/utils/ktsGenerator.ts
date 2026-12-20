@@ -23,7 +23,7 @@ export function formatValidUntilId(iso?: string): string {
   const date = iso ? new Date(iso) : new Date();
   const safe = Number.isNaN(date.getTime()) ? new Date() : date;
   const endYear = safe.getFullYear() + 3;
-  return `31 Desember ${endYear}`;
+  return `31 December ${endYear}`;
 }
 
 export function loadImageSafe(
@@ -322,24 +322,27 @@ export async function renderKtsCanvas(
     '#0E2240'
   );
 
-  // Top Header: IDS Emblem + INFORMATICS & DIGITAL SKILLS LAB / TOWARD A BRIGHTER FUTURE
-  const idsSymbol = await loadImageSafe('/ids-symbol-light.png');
-  if (idsSymbol) {
-    ctx.drawImage(idsSymbol, 232, 92, 185, 103);
+  // Top Header: Official IDS Wordmark Logo
+  const [idsLogo, idsNewIcon] = await Promise.all([
+    loadImageSafe('/logo-ids-baru-light.png'),
+    loadImageSafe('/icon-ids-baru.png'),
+  ]);
+  if (idsLogo) {
+    const drawW = 580;
+    const drawH = Math.round(drawW * (idsLogo.height / idsLogo.width));
+    const drawX = 196;
+    const drawY = Math.round(156 - drawH / 2);
+    ctx.drawImage(idsLogo, drawX, drawY, drawW, drawH);
   } else {
-    ctx.fillStyle = '#0E2240';
-    ctx.font = '800 72px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('IDS', 235, 175);
+    ctx.fillStyle = '#0B0F1A';
+    ctx.font = '800 31px "Plus Jakarta Sans", "Inter", system-ui, sans-serif';
+    ctx.fillText('INFORMATICS &', 252, 126);
+    ctx.fillText('DIGITAL SKILLS LAB', 252, 164);
+
+    ctx.fillStyle = '#334155';
+    ctx.font = '600 18px "Plus Jakarta Sans", "Inter", system-ui, sans-serif';
+    ctx.fillText('TOWARD A BRIGHTER FUTURE', 252, 196);
   }
-
-  ctx.fillStyle = '#0B0F1A';
-  ctx.font = '800 31px "Plus Jakarta Sans", "Inter", system-ui, sans-serif';
-  ctx.fillText('INFORMATICS &', 435, 126);
-  ctx.fillText('DIGITAL SKILLS LAB', 435, 164);
-
-  ctx.fillStyle = '#334155';
-  ctx.font = '600 18px "Plus Jakarta Sans", "Inter", system-ui, sans-serif';
-  ctx.fillText('TOWARD A BRIGHTER FUTURE', 435, 196);
 
   // Center-Top Rounded Portrait Passfoto
   const photoX = 278;
@@ -411,11 +414,11 @@ export async function renderKtsCanvas(
   cursorY += 48;
   ctx.fillStyle = '#0E2240';
   ctx.font = '700 25px "Plus Jakarta Sans", "Inter", system-ui, sans-serif';
-  ctx.fillText('KARTU TANDA SISWA', contentX, cursorY);
+  ctx.fillText('STUDENT ID CARD', contentX, cursorY);
   cursorY += 38;
   ctx.fillText('INFORMATICS & DIGITAL SKILLS LAB', contentX, cursorY);
 
-  // 4 Info Rows: ID (replaces NIS), Program, Berlaku, Email
+  // 4 Info Rows: ID, Program, Valid Until, Email
   const rowStartY = cursorY + 66;
   const rowGap = 72;
   const iconX = contentX + 26;
@@ -436,7 +439,7 @@ export async function renderKtsCanvas(
     },
     {
       kind: 'calendar',
-      label: 'Berlaku',
+      label: 'Valid Until',
       value: formatValidUntilId(student.joinedAtIso),
     },
     {
@@ -465,8 +468,12 @@ export async function renderKtsCanvas(
     ctx.fillText(valText, valueX, cy);
   });
 
-  // Bottom-left 3-layer Chevron (Black, Red, Gold)
-  drawThreeLayerChevron(ctx, 28, 1295, 0.36);
+  // Bottom-left New 4-Arrow Emblem Icon
+  if (idsNewIcon) {
+    ctx.drawImage(idsNewIcon, 22, 1296, 114, 114);
+  } else {
+    drawThreeLayerChevron(ctx, 28, 1295, 0.36);
+  }
 
   // Outer soft card frame border
   ctx.strokeStyle = '#E2E8F0';
@@ -491,7 +498,7 @@ export async function downloadKtsPng(student: KtsStudentData): Promise<void> {
     .replace(/^-|-$/g, '');
   const link = document.createElement('a');
   link.href = dataUrl;
-  link.download = `KTS-${student.studentCode}-${safeName || 'siswa'}.png`;
+  link.download = `ID-${student.studentCode}-${safeName || 'student'}.png`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
