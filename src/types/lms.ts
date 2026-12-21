@@ -320,6 +320,7 @@ export interface PracticeTaskItem {
   level1Module?: Level1ModuleKind;
   level2Module?: Level2ModuleKind;
   level3Module?: Level3ModuleKind;
+  practiceGuide?: string;
 }
 
 export interface LevelContinuationProject {

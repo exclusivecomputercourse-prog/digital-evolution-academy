@@ -382,6 +382,7 @@ function buildTasksFromSyllabus(
       level1Module,
       level2Module,
       level3Module,
+      practiceGuide: session.practiceGuide,
       quickGuide: {
         title: `${session.code} · ${session.title}`,
         subtitle: `Target Output: ${session.outputTarget}`,
@@ -725,11 +726,11 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
     practiceSteps: getSyllabusSessionsForLevel(7).map(
       (s) => `${s.code}: ${s.title}`
     ),
-    practiceUrl: 'https://sites.google.com',
+    practiceUrl: 'https://aistudio.google.com/',
     practiceTasks: buildTasksFromSyllabus(7, {
       mode: 'drive',
-      appUrl: 'https://sites.google.com',
-      appLabel: 'Buka Workspace Web',
+      appUrl: 'https://aistudio.google.com/',
+      appLabel: 'Buka Vibe Coding Studio',
       submissionType: 'both',
     }),
     continuationProject: {
@@ -854,11 +855,11 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
     practiceSteps: getSyllabusSessionsForLevel(10).map(
       (s) => `${s.code}: ${s.title}`
     ),
-    practiceUrl: 'https://sites.google.com',
+    practiceUrl: 'https://docs.google.com/document/',
     practiceTasks: buildTasksFromSyllabus(10, {
       mode: 'drive',
-      appUrl: 'https://sites.google.com',
-      appLabel: 'Buka Portal Portofolio',
+      appUrl: 'https://docs.google.com/document/',
+      appLabel: 'Buka Workspace Capstone L10',
       submissionType: 'both',
     }),
     continuationProject: {

@@ -63,6 +63,12 @@ import {
   L0P4ProgressState,
   computeL0P4Progress,
 } from './L0P4AlgorithmModal';
+import { AdvancedLabModal } from './AdvancedLabModal';
+import {
+  AdvancedProjectModal,
+  AdvancedProjectProgressState,
+  EMPTY_ADVANCED_PROJECT_STATE,
+} from './AdvancedProjectModal';
 import {
   L0ProjectModal,
   L0ProjectProgressState,
@@ -306,6 +312,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [l3ProjectProgressByTask, setL3ProjectProgressByTask] = useState<
     Record<string, L3ProjectProgressState>
   >({});
+  const [activeAdvancedLabTask, setActiveAdvancedLabTask] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    level: number;
+    task: PracticeTaskItem;
+  } | null>(null);
+  const [activeAdvancedProjectTask, setActiveAdvancedProjectTask] = useState<{
+    taskKey: string;
+    stepIndex: number;
+    level: number;
+    taskText: string;
+    projectTitle: string;
+    projectBrief: string;
+    deliverables: string[];
+  } | null>(null);
+  const [advancedProjectProgressByTask, setAdvancedProjectProgressByTask] =
+    useState<Record<string, AdvancedProjectProgressState>>({});
 
   const submitReadingCompletion = (params: {
     taskKey: string;
@@ -353,6 +376,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setActiveL2ProjectTask(null);
     setActiveLevel3Task(null);
     setActiveL3ProjectTask(null);
+    setActiveAdvancedLabTask(null);
+    setActiveAdvancedProjectTask(null);
     setActiveCaptureModal(null);
   };
 
@@ -1306,6 +1331,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     setActiveL2ProjectTask(payload);
                   } else if (displayedLevel.level === 3) {
                     setActiveL3ProjectTask(payload);
+                  } else if (displayedLevel.level >= 4) {
+                    setActiveAdvancedProjectTask({
+                      ...payload,
+                      level: displayedLevel.level,
+                      projectTitle:
+                        displayedLevel.continuationProject?.title ?? taskTitle,
+                      projectBrief:
+                        displayedLevel.continuationProject?.brief ?? '',
+                      deliverables: row.deliverables ?? [],
+                    });
                   } else {
                     setActiveCaptureModal({
                       taskKey: row.taskKey,
@@ -1354,6 +1389,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   setActiveReadingTask({
                     taskKey: row.taskKey,
                     stepIndex: row.stepIndex,
+                    task,
+                  });
+                } else if (displayedLevel.level >= 4) {
+                  setActiveAdvancedLabTask({
+                    taskKey: row.taskKey,
+                    stepIndex: row.stepIndex,
+                    level: displayedLevel.level,
                     task,
                   });
                 } else {
@@ -2684,6 +2726,115 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             });
           }}
           onClose={() => setActiveL3ProjectTask(null)}
+        />
+      )}
+
+      {/* Modal Studio Praktik Interaktif Level 4–10 (M49 s.d. M144) */}
+      {activeAdvancedLabTask && (
+        <AdvancedLabModal
+          level={activeAdvancedLabTask.level}
+          taskKey={activeAdvancedLabTask.taskKey}
+          stepIndex={activeAdvancedLabTask.stepIndex}
+          task={activeAdvancedLabTask.task}
+          canOpenMentorDashboard={isMentor}
+          hasActiveHelpRequest={
+            currentStudent?.helpRequest?.code === activeAdvancedLabTask.task.code
+          }
+          onRequestMentorHelp={(note) => {
+            if (!currentStudent || !onRequestMentorHelp) return;
+            onRequestMentorHelp(currentStudent.id, {
+              code:
+                activeAdvancedLabTask.task.code ??
+                `L${activeAdvancedLabTask.level}`,
+              taskTitle: activeAdvancedLabTask.task.text,
+              note,
+            });
+          }}
+          onOpenMentorDashboard={() => {
+            setActiveAdvancedLabTask(null);
+            onOpenMentorPanel();
+          }}
+          onClose={() => setActiveAdvancedLabTask(null)}
+          captureSection={(() => {
+            const sub =
+              currentStudent?.taskSubmissions?.[activeAdvancedLabTask.taskKey] ??
+              localSubmissions[activeAdvancedLabTask.taskKey];
+            const st = normalizeTaskStatus(sub?.status);
+            const isInactive =
+              !hasFullTestAccess &&
+              (st === 'lulus' ||
+                Boolean(currentStudent?.graduated) ||
+                displayedLevel.level < studentActiveLevel);
+            return renderCaptureBox({
+              taskKey: activeAdvancedLabTask.taskKey,
+              taskText: activeAdvancedLabTask.task.text,
+              stepIndex: activeAdvancedLabTask.stepIndex,
+              submission: sub,
+              isLocked: false,
+              isCompletedInactive: isInactive,
+              lockMessage: '',
+            });
+          })()}
+        />
+      )}
+
+      {/* Modal Ruang Project Lanjutan Level 4–10 */}
+      {activeAdvancedProjectTask && (
+        <AdvancedProjectModal
+          level={activeAdvancedProjectTask.level}
+          projectTitle={activeAdvancedProjectTask.projectTitle}
+          projectBrief={activeAdvancedProjectTask.projectBrief}
+          deliverables={activeAdvancedProjectTask.deliverables}
+          progressState={
+            advancedProjectProgressByTask[activeAdvancedProjectTask.taskKey] ??
+            EMPTY_ADVANCED_PROJECT_STATE
+          }
+          isAlreadySubmitted={(() => {
+            const sub =
+              currentStudent?.taskSubmissions?.[
+                activeAdvancedProjectTask.taskKey
+              ] ?? localSubmissions[activeAdvancedProjectTask.taskKey];
+            const st = normalizeTaskStatus(sub?.status);
+            return st === 'siap_dinilai' || st === 'lulus';
+          })()}
+          canOpenMentorDashboard={isMentor}
+          hasActiveHelpRequest={
+            currentStudent?.helpRequest?.code ===
+            `Project L${activeAdvancedProjectTask.level}`
+          }
+          onRequestMentorHelp={(note) => {
+            if (!currentStudent || !onRequestMentorHelp) return;
+            onRequestMentorHelp(currentStudent.id, {
+              code: `Project L${activeAdvancedProjectTask.level}`,
+              taskTitle: activeAdvancedProjectTask.taskText,
+              note,
+            });
+          }}
+          onOpenMentorDashboard={() => {
+            setActiveAdvancedProjectTask(null);
+            onOpenMentorPanel();
+          }}
+          onUpdateState={(updater) => {
+            setAdvancedProjectProgressByTask((prev) => {
+              const cur =
+                prev[activeAdvancedProjectTask.taskKey] ??
+                EMPTY_ADVANCED_PROJECT_STATE;
+              return {
+                ...prev,
+                [activeAdvancedProjectTask.taskKey]: updater(cur),
+              };
+            });
+          }}
+          onSubmitComplete={(summaryText, captureDataUrl) => {
+            submitReadingCompletion({
+              taskKey: activeAdvancedProjectTask.taskKey,
+              stepIndex: activeAdvancedProjectTask.stepIndex,
+              taskText: activeAdvancedProjectTask.taskText,
+              summaryText,
+              captureDataUrl,
+            });
+          }}
+          onClose={() => setActiveAdvancedProjectTask(null)}
         />
       )}
 

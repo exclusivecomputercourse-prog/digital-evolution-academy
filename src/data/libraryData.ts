@@ -126,6 +126,90 @@ export const DIGITAL_LIBRARY_ITEMS: DigitalLibraryItem[] = [
     contentOrPrompt:
       'Struktur Presentasi Demo Day (5 Menit):\n1. Latar Belakang Masalah Nyata (30 detik).\n2. Arsitektur Solusi 3 Pilar: Database + Otomasi + UI Aplikasi (60 detik).\n3. Live Demo Input s.d. Laporan Terupdate (2 menit).\n4. Hasil UAT & Dampak Efisiensi Waktu Kerja (60 detik).',
   },
+  {
+    id: 'lib-l4-2',
+    level: 4,
+    category: 'Template Latihan',
+    title: 'Panduan Audit Kualitas Data & Arsitektur 4-Tab Dashboard',
+    description:
+      'Standar pemisahan Data_Mentah, Data_Bersih, Pivot_Engine, dan Dashboard KPI lengkap dengan rumus deteksi duplikat COUNTIF & Calculated Field.',
+    toolName: 'Google Sheets Analytics',
+    contentOrPrompt:
+      'Arsitektur 4 Tab Wajib Level 4:\n1. Data_Mentah (jangan diubah manual)\n2. Data_Bersih (hasil TRIM/PROPER/SPLIT)\n3. Master_Katalog (untuk XLOOKUP)\n4. Dashboard (Pivot Table + Calculated Field + Scorecard + Slicer)\nDeteksi Duplikat: =COUNTIF($A$2:$A$100; A2) > 1',
+    externalUrl: 'https://docs.google.com/spreadsheets/',
+  },
+  {
+    id: 'lib-l5-2',
+    level: 5,
+    category: 'Bank Prompt AI & Vibe Coding',
+    title: 'Protokol Fact-Checking 3 Langkah & Zero-PII Privacy Shield',
+    description:
+      'Checklist pencegahan kebocoran data pribadi ke layanan AI publik serta template jurnal verifikasi silang terhadap sumber primer.',
+    toolName: 'AI Safety & Auditing',
+    contentOrPrompt:
+      'Aturan Zero-PII:\n- Samarkan NIK, nama lengkap klien, alamat rumah, & sandi sebelum prompt.\n- Tambahkan batas konteks: "Jawab HANYA berdasarkan data terlampir".\n- Catat tiap angka kritis di tabel Audit Fakta [Klaim | Sumber Primer | Status].',
+    externalUrl: 'https://gemini.google.com/',
+  },
+  {
+    id: 'lib-l6-2',
+    level: 6,
+    category: 'Template Latihan',
+    title: 'Blueprint Pitch Deck 8 Slide & Standar Squint Test Desain',
+    description:
+      'Panduan cepat mengaudit proporsi palet 60-30-10, pasangan 2 font, margin guides, serta struktur alur presentasi 3 menit.',
+    toolName: 'Canva & Google Slides',
+    contentOrPrompt:
+      'Squint Test & Pitch Deck L6:\n1. Sipitkan mata melihat slide: apakah judul tetap terbaca jelas?\n2. Maks 2 keluarga font & 4 poin per slide.\n3. Urutan: Cover -> Masalah -> Audiens -> Solusi -> Infografis -> Demo -> Before/After -> CTA.',
+    externalUrl: 'https://www.canva.com/',
+  },
+  {
+    id: 'lib-l7-2',
+    level: 7,
+    category: 'Bank Prompt AI & Vibe Coding',
+    title: 'Spec PRD Bahasa Alami & Format Bug Report Console DevTools',
+    description:
+      'Struktur prompt spesifikasi aplikasi (Input, Validasi, Hitung/Filter, LocalStorage, Mobile 375px) plus templat pelaporan error F12.',
+    toolName: 'Vibe Coding Builder',
+    contentOrPrompt:
+      'Template Laporan Bug ke AI:\n- Kondisi saat ini: [bagian mana yang sudah benar]\n- Gejala bug: Saat klik [X] dengan input [Y], muncul [pesan Console F12]\n- Target perbaikan: Validasi [aturan] & responsif di layar 375px.',
+    externalUrl: 'https://aistudio.google.com/',
+  },
+  {
+    id: 'lib-l8-2',
+    level: 8,
+    category: 'Template Latihan',
+    title: 'Pola Aman Google Apps Script: makeCopy, try/catch & Idempotensi',
+    description:
+      'Best practice mencegah template utama tertimpa, mencegah email terkirim ganda dengan kolom TERKIRIM, dan membaca array batch getValues().',
+    toolName: 'Google Apps Script',
+    contentOrPrompt:
+      'Checklist Wajib Apps Script:\n1. makeCopy() template Docs sebelum replaceText({{Nama}}) -> PDF.\n2. Lewati baris berstatus "TERKIRIM" (Idempotensi).\n3. Bungkus tiap baris dalam try/catch & catat ke Log_Otomasi.\n4. Pakai getValues() batch agar hemat kuota eksekusi.',
+    externalUrl: 'https://script.google.com/',
+  },
+  {
+    id: 'lib-l9-2',
+    level: 9,
+    category: 'Template Latihan',
+    title: 'Matriks System Integration Test (SIT) & Skema Relasi PK/FK',
+    description:
+      '5 skenario pengujian wajib aplikasi Kasir & Stok (Normal, Melebihi Stok, Input Minus, Klik Ganda, Alarm Stok Min) serta aturan header DB.',
+    toolName: 'Sheets DB & App Builder',
+    contentOrPrompt:
+      '5 Kasus Uji SIT Wajib:\n- SIT-01 Transaksi Normal (stok master berkurang)\n- SIT-02 Qty > Sisa Stok (ditolak)\n- SIT-03 Input negatif/kosong (diblokir)\n- SIT-04 Double-click Simpan (in-flight lock)\n- SIT-05 Stok <= Minimum (alarm menyala).',
+    externalUrl: 'https://docs.google.com/spreadsheets/',
+  },
+  {
+    id: 'lib-l10-2',
+    level: 10,
+    category: 'Template Latihan',
+    title: 'Template UAT Klien (Before vs After) & Mitigasi Live Demo',
+    description:
+      'Lembar pengukuran efisiensi waktu kerja klien saat User Acceptance Test serta daftar persiapan anti-gagal untuk pameran karya akhir.',
+    toolName: 'Capstone Graduation Kit',
+    contentOrPrompt:
+      'Paket Siap Demo Day:\n1. Lembar UAT dengan metrik Before vs After (menit kerja & jumlah salah hitung).\n2. Video Demo cadangan 2-3 menit.\n3. Dokumentasi Teknis arsitektur 3 Pilar + User Guide untuk klien.',
+    externalUrl: 'https://docs.google.com/presentation/',
+  },
 ];
 
 export const BOOK_MENU_STATIC_COUNTS: Record<DigitalBookMenu, number> = {

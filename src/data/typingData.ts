@@ -327,7 +327,7 @@ export function resolveKeyForChar(char: string): KeyMatchInfo | null {
 
 export interface BasicTypingLesson {
   id: string;
-  level: 0 | 1 | 2 | 3;
+  level: number;
   lessonNumber: number;
   title: string;
   focusKeys: string;
@@ -470,6 +470,132 @@ export const BASIC_TYPING_LESSONS: BasicTypingLesson[] = [
     focusKeys: 'Kombinasi Kantor',
     text: 'periksa tabel database, pasang kop surat e-sign, dan daftar isi laporan resmi.',
   },
+
+  // LEVEL 4: Data Analytics, Cleaning, Pivot & QUERY
+  {
+    id: 'l4-1',
+    level: 4,
+    lessonNumber: 1,
+    title: 'Pembersihan Data (=TRIM, =PROPER, =SPLIT)',
+    focusKeys: '=PROPER(TRIM()) SPLIT',
+    text: '=PROPER(TRIM(A2)) =SPLIT(B2,",") bersihkan spasi ganda & pisahkan kolom data.',
+  },
+  {
+    id: 'l4-2',
+    level: 4,
+    lessonNumber: 2,
+    title: 'Pencarian & Query SQL (=XLOOKUP, =QUERY)',
+    focusKeys: 'XLOOKUP QUERY SELECT',
+    text: '=XLOOKUP(B2,Master!A:A,Master!C:C,"NA") =QUERY(Data!A:F,"SELECT B, SUM(F) GROUP BY B",1)',
+  },
+
+  // LEVEL 5: AI Collaboration & RCTF Prompting
+  {
+    id: 'l5-1',
+    level: 5,
+    lessonNumber: 1,
+    title: 'Struktur Prompt RCTF (Role, Context, Task, Format)',
+    focusKeys: 'Role Context Task Format',
+    text: 'Role: Analis Data. Context: Rekap Q3. Task: Cari tren utama. Format: Tabel 3 kolom.',
+  },
+  {
+    id: 'l5-2',
+    level: 5,
+    lessonNumber: 2,
+    title: 'Audit Fakta & Anti-Halusinasi AI',
+    focusKeys: 'Fact-Check & Validasi',
+    text: 'Selalu cek silang angka statistik AI dengan dataset asli agar laporan bebas halusinasi.',
+  },
+
+  // LEVEL 6: Visual Communication & C-R-A-P
+  {
+    id: 'l6-1',
+    level: 6,
+    lessonNumber: 1,
+    title: 'Prinsip C-R-A-P & Palet 60-30-10',
+    focusKeys: 'Contrast Alignment Grid',
+    text: 'Terapkan Contrast, Repetition, Alignment, Proximity serta aturan warna 60-30-10 yang rapi.',
+  },
+  {
+    id: 'l6-2',
+    level: 6,
+    lessonNumber: 2,
+    title: 'Hierarki Tipografi & Pitch Deck 8 Slide',
+    focusKeys: 'Headline Grid Margin',
+    text: 'Batasi 1 pesan inti per slide, sisakan ruang kosong, dan gunakan ukuran headline tegas.',
+  },
+
+  // LEVEL 7: Vibe Coding & PRD Bahasa Alami
+  {
+    id: 'l7-1',
+    level: 7,
+    lessonNumber: 1,
+    title: 'Spesifikasi PRD Vibe Coding (Input -> Output)',
+    focusKeys: 'PRD UI State Filter',
+    text: 'Tulis spesifikasi jelas: tujuan web, daftar input validasi, logika hitung & tampilan HP.',
+  },
+  {
+    id: 'l7-2',
+    level: 7,
+    lessonNumber: 2,
+    title: 'Troubleshooting UI & Pengujian Browser',
+    focusKeys: 'Console Inspect Bug',
+    text: 'Uji tombol hitung, form kosong, dan tata letak responsif sebelum melaporkan hasil bug ke AI.',
+  },
+
+  // LEVEL 8: Workflow Automation & Apps Script
+  {
+    id: 'l8-1',
+    level: 8,
+    lessonNumber: 1,
+    title: 'Trigger -> Process -> Action Otomatis',
+    focusKeys: 'onFormSubmit {{Nama}} PDF',
+    text: 'Trigger onFormSubmit membaca baris baru, mengisi template {{Nama}}, lalu mengirim PDF Gmail.',
+  },
+  {
+    id: 'l8-2',
+    level: 8,
+    lessonNumber: 2,
+    title: 'Fail-Safe Error Handling & Log Audit',
+    focusKeys: 'try catch Logger.log',
+    text: 'Catat status TERKIRIM di log sheet dan pasang jalur fail-safe agar otomasi tidak kirim ganda.',
+  },
+
+  // LEVEL 9: Database Relasional & Vibe Coding App
+  {
+    id: 'l9-1',
+    level: 9,
+    lessonNumber: 1,
+    title: 'Skema Primary Key & Foreign Key',
+    focusKeys: 'PK FK CRUD Validasi',
+    text: 'Hubungkan tabel Master Produk (PK) ke Transaksi (FK) lengkap dengan validasi stok minimum.',
+  },
+  {
+    id: 'l9-2',
+    level: 9,
+    lessonNumber: 2,
+    title: 'System Integration Test (SIT) & Kasir',
+    focusKeys: 'SIT Test Case Edge',
+    text: 'Uji skenario normal hingga stok minus saat transaksi kasir agar integritas database terjaga.',
+  },
+
+  // LEVEL 10: Capstone 3 Pilar & Graduation Demo Day
+  {
+    id: 'l10-1',
+    level: 10,
+    lessonNumber: 1,
+    title: 'Arsitektur 3 Pilar & User Acceptance Test',
+    focusKeys: 'Database Automation App',
+    text: 'Integrasikan Database, Otomasi Cloud, dan Aplikasi Vibe Coding lalu uji UAT langsung ke klien.',
+  },
+  {
+    id: 'l10-2',
+    level: 10,
+    lessonNumber: 2,
+    title: 'Skrip Presentasi Live Demo Day 5 Menit',
+    focusKeys: 'Pitch Problem Demo UAT',
+    text: 'Buka dengan masalah klien, demo alur sistem secara langsung, dan tutup dengan hasil UAT nyata.',
+  },
 ];
 
 export function isTypingScoredLevel(level: number): boolean {
@@ -484,53 +610,144 @@ export interface TypingPassage {
 }
 
 export const TYPING_PASSAGES: TypingPassage[] = [
+  // LEVEL 4 (Target >= 25 WPM): Data Analytics & Dashboard
   {
     id: 'p-4a',
-    category: 'Kalimat Sehari-hari & Sekolah',
+    category: 'L4 · Data Cleaning & Standardisasi',
     minLevel: 4,
-    text: 'Setiap pagi kami menyiapkan buku catatan dan membuka komputer di ruang belajar dengan tertib sebelum pelajaran dimulai.',
+    text: 'Sebelum membuat laporan keuangan atau Pivot Table, bersihkan spasi liar dan huruf acak memakai rumus =PROPER(TRIM(A2)) serta pecah kolom memakai SPLIT.',
   },
   {
     id: 'p-4b',
-    category: 'Kebiasaan Belajar Digital',
+    category: 'L4 · Pivot Table & Slicer KPI',
     minLevel: 4,
-    text: 'Mengetik dengan sepuluh jari membantu kita menyelesaikan tugas sekolah lebih cepat, rapi, dan tidak mudah lelah.',
+    text: 'Dashboard analitik yang baik menggabungkan Pivot Table, Calculated Field margin laba, grafik tren bulanan, serta Slicer filter interaktif dalam satu layar.',
   },
   {
-    id: 'p-5',
-    category: 'Pengolahan Data & Tabel',
+    id: 'p-4c',
+    category: 'L4 · Lookup & QUERY Bisnis',
+    minLevel: 4,
+    text: 'Gunakan fungsi XLOOKUP dan QUERY SELECT GROUP BY untuk menarik harga dari sheet Master serta menyusun peringkat omzet kategori terlaris otomatis.',
+  },
+
+  // LEVEL 5 (Target >= 25 WPM): AI Collaboration & Verification
+  {
+    id: 'p-5a',
+    category: 'L5 · Formula Prompting RCTF',
     minLevel: 5,
-    text: 'Kita dapat mencatat daftar belanja bulanan di dalam tabel agar pengeluaran harian lebih mudah dihitung dan diperiksa.',
+    text: 'Saat berkolaborasi dengan AI, susun instruksi lengkap berbasis Role, Context, Task, dan Format agar hasil analisis terstruktur sesuai kebutuhan proyek kerja.',
   },
   {
-    id: 'p-6',
-    category: 'Penulisan Laporan & Survei',
+    id: 'p-5b',
+    category: 'L5 · Fact-Checking & Anti-Halusinasi',
+    minLevel: 5,
+    text: 'AI generatif bisa menghasilkan fakta yang terdengar meyakinkan namun keliru; selalu lakukan fact-checking ke data sumber asli dan dokumentasikan koreksinya.',
+  },
+  {
+    id: 'p-5c',
+    category: 'L5 · Etika Privasi & Keamanan AI',
+    minLevel: 5,
+    text: 'Jangan pernah memasukkan kata sandi, nomor identitas pribadi, atau rahasia data keuangan klien mentah ke dalam prompt AI publik sebelum disamarkan.',
+  },
+
+  // LEVEL 6 (Target >= 28 WPM): Visual Communication & Design
+  {
+    id: 'p-6a',
+    category: 'L6 · Prinsip Desain C-R-A-P',
     minLevel: 6,
-    text: 'Sebelum mengirim laporan kegiatan kepada guru atau orang tua, periksa kembali ejaan kalimat dan kerapian setiap paragraf.',
+    text: 'Empat pilar tata letak visual profesional yaitu Contrast untuk fokus utama, Repetition agar seragam, Alignment pada grid, dan Proximity antar elemen terkait.',
   },
   {
-    id: 'p-7',
-    category: 'Presentasi & Desain Visual',
+    id: 'p-6b',
+    category: 'L6 · Tipografi & Palet 60-30-10',
+    minLevel: 6,
+    text: 'Kombinasikan maksimal dua keluarga huruf yang kontras jelas antara judul dan isi, serta jaga proporsi warna 60 persen latar, 30 persen kartu, dan 10 persen aksen.',
+  },
+  {
+    id: 'p-6c',
+    category: 'L6 · Slide Eksekutif & Infografis',
+    minLevel: 6,
+    text: 'Dek presentasi eksekutif menyampaikan satu pesan inti per slide dengan grafik ringkas, margin lega tanpa teks bertumpuk, dan alur cerita tiga menit yang kuat.',
+  },
+
+  // LEVEL 7 (Target >= 28 WPM): Vibe Coding & System Logic
+  {
+    id: 'p-7a',
+    category: 'L7 · Arsitektur PRD Bahasa Alami',
     minLevel: 7,
-    text: 'Slide presentasi yang baik memakai kalimat singkat, ukuran huruf yang jelas, serta perpaduan warna yang nyaman dilihat.',
+    text: 'Vibe Coding dimulai dari dokumen spesifikasi PRD yang merinci tujuan aplikasi, daftar kolom input pengguna, aturan validasi, dan hasil tampilan yang diinginkan.',
   },
   {
-    id: 'p-8',
-    category: 'Literasi Digital & Etika',
+    id: 'p-7b',
+    category: 'L7 · Kalkulator & Katalog Web Interaktif',
+    minLevel: 7,
+    text: 'Aplikasi kalkulator bisnis dan katalog produk web memproses input pengguna secara langsung di browser lalu memperbarui daftar serta status tampilan secara instan.',
+  },
+  {
+    id: 'p-7c',
+    category: 'L7 · Pengujian Responsif & Debug Prompt',
+    minLevel: 7,
+    text: 'Setelah prototipe web selesai dibangun, uji tombol di layar desktop dan ponsel lalu tulis laporan bug spesifik berisi gejala dan hasil yang diharapkan kepada AI.',
+  },
+
+  // LEVEL 8 (Target >= 30 WPM): Workflow Automation
+  {
+    id: 'p-8a',
+    category: 'L8 · Logika Trigger dan Action',
     minLevel: 8,
-    text: 'Saat mencari informasi di internet, biasakan membaca dari sumber tepercaya dan selalu menjaga kerahasiaan data pribadi.',
+    text: 'Sistem otomasi cloud bekerja dengan pola Trigger seperti onFormSubmit yang langsung menjalankan Action menyalin template Docs, ekspor PDF, dan kirim email Gmail.',
   },
   {
-    id: 'p-9',
-    category: 'Produktivitas Kerja Tim',
+    id: 'p-8b',
+    category: 'L8 · Template Dinamis & Berjadwal',
+    minLevel: 8,
+    text: 'Placeholder seperti nama peserta dan tanggal terbit pada template surat otomatis diganti secara dinamis, sedangkan laporan mingguan berjalan via pemicu jadwal.',
+  },
+  {
+    id: 'p-8c',
+    category: 'L8 · Error Handling & Log Audit',
+    minLevel: 8,
+    text: 'Alur otomasi siap pakai wajib memiliki blok penanganan error, pemeriksaan status agar tidak mengirim email ganda, serta lembar log audit kinerja harian.',
+  },
+
+  // LEVEL 9 (Target >= 32 WPM): Database & App Builder
+  {
+    id: 'p-9a',
+    category: 'L9 · Skema Database Relasional',
     minLevel: 9,
-    text: 'Kolaborasi dokumen bersama teman kelompok berjalan lancar apabila pembagian tugas dan jadwal pengumpulan disepakati bersama.',
+    text: 'Pisahkan tabel Master Produk yang memiliki kode unik Primary Key dari tabel Transaksi berelasi Foreign Key agar data stok, harga, dan mutasi tetap konsisten.',
   },
   {
-    id: 'p-10',
-    category: 'Portofolio & Karya Akhir',
+    id: 'p-9b',
+    category: 'L9 · Aplikasi Kasir & Inventaris Stok',
+    minLevel: 9,
+    text: 'Aplikasi kasir dan mutasi stok modern menghitung diskon otomatis, mencetak struk digital rapi, memblokir transaksi stok minus, serta menyalakan alarm stok minim.',
+  },
+  {
+    id: 'p-9c',
+    category: 'L9 · System Integration Test (SIT)',
+    minLevel: 9,
+    text: 'Sebelum aplikasi dipakai tim, jalankan skenario System Integration Test untuk memeriksa alur penyimpanan CRUD, validasi input berbahaya, dan kelengkapan panduan pengguna.',
+  },
+
+  // LEVEL 10 (Target >= 35 WPM): Capstone & Demo Day
+  {
+    id: 'p-10a',
+    category: 'L10 · Solusi Tiga Pilar IDS Lab',
     minLevel: 10,
-    text: 'Kumpulan karya selama tiga tahun belajar dapat disusun menjadi halaman portofolio yang rapi untuk dipresentasikan dengan percaya diri.',
+    text: 'Proyek Capstone menggabungkan tiga pilar utama: database bersih beserta dashboard analitik, otomasi dokumen dan notifikasi cloud, serta antarmuka aplikasi kerja nyata.',
+  },
+  {
+    id: 'p-10b',
+    category: 'L10 · User Acceptance Test (UAT) Klien',
+    minLevel: 10,
+    text: 'Uji coba UAT bersama pengguna nyata bertujuan membuktikan solusi mampu memangkas waktu kerja manual sekaligus mengumpulkan umpan balik sebelum Demo Day.',
+  },
+  {
+    id: 'p-10c',
+    category: 'L10 · Graduation Demo Day Portfolio',
+    minLevel: 10,
+    text: 'Pada Graduation Demo Day, presentasikan akar masalah klien, jalankan simulasi sistem terintegrasi secara langsung, dan tunjukkan portofolio karya selama tiga tahun.',
   },
 ];
 
