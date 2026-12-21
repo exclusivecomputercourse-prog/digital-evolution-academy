@@ -18,6 +18,7 @@ import {
   MAX_LEVEL,
   PASSING_SCORE_THRESHOLD,
   TOTAL_LEVEL_COUNT,
+  formatBatchLabel,
 } from '../data/mockData';
 import { AuthUser, CurriculumLevel, StudentRecord } from '../types/lms';
 import {
@@ -651,7 +652,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                 <option value="all">All Batches</option>
                 {BATCH_LIST.map((b) => (
                   <option key={b} value={b}>
-                    Batch {b}
+                    {formatBatchLabel(b)}
                   </option>
                 ))}
               </select>
@@ -764,7 +765,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                                     {item.student.name}
                                   </h3>
                                   <p className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 truncate">
-                                    {item.student.studentCode} · Batch {item.student.batch}
+                                    {item.student.studentCode} · {formatBatchLabel(item.student.batch)}
                                   </p>
                                 </div>
                               </div>

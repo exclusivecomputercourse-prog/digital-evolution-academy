@@ -169,6 +169,13 @@ export const FACILITY_PHOTO_SLIDES = [
 ];
 
 export const BATCH_LIST: BatchNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+export const ONLINE_BATCH_NUMBER: BatchNumber = 10;
+
+export function formatBatchLabel(batch: LabBatchSelection | number): string {
+  if (batch === ONLINE_BATCH_NUMBER) return 'Batch Online';
+  if (batch === 'test') return 'Test Lab';
+  return `Batch ${batch}`;
+}
 
 export const BATCH_TIME_MAP: Record<LabBatchSelection, string> = {
   1: 'Minggu, 13.00–14.00',
@@ -180,7 +187,7 @@ export const BATCH_TIME_MAP: Record<LabBatchSelection, string> = {
   7: 'Minggu, 09.00–10.00',
   8: 'Minggu, 10.00–11.00',
   9: 'Minggu, 11.00–12.00',
-  10: 'Sesi Tambahan / Fleksibel',
+  10: 'Online · Fleksibel',
   test: 'Mode Uji Semua Level (0–10)',
 };
 
@@ -978,6 +985,15 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
     activeTopic: 'Level 10 · Capstone Project & Demo Day',
     mentorName: 'Mentor Muslih',
     maxPc: 10,
+  },
+  {
+    id: 'slot-online',
+    time: 'Online · Fleksibel',
+    batches: [10],
+    batchLabel: 'Batch Online',
+    activeTopic: 'Level 0–10 · Belajar Mandiri & Mentoring Online',
+    mentorName: 'Mentor Muslih',
+    maxPc: 34,
   },
 ];
 

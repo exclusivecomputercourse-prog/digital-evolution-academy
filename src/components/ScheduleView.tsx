@@ -1,6 +1,11 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
-import { MAX_LAB_PC, SUNDAY_SCHEDULE } from '../data/mockData';
+import {
+  MAX_LAB_PC,
+  ONLINE_BATCH_NUMBER,
+  SUNDAY_SCHEDULE,
+  formatBatchLabel,
+} from '../data/mockData';
 import { BatchNumber, StudentRecord, UserRole } from '../types/lms';
 
 interface ScheduleViewProps {
@@ -41,7 +46,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         <div className="text-xs font-medium text-slate-500 dark:text-neutral-400 tabular-nums">
           Batch Aktif:{' '}
           <strong className="font-semibold text-[#C81E1E] dark:text-[#E5B94C]">
-            Batch {activeBatch}
+            {formatBatchLabel(activeBatch)}
           </strong>
         </div>
       </section>
@@ -49,9 +54,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       {compactMobile ? (
         <section className="space-y-3">
           {SUNDAY_SCHEDULE.map((slot) => {
+            const isOnlineSlot = slot.batches.includes(ONLINE_BATCH_NUMBER);
             const isUserBatch = slot.batches.includes(activeBatch);
             const batchStudents = students.filter((s) =>
-              slot.batches.includes(s.batch)
+              isOnlineSlot
+                ? s.batch === ONLINE_BATCH_NUMBER || s.learningMode === 'online'
+                : slot.batches.includes(s.batch) && s.learningMode !== 'online'
             );
             const occupiedPc = batchStudents.length;
             const fillPercent = Math.min(
@@ -115,7 +123,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                       />
                     </div>
                     <span className="font-mono font-semibold text-[#1C1C1E] dark:text-slate-200">
-                      {occupiedPc}/{slot.maxPc} PC
+                      {isOnlineSlot ? `${occupiedPc} Online` : `${occupiedPc}/${slot.maxPc} PC`}
                     </span>
                   </div>
                 </div>
@@ -143,10 +151,14 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06] text-sm">
               {SUNDAY_SCHEDULE.map((slot) => {
+                const isOnlineSlot = slot.batches.includes(ONLINE_BATCH_NUMBER);
                 const isUserBatch = slot.batches.includes(activeBatch);
-                const occupiedPc = students.filter((s) =>
-                  slot.batches.includes(s.batch)
-                ).length;
+                const slotStudents = students.filter((s) =>
+                  isOnlineSlot
+                    ? s.batch === ONLINE_BATCH_NUMBER || s.learningMode === 'online'
+                    : slot.batches.includes(s.batch) && s.learningMode !== 'online'
+                );
+                const occupiedPc = slotStudents.length;
                 const fillPercent = Math.min(
                   100,
                   Math.round((occupiedPc / slot.maxPc) * 100)
@@ -177,9 +189,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         )}
                       </div>
                       {(() => {
-                        const batchStudentNames = students
-                          .filter((s) => slot.batches.includes(s.batch))
-                          .map((s) => s.name);
+                        const batchStudentNames = slotStudents.map((s) => s.name);
                         if (batchStudentNames.length === 0) {
                           return (
                             <p className="mt-1 text-[11px] text-slate-400 dark:text-neutral-500">
@@ -223,7 +233,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                           />
                         </div>
                         <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-neutral-300">
-                          {occupiedPc}/{slot.maxPc} PC
+                          {isOnlineSlot ? `${occupiedPc} Online` : `${occupiedPc}/${slot.maxPc} PC`}
                         </span>
                       </div>
                     </td>

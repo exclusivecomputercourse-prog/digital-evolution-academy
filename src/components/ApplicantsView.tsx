@@ -24,6 +24,8 @@ import {
   BATCH_TIME_MAP,
   CURRICULUM_LEVELS,
   MAX_LAB_PC,
+  ONLINE_BATCH_NUMBER,
+  formatBatchLabel,
 } from '../data/mockData';
 import { ApplicantRecord, BatchNumber, StudentRecord } from '../types/lms';
 import {
@@ -31,7 +33,18 @@ import {
   formatSubscriptionDateId,
 } from '../utils/subscription';
 
-const ASSIGNABLE_BATCHES: BatchNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const ASSIGNABLE_BATCHES: BatchNumber[] = [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  ONLINE_BATCH_NUMBER,
+];
 
 interface ApplicantsViewProps {
   applicants: ApplicantRecord[];
@@ -155,10 +168,13 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
   };
 
   const getAssignment = (applicantId: string) => {
+    const app = applicants.find((a) => a.id === applicantId);
+    const defaultBatch: BatchNumber =
+      app?.learningMode === 'online' ? ONLINE_BATCH_NUMBER : 1;
     return (
       draftAssignments[applicantId] ?? {
-        batch: 1 as BatchNumber,
-        pcNumber: getNextAvailablePc(1),
+        batch: defaultBatch,
+        pcNumber: getNextAvailablePc(defaultBatch),
         initialLevel: 0,
       }
     );
@@ -287,8 +303,10 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
         idx + 1,
         s.name,
         s.studentCode,
-        `Batch ${s.batch}`,
-        `PC-${String(s.pcNumber).padStart(2, '0')}`,
+        formatBatchLabel(s.batch),
+        s.batch === ONLINE_BATCH_NUMBER || s.learningMode === 'online'
+          ? 'Online'
+          : `PC-${String(s.pcNumber).padStart(2, '0')}`,
         BATCH_TIME_MAP[s.batch],
         s.graduated ? 'Graduated (0-10)' : `Level ${s.level}`,
         s.score,
@@ -608,7 +626,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                         >
                           {ASSIGNABLE_BATCHES.map((b) => (
                             <option key={b} value={b}>
-                              Batch {b} ({BATCH_TIME_MAP[b]})
+                              {formatBatchLabel(b)} ({BATCH_TIME_MAP[b]})
                             </option>
                           ))}
                         </select>
@@ -777,7 +795,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                         : 'bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-white/10'
                     }`}
                   >
-                    Batch {b} ({count})
+                    {formatBatchLabel(b)} ({count})
                   </button>
                 );
               })}
@@ -873,11 +891,13 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                         </td>
 
                         <td className="py-3 px-3 font-semibold text-[#1E293B] dark:text-neutral-200 whitespace-nowrap">
-                          Batch {stu.batch}
+                          {formatBatchLabel(stu.batch)}
                         </td>
 
                         <td className="py-3 px-3 font-mono text-[11px] text-slate-600 dark:text-neutral-300 whitespace-nowrap tabular-nums">
-                          PC-{String(stu.pcNumber).padStart(2, '0')}
+                          {stu.batch === ONLINE_BATCH_NUMBER || stu.learningMode === 'online'
+                            ? 'Online'
+                            : `PC-${String(stu.pcNumber).padStart(2, '0')}`}
                         </td>
 
                         <td className="py-3 px-3 text-[11px] text-slate-500 dark:text-neutral-400 whitespace-nowrap">

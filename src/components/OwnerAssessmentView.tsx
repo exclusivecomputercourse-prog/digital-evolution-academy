@@ -21,7 +21,9 @@ import { inferBookMenuFromGradeClass } from '../data/libraryData';
 import {
   BATCH_LIST,
   MAX_LEVEL,
+  ONLINE_BATCH_NUMBER,
   PASSING_SCORE_THRESHOLD,
+  formatBatchLabel,
   getLevelMeta,
 } from '../data/mockData';
 import { BatchNumber, StudentRecord } from '../types/lms';
@@ -387,7 +389,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
               <option value="all">All Batches</option>
               {BATCH_LIST.map((b) => (
                 <option key={b} value={b}>
-                  Batch {b}
+                  {formatBatchLabel(b)}
                 </option>
               ))}
             </select>
@@ -516,7 +518,10 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                         )}
                       </div>
                       <p className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 truncate">
-                        B{student.batch}·PC{String(student.pcNumber).padStart(2, '0')} · L{student.level} · {item.taskSummary.verifiedCount}/{item.taskSummary.totalTasks} tasks
+                        {student.batch === ONLINE_BATCH_NUMBER || student.learningMode === 'online'
+                          ? 'Online'
+                          : `B${student.batch}·PC${String(student.pcNumber).padStart(2, '0')}`}{' '}
+                        · L{student.level} · {item.taskSummary.verifiedCount}/{item.taskSummary.totalTasks} tasks
                       </p>
                     </div>
                   </div>
@@ -743,7 +748,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                             {stu.studentCode}
                           </td>
                           <td className="py-3 px-3 whitespace-nowrap text-slate-600 dark:text-neutral-300">
-                            Batch {stu.batch}
+                            {formatBatchLabel(stu.batch)}
                           </td>
                           <td className="py-3 px-3 whitespace-nowrap min-w-[160px]">
                             <div className="flex items-center gap-2">

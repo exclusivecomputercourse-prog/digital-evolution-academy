@@ -18,8 +18,10 @@ import { DAILY_ENGLISH_CONVERSATIONS } from '../data/englishConversationsData';
 import {
   BATCH_TIME_MAP,
   CURRICULUM_LEVELS,
+  ONLINE_BATCH_NUMBER,
   PASSING_SCORE_THRESHOLD,
   TOTAL_LEVEL_COUNT,
+  formatBatchLabel,
   getLevelMeta,
 } from '../data/mockData';
 import { AuthUser, LabMenu, StudentRecord } from '../types/lms';
@@ -70,9 +72,14 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
   const studentCode = currentStudent?.studentCode ?? 'IDS-LAB';
   const studentBatch =
     currentStudent?.batch ?? (user.batch === 'test' ? 10 : user.batch);
-  const pcLabel = currentStudent
-    ? `PC-${String(currentStudent.pcNumber).padStart(2, '0')}`
-    : 'PC Lab';
+  const isOnlineStudent =
+    currentStudent?.learningMode === 'online' ||
+    studentBatch === ONLINE_BATCH_NUMBER;
+  const pcLabel = isOnlineStudent
+    ? 'Online'
+    : currentStudent
+      ? `PC-${String(currentStudent.pcNumber).padStart(2, '0')}`
+      : 'PC Lab';
   const activeLevel = currentStudent?.level ?? 0;
   const activeScore = currentStudent?.score ?? 0;
   const levelMeta = getLevelMeta(activeLevel);
@@ -136,8 +143,9 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
     BOOK_MENU_STATIC_COUNTS.sma +
     BOOK_MENU_STATIC_COUNTS.umum;
 
-  const scheduleLabel =
-    studentBatch >= 1 && studentBatch <= 9
+  const scheduleLabel = isOnlineStudent
+    ? BATCH_TIME_MAP[ONLINE_BATCH_NUMBER]
+    : studentBatch >= 1 && studentBatch <= 9
       ? `Sunday · ${BATCH_TIME_MAP[studentBatch] ?? '09:00 WIB'}`
       : 'Lab System Test Session';
 
@@ -206,7 +214,7 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
             <p className="text-xs font-mono text-slate-500 dark:text-neutral-400 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
               <span>
-                Batch {studentBatch} · {pcLabel}
+                {formatBatchLabel(studentBatch)} · {pcLabel}
               </span>
             </p>
 

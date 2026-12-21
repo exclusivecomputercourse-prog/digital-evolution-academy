@@ -19,8 +19,10 @@ import {
 import {
   BATCH_TIME_MAP,
   MAX_LAB_PC,
+  ONLINE_BATCH_NUMBER,
   PASSING_SCORE_THRESHOLD,
   REGISTRATION_QUOTA_MAX,
+  formatBatchLabel,
 } from '../data/mockData';
 import {
   ApplicantRecord,
@@ -35,6 +37,10 @@ import {
 } from '../utils/taskStatus';
 
 const OWNER_BATCHES: BatchNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const OCCUPANCY_BATCHES: BatchNumber[] = [
+  ...OWNER_BATCHES,
+  ONLINE_BATCH_NUMBER,
+];
 
 interface OwnerOverviewViewProps {
   students: StudentRecord[];
@@ -692,9 +698,16 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {OWNER_BATCHES.map((batchNum) => {
-            const count = students.filter((s) => s.batch === batchNum).length;
-            const pct = Math.min(100, Math.round((count / MAX_LAB_PC) * 100));
+          {OCCUPANCY_BATCHES.map((batchNum) => {
+            const isOnlineBatch = batchNum === ONLINE_BATCH_NUMBER;
+            const count = students.filter((s) =>
+              isOnlineBatch
+                ? s.batch === ONLINE_BATCH_NUMBER || s.learningMode === 'online'
+                : s.batch === batchNum && s.learningMode !== 'online'
+            ).length;
+            const pct = isOnlineBatch
+              ? Math.min(100, Math.round((count / REGISTRATION_QUOTA_MAX) * 100))
+              : Math.min(100, Math.round((count / MAX_LAB_PC) * 100));
             return (
               <button
                 key={batchNum}
@@ -704,10 +717,16 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-bold text-[#1E293B] dark:text-white">
-                    Batch {batchNum}
+                    {formatBatchLabel(batchNum)}
                   </span>
-                  <span className="text-xs font-mono font-semibold tabular-nums text-[#C81E1E] dark:text-[#E5B94C]">
-                    {count} / {MAX_LAB_PC} PC
+                  <span
+                    className={`text-xs font-mono font-semibold tabular-nums ${
+                      isOnlineBatch
+                        ? 'text-sky-600 dark:text-sky-400'
+                        : 'text-[#C81E1E] dark:text-[#E5B94C]'
+                    }`}
+                  >
+                    {isOnlineBatch ? `${count} Online` : `${count} / ${MAX_LAB_PC} PC`}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-neutral-400">
@@ -715,7 +734,11 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
                 </p>
                 <div className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-white/[0.08] overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-[#C81E1E] dark:bg-[#E5B94C]"
+                    className={`h-full rounded-full ${
+                      isOnlineBatch
+                        ? 'bg-sky-500 dark:bg-sky-400'
+                        : 'bg-[#C81E1E] dark:bg-[#E5B94C]'
+                    }`}
                     style={{ width: `${pct}%` }}
                   />
                 </div>

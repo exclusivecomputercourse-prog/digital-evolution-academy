@@ -26,7 +26,9 @@ import {
 import {
   BATCH_LIST,
   MAX_LEVEL,
+  ONLINE_BATCH_NUMBER,
   PASSING_SCORE_THRESHOLD,
+  formatBatchLabel,
 } from '../data/mockData';
 import { isTypingScoredLevel } from '../data/typingData';
 import {
@@ -605,7 +607,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   : 'bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20'
               }`}
             >
-              Batch {batchNum}
+              {formatBatchLabel(batchNum)}
             </button>
           );
         })}
@@ -870,7 +872,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                                 <span className="font-mono font-medium">
                                   {student.studentCode}
                                 </span>
-                                {' · '}Batch {student.batch}
+                                {' · '}{formatBatchLabel(student.batch)}
                                 {' · '}
                                 {student.schoolOrigin} ({student.gradeClass})
                               </div>
@@ -888,7 +890,9 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                         </td>
 
                         <td className="py-3.5 px-4 font-mono text-xs font-medium tabular-nums text-slate-700 dark:text-neutral-200 whitespace-nowrap">
-                          PC-{String(student.pcNumber).padStart(2, '0')}
+                          {student.batch === ONLINE_BATCH_NUMBER || student.learningMode === 'online'
+                            ? 'Online'
+                            : `PC-${String(student.pcNumber).padStart(2, '0')}`}
                         </td>
 
                         <td className="py-3.5 px-4 font-mono font-semibold tabular-nums text-[#1E293B] dark:text-white whitespace-nowrap">
