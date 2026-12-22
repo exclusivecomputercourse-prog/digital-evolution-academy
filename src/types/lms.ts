@@ -398,6 +398,15 @@ export interface LevelQuizResult {
   bonusPointsAwarded: number;
   answers: number[];
   completedAt: string;
+  bankVersion?: string;
+  questionIds?: string[];
+  selectedByQuestionId?: Record<string, number>;
+  optionOrderByQuestionId?: Record<string, number[]>;
+  latestAttempt?: {
+    correctCount: number;
+    score: number;
+    completedAt: string;
+  };
 }
 
 export type LearningMode = 'online' | 'offline';

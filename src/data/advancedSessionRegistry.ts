@@ -587,3 +587,60 @@ export const SESSION_RULE_BY_CODE: Record<string, SessionRuleTemplate> = {
   'L10-P143': TEMPLATES.l10Graduation,
   'L10-P144': TEMPLATES.l10Graduation,
 };
+
+/**
+ * Cek wajib khusus per kode sesi untuk memastikan kriteria pemeriksaan cocok 1:1
+ * dengan bukti karya pada silabus ketika beberapa sesi berbagi templat studio.
+ */
+export const PER_CODE_MANDATORY_CHECK: Partial<Record<string, string>> = {
+  'L4-P57':
+    'Minimal 4 kartu Scorecard KPI tampil seragam di header Dashboard dan angkanya sinkron saat difilter.',
+  'L4-P58':
+    'Kerangka visual Dashboard bebas gridlines berlebih dengan palet warna konsisten sebelum diisi grafik final.',
+  'L5-P65':
+    'Tabel ekstraksi laporan panjang memisahkan fakta terverifikasi dari poin yang perlu dicek sumber aslinya.',
+  'L5-P67':
+    'SOP memuat daftar data pribadi yang dilarang diunggah ke AI beserta contoh penyamaran ID/kolom aman.',
+  'L5-P69':
+    'Analisis forensik 5 contoh pesan mencurigakan mencantumkan indikator red-flag dan langkah verifikasi keluar jalur.',
+  'L5-P70':
+    'Deklarasi etika mencantumkan sumber rujukan data, status lisensi aset gambar/media, dan bagian mana yang dibantu AI.',
+  'L5-P71':
+    'Buku saku digital 4 halaman selesai diekspor ke PDF serta berisi prosedur prompt & cek fakta yang siap diulang.',
+  'L6-P74':
+    'Style sheet tipografi menetapkan pasangan maksimal 2 font (Headline vs Body) dengan hierarki ukuran kontras.',
+  'L6-P78':
+    'Poster pengumuman publik memuat judul, tanggal/lokasi jelas, ruang napas >= 25%, dan lolos uji baca 2 orang.',
+  'L6-P80':
+    'Tiga slide pembuka profil menampilkan framing visual modern dengan spasi negatif seimbang tanpa tembok teks.',
+  'L6-P81':
+    'Slide analisis performa memakai 1 warna aksen tunggal menonjol untuk angka kunci grafik tanpa distraksi border.',
+  'L8-P104':
+    'Notifikasi peringatan cepat hanya terkirim saat kondisi darurat terpenuhi tanpa membanjiri grup untuk status normal.',
+  'L8-P109':
+    'Dashboard Log_Otomasi menampilkan jumlah baris sukses vs gagal beserta indikator hijau/merah aktif.',
+  'L8-P110':
+    'Skrip memakai pembacaan/penulisan array batch (getValues/setValues) dan terukur memproses 50 baris dalam 1 siklus.',
+  'L8-P111':
+    'Laporan uji beban mencantumkan jumlah total permintaan uji, sukses, gagal, 0 duplikat, serta rekonsiliasi jumlah PDF/email keluar.',
+  'L9-P120':
+    'Struk digital menampilkan ID transaksi unik, rincian item/diskon/kembalian sesuai database, dan siap cetak PDF/termal.',
+  'L9-P123':
+    'Kartu peringatan otomatis menyala merah saat stok <= batas minimum dan stok akhir tidak pernah bernilai negatif.',
+  'L9-P124':
+    'Modul presensi event mencatat timestamp hadir ke database dan memblokir check-in ganda untuk ID peserta yang sama.',
+  'L9-P126':
+    'Input terproteksi in-flight lock (anti-klik ganda) serta sanitasi menolak karakter berbahaya seperti "=" di awal teks.',
+  'L9-P127':
+    'Panduan Pengguna berbentuk PDF minimal 3 halaman bergambar berpanah langkah klik dan lolos uji pengguna baru tanpa arahan.',
+  'L10-P132':
+    'Database pusat klien bersih dari duplikat, format tanggal & teks seragam, serta setiap baris induk memiliki Primary Key unik.',
+  'L10-P134':
+    'Alur otomasi klien berjalan terhubung ke database nyata dan tercatat otomatis di lembar log tanpa input berulang.',
+  'L10-P138':
+    'Versi rilis v1.0 menyertakan log perubahan dari temuan UAT klien beserta bukti uji ulang pada skenario yang sebelumnya bermasalah.',
+  'L10-P142':
+    'Catatan gladi bersih mendokumentasikan durasi presentasi <= 5 menit, tanya jawab uji, dan kesiapan video demo cadangan.',
+  'L10-P144':
+    'Arsip portofolio 3 tahun lengkap memuat karya Level 0–10 dan tautan seluruh proyek aktif dapat ditinjau penguji.',
+};

@@ -123,14 +123,18 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
     'Hitung Total Modal, Harga Jual Otomatis, Estimasi Laba/Unit; tolak angka minus & simpan riwayat ke localStorage.'
   );
 
-  // L8: Trigger-Action Designer
+  // L8: Trigger-Action & Stage Recovery Simulator
   const [autoTrigger, setAutoTrigger] = useState<
     'On form submit' | 'Time-driven (Mingguan)' | 'Manual Batch Run'
   >('On form submit');
   const [autoFailSafe, setAutoFailSafe] = useState(true);
+  const [l8RecoveryStage, setL8RecoveryStage] = useState<
+    'idle' | 'crashed_midway' | 'recovered_clean'
+  >('idle');
 
-  // L9: SIT Matrix Toggles
+  // L9: SIT Matrix Toggles & Stock Reconciliation
   const [sitPassMap, setSitPassMap] = useState<Record<string, boolean>>({});
+  const [l9AttemptQty, setL9AttemptQty] = useState('1');
 
   // L10: Before/After Efficiency Calculator
   const [beforeMinutes, setBeforeMinutes] = useState('45');
@@ -238,18 +242,18 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
     if (diff > 0) {
       return {
         tone: 'slower' as const,
-        text: `${pct}% lebih lambat (+${Number(diff.toFixed(1))} mnt — perlu perbaikan alur)`,
+        text: `Perubahan waktu: +${pct}% (${Number(diff.toFixed(1))} mnt lebih lama — perlu perbaikan)`,
       };
     }
     if (diff === 0) {
       return {
         tone: 'neutral' as const,
-        text: '0% perubahan waktu (sama cepatnya)',
+        text: 'Perubahan waktu: 0% (durasi sama)',
       };
     }
     return {
       tone: 'faster' as const,
-      text: `Hemat ${Number(Math.abs(diff).toFixed(1))} mnt (${pct}% lebih cepat)`,
+      text: `Perubahan waktu: -${pct}% (hemat ${Number(Math.abs(diff).toFixed(1))} mnt)`,
     };
   }, [beforeMinutes, afterMinutes]);
 
@@ -687,8 +691,35 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
               </div>
               <div className="text-[11px] font-mono text-slate-700 dark:text-neutral-200 bg-white dark:bg-[#1E1F20] rounded-lg px-3 py-2 border border-slate-200/70 dark:border-white/[0.06]">
                 [1] {autoTrigger} → [2] Baca Baris Sheet →{' '}
-                {autoFailSafe ? '[3] Cek Status != TERKIRIM & try/catch → ' : '[3] Proses langsung → '}
+                {autoFailSafe ? '[3] Cek Request ID / Stage != EMAIL_SENT & try/catch → ' : '[3] Proses tanpa cek stage → '}
                 [4] makeCopy Docs {'{{Nama}}'} → [5] PDF + Gmail + Log_Otomasi
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setL8RecoveryStage('crashed_midway')}
+                    className="px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 text-[11px] font-semibold text-amber-800 dark:text-amber-300 cursor-pointer"
+                  >
+                    Simulasi Gagal Setelah PDF Terbuat
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setL8RecoveryStage('recovered_clean')}
+                    className="px-2.5 py-1 rounded-md border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 cursor-pointer"
+                  >
+                    Uji Run Ulang (Idempoten)
+                  </button>
+                </div>
+                {l8RecoveryStage !== 'idle' && (
+                  <span className="text-[10.5px] font-mono text-slate-600 dark:text-neutral-300">
+                    {l8RecoveryStage === 'crashed_midway'
+                      ? 'REQ-02 berhenti di stage PDF_READY (email belum terkirim; REQ-01 sudah EMAIL_SENT).'
+                      : autoFailSafe
+                        ? 'Run ulang melewatkan REQ-01 & melanjutkan REQ-02 dari PDF_READY -> 0 duplikat PDF/email!'
+                        : 'PERINGATAN: Tanpa cek stage, REQ-01 membuat PDF & mengirim email 2x (duplikat)!'}
+                  </span>
+                )}
               </div>
             </div>
           )}
@@ -697,7 +728,7 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
             <div className="rounded-xl bg-slate-50 dark:bg-[#131314] p-3.5 border border-slate-200/70 dark:border-white/[0.06] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#1E293B] dark:text-white">
-                  Checklist Uji Integrasi Sistem (SIT Matrix Live)
+                  Checklist Uji Integrasi Sistem (SIT Matrix &amp; Rekonsiliasi Stok)
                 </span>
                 <span className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300">
                   {Object.values(sitPassMap).filter(Boolean).length} / 5 PASS
@@ -706,8 +737,8 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                 {[
                   { id: 's1', text: 'SIT-01 · Create & Update stok di Master DB persis' },
-                  { id: 's2', text: 'SIT-02 · Transaksi melebihi sisa stok ditolak' },
-                  { id: 's3', text: 'SIT-03 · Input negatif / formula "=" diblokir' },
+                  { id: 's2', text: 'SIT-02 · Dua transaksi berebut stok terakhir -> hanya 1 sah' },
+                  { id: 's3', text: 'SIT-03 · Input negatif / FK tidak dikenal / "=" diblokir' },
                   { id: 's4', text: 'SIT-04 · Double-click Simpan dikunci loading' },
                   { id: 's5', text: 'SIT-05 · Stok <= batas minimum memicu alarm' },
                 ].map((s) => (
@@ -727,6 +758,27 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
                     <span>{s.text}</span>
                   </button>
                 ))}
+              </div>
+              <div className="rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200/70 dark:border-white/[0.06] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-slate-700 dark:text-neutral-200">
+                  Simulasi Rekonsiliasi (Stok Terakhir = 1 unit · Qty Uji):
+                </span>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    value={l9AttemptQty}
+                    onChange={(e) => setL9AttemptQty(e.target.value)}
+                    className="w-16 rounded border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#131314] px-2 py-0.5 text-xs font-mono text-[#1E293B] dark:text-white"
+                  />
+                  <span className="font-mono font-semibold text-slate-600 dark:text-neutral-300">
+                    {(() => {
+                      const q = Number(l9AttemptQty);
+                      if (!Number.isInteger(q) || q <= 0) return 'Ditolak (Qty harus bulat > 0; Stok tetap 1)';
+                      if (q > 1) return `Ditolak (Qty ${q} > Sisa 1; Stok tetap 1 · 0 transaksi minus)`;
+                      return 'PASS (1 transaksi sah; Stok akhir = 0)';
+                    })()}
+                  </span>
+                </div>
               </div>
             </div>
           )}

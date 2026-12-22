@@ -13,12 +13,14 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  CURRENT_QUIZ_BANK_VERSION,
   LEVEL_QUIZZES,
   QUIZ_MAX_BONUS_POINTS,
   QUIZ_PASSING_SCORE,
   computeQuizBonusPoints,
 } from '../data/quizData';
 import { LevelQuizResult } from '../types/lms';
+import { resolveQuizHistory } from '../utils/quizHistory';
 
 interface LevelQuizPanelProps {
   level: number;
@@ -65,7 +67,7 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
     Array(questions.length).fill(null)
   );
   const [optionOrders, setOptionOrders] = useState<number[][]>(() =>
-    questions.map(() => [0, 1, 2, 3])
+    resolveQuizHistory(level, questions, savedResult).restoredOptionOrders
   );
   const [quizError, setQuizError] = useState<string | null>(null);
   const [latestResult, setLatestResult] = useState<LevelQuizResult | undefined>(
@@ -75,15 +77,16 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
 
   // Sync cleanly when user switches viewed level
   useEffect(() => {
+    const resolved = resolveQuizHistory(level, questions, savedResult);
     setMode(savedResult ? 'result' : 'intro');
     setCurrentPos(0);
     setActiveIndices(questions.map((_, i) => i));
     setSelectedAnswers(Array(questions.length).fill(null));
-    setOptionOrders(questions.map(() => [0, 1, 2, 3]));
+    setOptionOrders(resolved.restoredOptionOrders);
     setQuizError(null);
     setLatestResult(savedResult);
     setShowReview(false);
-  }, [level, questions.length, savedResult]);
+  }, [level, questions, savedResult]);
 
   if (questions.length === 0) return null;
 
@@ -113,14 +116,18 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
 
   const handleRetryWrongOnly = () => {
     if (isLocked || !displayResult) return;
-    const prevAnswers = displayResult.answers ?? [];
-    const wrongIdxs = questions
-      .map((q, idx) => (prevAnswers[idx] !== q.correctIndex ? idx : -1))
-      .filter((idx) => idx !== -1);
+    const historyCheck = resolveQuizHistory(level, questions, displayResult);
+    if (historyCheck.isLegacyCrossVersion) {
+      handleStartQuiz();
+      return;
+    }
+    const wrongIdxs = historyCheck.wrongQuestionIndices;
     if (wrongIdxs.length === 0) return;
 
     const seededAnswers = questions.map((q, idx) =>
-      prevAnswers[idx] === q.correctIndex ? prevAnswers[idx] : null
+      historyCheck.resolvedAnswers[idx] === q.correctIndex
+        ? q.correctIndex
+        : null
     );
     setSelectedAnswers(seededAnswers);
     setOptionOrders(buildAttemptOptionPermutations(questions.length));
@@ -154,7 +161,14 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
 
     const numericAnswers = selectedAnswers.map((a) => a ?? 0);
     let correctCount = 0;
+    const selectedByQuestionId: Record<string, number> = {};
+    const optionOrderByQuestionId: Record<string, number[]> = {};
+    const questionIds: string[] = [];
+
     questions.forEach((q, idx) => {
+      questionIds.push(q.id);
+      selectedByQuestionId[q.id] = numericAnswers[idx];
+      optionOrderByQuestionId[q.id] = optionOrders[idx] ?? [0, 1, 2, 3];
       if (numericAnswers[idx] === q.correctIndex) {
         correctCount += 1;
       }
@@ -162,6 +176,7 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
 
     const score = Math.round((correctCount / questions.length) * 100);
     const bonusPointsAwarded = computeQuizBonusPoints(score);
+    const completedAt = new Date().toISOString();
 
     const result: LevelQuizResult = {
       level,
@@ -170,7 +185,16 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
       score,
       bonusPointsAwarded,
       answers: numericAnswers,
-      completedAt: new Date().toISOString(),
+      completedAt,
+      bankVersion: CURRENT_QUIZ_BANK_VERSION,
+      questionIds,
+      selectedByQuestionId,
+      optionOrderByQuestionId,
+      latestAttempt: {
+        correctCount,
+        score,
+        completedAt,
+      },
     };
 
     setLatestResult(result);
@@ -180,13 +204,11 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
   };
 
   const displayResult = latestResult ?? savedResult;
-  const wrongQuestionIndices = displayResult
-    ? questions
-        .map((q, idx) =>
-          displayResult.answers[idx] !== q.correctIndex ? idx : -1
-        )
-        .filter((idx) => idx !== -1)
-    : [];
+  const resolvedHistory = useMemo(
+    () => resolveQuizHistory(level, questions, displayResult),
+    [level, questions, displayResult]
+  );
+  const wrongQuestionIndices = resolvedHistory.wrongQuestionIndices;
   const evalBadge =
     displayResult && displayResult.score >= 85
       ? {
@@ -469,11 +491,18 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-3.5">
                   <p className="text-[11px] text-slate-400 dark:text-neutral-500">
-                    Skor Kuis Pemahaman
+                    Skor Kuis Terbaik
                   </p>
                   <p className="mt-0.5 text-2xl font-bold font-mono tabular-nums text-[#C81E1E] dark:text-[#E5B94C]">
                     {displayResult.score}%
                   </p>
+                  {displayResult.latestAttempt && (
+                    <p className="mt-1 text-[10px] font-mono text-slate-500 dark:text-neutral-400">
+                      Percobaan terakhir: {displayResult.latestAttempt.score}% (
+                      {displayResult.latestAttempt.correctCount}/
+                      {displayResult.totalQuestions})
+                    </p>
+                  )}
                 </div>
 
                 <div className="rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-3.5">
@@ -511,21 +540,32 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => setShowReview((r) => !r)}
-                    className="h-9 px-3.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-xs font-semibold text-[#1E293B] dark:text-neutral-200 inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>
-                      {showReview
-                        ? 'Sembunyikan Pembahasan'
-                        : `Lihat Pembahasan (${questions.length} Soal)`}
-                    </span>
-                  </button>
+                  {!resolvedHistory.isLegacyCrossVersion && (
+                    <button
+                      type="button"
+                      onClick={() => setShowReview((r) => !r)}
+                      className="h-9 px-3.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-xs font-semibold text-[#1E293B] dark:text-neutral-200 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>
+                        {showReview
+                          ? 'Sembunyikan Pembahasan'
+                          : `Lihat Pembahasan (${questions.length} Soal)`}
+                      </span>
+                    </button>
+                  )}
                 </div>
 
-                {wrongQuestionIndices.length > 0 ? (
+                {resolvedHistory.isLegacyCrossVersion ? (
+                  <button
+                    type="button"
+                    onClick={handleStartQuiz}
+                    className="h-9 px-3.5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Kerjakan Ulang Kuis Versi Terbaru</span>
+                  </button>
+                ) : wrongQuestionIndices.length > 0 ? (
                   <button
                     type="button"
                     onClick={handleRetryWrongOnly}
@@ -544,26 +584,33 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
                   </span>
                 )}
               </div>
+
+              {resolvedHistory.isLegacyCrossVersion && (
+                <p className="text-[11px] rounded-lg bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-[#E5B94C]/30 px-3 py-2 text-amber-900 dark:text-[#FCD34D]">
+                  Riwayat ini tercatat pada bank soal versi sebelumnya. Skor resmi ({displayResult.score}%) tetap dipertahankan; ulangi kuis versi terbaru jika ingin berlatih &amp; melihat pembahasan soal terkini.
+                </p>
+              )}
             </div>
 
-            {showReview && (
+            {showReview && !resolvedHistory.isLegacyCrossVersion && (
               <div className="space-y-3">
                 {questions.map((q, idx) => {
-                  const chosenIdx = displayResult.answers[idx];
+                  const chosenIdx = resolvedHistory.resolvedAnswers[idx];
                   const isCorrect = chosenIdx === q.correctIndex;
-                  const orderForQ = optionOrders[idx] ?? [0, 1, 2, 3];
+                  const orderForQ =
+                    resolvedHistory.restoredOptionOrders[idx] ?? [0, 1, 2, 3];
+                  const hasExactOrder =
+                    resolvedHistory.hasExactSavedOrderForQuestion[idx];
                   const chosenDisplayPos = orderForQ.indexOf(chosenIdx ?? -1);
                   const correctDisplayPos = orderForQ.indexOf(q.correctIndex);
-                  const chosenLabel =
-                    chosenDisplayPos >= 0
-                      ? OPTION_LETTERS[chosenDisplayPos]
-                      : chosenIdx !== undefined && chosenIdx >= 0
-                        ? OPTION_LETTERS[chosenIdx]
-                        : '-';
-                  const correctLabel =
-                    correctDisplayPos >= 0
-                      ? OPTION_LETTERS[correctDisplayPos]
-                      : OPTION_LETTERS[q.correctIndex];
+                  const chosenPrefix =
+                    hasExactOrder && chosenDisplayPos >= 0
+                      ? `${OPTION_LETTERS[chosenDisplayPos]}. `
+                      : '';
+                  const correctPrefix =
+                    hasExactOrder && correctDisplayPos >= 0
+                      ? `${OPTION_LETTERS[correctDisplayPos]}. `
+                      : '';
                   return (
                     <div
                       key={q.id}
@@ -595,7 +642,7 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
                             }
                           >
                             {chosenIdx !== undefined && chosenIdx >= 0
-                              ? `${chosenLabel}. ${q.options[chosenIdx]}`
+                              ? `${chosenPrefix}${q.options[chosenIdx] ?? ''}`
                               : '-'}
                           </strong>
                         </span>
@@ -603,7 +650,8 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
                           <span className="text-emerald-700 dark:text-emerald-400">
                             Kunci Benar:{' '}
                             <strong>
-                              {correctLabel}. {q.options[q.correctIndex]}
+                              {correctPrefix}
+                              {q.options[q.correctIndex]}
                             </strong>
                           </span>
                         )}

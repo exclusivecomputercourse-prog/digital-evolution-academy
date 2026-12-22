@@ -70,6 +70,10 @@ import {
   EMPTY_ADVANCED_PROJECT_STATE,
 } from './AdvancedProjectModal';
 import {
+  loadAdvancedProjectDrafts,
+  persistAdvancedProjectDraft,
+} from '../utils/projectDraftStorage';
+import {
   L0ProjectModal,
   L0ProjectProgressState,
   computeL0ProjectProgress,
@@ -327,31 +331,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     projectBrief: string;
     deliverables: string[];
   } | null>(null);
-  const advDraftStorageKey = `ids_lab_adv_project_drafts_v1:${currentStudent?.id ?? user.id ?? 'guest'}`;
+  const advStudentScope = currentStudent?.id ?? user.id ?? 'guest';
   const [advancedProjectProgressByTask, setAdvancedProjectProgressByTask] =
-    useState<Record<string, AdvancedProjectProgressState>>(() => {
-      try {
-        const raw = window.localStorage.getItem(advDraftStorageKey);
-        return raw
-          ? (JSON.parse(raw) as Record<string, AdvancedProjectProgressState>)
-          : {};
-      } catch {
-        return {};
-      }
-    });
+    useState<Record<string, AdvancedProjectProgressState>>(() =>
+      loadAdvancedProjectDrafts(advStudentScope)
+    );
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(advDraftStorageKey);
-      setAdvancedProjectProgressByTask(
-        raw
-          ? (JSON.parse(raw) as Record<string, AdvancedProjectProgressState>)
-          : {}
-      );
-    } catch {
-      setAdvancedProjectProgressByTask({});
-    }
-  }, [advDraftStorageKey]);
+    setAdvancedProjectProgressByTask(
+      loadAdvancedProjectDrafts(advStudentScope)
+    );
+  }, [advStudentScope]);
 
   const submitReadingCompletion = (params: {
     taskKey: string;
@@ -2864,23 +2854,60 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               const cur =
                 prev[activeAdvancedProjectTask.taskKey] ??
                 EMPTY_ADVANCED_PROJECT_STATE;
-              const nextTaskState = {
+              const editedAt = new Date().toISOString();
+              const nextCandidate: AdvancedProjectProgressState = {
                 ...updater(cur),
-                updatedAt: new Date().toISOString(),
+                editedAt,
               };
-              const nextAll = {
+              const res = persistAdvancedProjectDraft({
+                studentScopeKey: advStudentScope,
+                taskKey: activeAdvancedProjectTask.taskKey,
+                allDrafts: prev,
+                nextDraft: nextCandidate,
+              });
+              return {
                 ...prev,
-                [activeAdvancedProjectTask.taskKey]: nextTaskState,
+                [activeAdvancedProjectTask.taskKey]: res.ok
+                  ? {
+                      ...nextCandidate,
+                      savedAt: res.savedAt,
+                      saveStatus: 'saved',
+                      saveError: undefined,
+                    }
+                  : {
+                      ...nextCandidate,
+                      saveStatus: 'error',
+                      saveError: res.errorMessage,
+                    },
               };
-              try {
-                window.localStorage.setItem(
-                  advDraftStorageKey,
-                  JSON.stringify(nextAll)
-                );
-              } catch {
-                // Ignore storage quota errors (e.g. very large captures)
-              }
-              return nextAll;
+            });
+          }}
+          onRetrySaveDraft={() => {
+            setAdvancedProjectProgressByTask((prev) => {
+              const cur =
+                prev[activeAdvancedProjectTask.taskKey] ??
+                EMPTY_ADVANCED_PROJECT_STATE;
+              const res = persistAdvancedProjectDraft({
+                studentScopeKey: advStudentScope,
+                taskKey: activeAdvancedProjectTask.taskKey,
+                allDrafts: prev,
+                nextDraft: cur,
+              });
+              return {
+                ...prev,
+                [activeAdvancedProjectTask.taskKey]: res.ok
+                  ? {
+                      ...cur,
+                      savedAt: res.savedAt,
+                      saveStatus: 'saved',
+                      saveError: undefined,
+                    }
+                  : {
+                      ...cur,
+                      saveStatus: 'error',
+                      saveError: res.errorMessage,
+                    },
+              };
             });
           }}
           onSubmitComplete={(summaryText, captureDataUrl) => {

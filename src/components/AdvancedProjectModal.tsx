@@ -15,19 +15,13 @@ import {
 } from 'lucide-react';
 import { getAdvancedLevelKit } from '../data/advancedModulesData';
 import { compressTaskCapture } from '../utils/imageUtils';
+import {
+  EMPTY_ADVANCED_PROJECT_STATE,
+  ProjectDraftRuntimeState,
+} from '../utils/projectDraftStorage';
 
-export interface AdvancedProjectProgressState {
-  milestones: Record<string, string>;
-  workUrl: string;
-  captureDataUrl: string;
-  updatedAt?: string;
-}
-
-export const EMPTY_ADVANCED_PROJECT_STATE: AdvancedProjectProgressState = {
-  milestones: {},
-  workUrl: '',
-  captureDataUrl: '',
-};
+export type AdvancedProjectProgressState = ProjectDraftRuntimeState;
+export { EMPTY_ADVANCED_PROJECT_STATE };
 
 function isMeaningfulMilestoneText(raw: string): boolean {
   const trimmed = raw.trim();
@@ -49,13 +43,17 @@ function validateProjectUrl(raw: string): {
   if (!trimmed) return { valid: true };
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    const isLocalHttp =
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+    if (parsed.protocol !== 'https:' && !isLocalHttp) {
       return {
         valid: false,
-        error: 'Gunakan tautan web diawali https:// atau http://.',
+        error:
+          'Wajib gunakan tautan aman https:// (contoh: https://docs.google.com/...).',
       };
     }
-    if (!parsed.hostname.includes('.')) {
+    if (!isLocalHttp && !parsed.hostname.includes('.')) {
       return {
         valid: false,
         error: 'Domain tautan belum lengkap (contoh: https://docs.google.com/...).',
@@ -85,6 +83,7 @@ interface AdvancedProjectModalProps {
   onUpdateState: (
     updater: (prev: AdvancedProjectProgressState) => AdvancedProjectProgressState
   ) => void;
+  onRetrySaveDraft?: () => void;
   onSubmitComplete: (summaryText: string, captureDataUrl?: string) => void;
   onClose: () => void;
 }
@@ -101,6 +100,7 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
   onRequestMentorHelp,
   onOpenMentorDashboard,
   onUpdateState,
+  onRetrySaveDraft,
   onSubmitComplete,
   onClose,
 }) => {
@@ -262,12 +262,36 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
                 {progressStats.pct}% Siap ({progressStats.doneSteps}/
                 {progressStats.totalSteps})
               </span>
-              {progressState.updatedAt && (
+              {progressState.saveStatus === 'saved' && progressState.savedAt && (
                 <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/35 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/25">
-                  Draf tersimpan otomatis
+                  Tersimpan{' '}
+                  {new Date(progressState.savedAt).toLocaleTimeString('id-ID', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                  })}
+                </span>
+              )}
+              {progressState.saveStatus === 'error' && (
+                <span className="px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/40 text-[10px] font-semibold text-[#C81E1E] dark:text-[#FCA5A5] border border-red-200/80 dark:border-red-500/30 inline-flex items-center gap-1.5">
+                  <span>Gagal simpan draf lokal</span>
+                  {onRetrySaveDraft && (
+                    <button
+                      type="button"
+                      onClick={onRetrySaveDraft}
+                      className="underline font-bold cursor-pointer"
+                    >
+                      Coba Lagi
+                    </button>
+                  )}
                 </span>
               )}
             </div>
+            {progressState.saveStatus === 'error' && progressState.saveError && (
+              <p className="text-[11px] font-medium text-[#C81E1E] dark:text-[#FCA5A5]">
+                {progressState.saveError}
+              </p>
+            )}
             <h3 className="text-base sm:text-xl font-bold text-[#1E293B] dark:text-white leading-snug">
               {projectTitle}
             </h3>

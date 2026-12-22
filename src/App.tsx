@@ -1319,10 +1319,25 @@ export default function App() {
       const prevBonus = prevQuiz?.bonusPointsAwarded ?? 0;
       const effectiveBonus = Math.max(prevBonus, result.bonusPointsAwarded);
       const deltaBonus = Math.max(0, effectiveBonus - prevBonus);
+      const latestAttempt = {
+        correctCount: result.correctCount,
+        score: result.score,
+        completedAt: result.completedAt,
+      };
       const bestQuizRecord: LevelQuizResult =
-        prevQuiz && prevQuiz.score > result.score
-          ? { ...prevQuiz, bonusPointsAwarded: effectiveBonus }
-          : { ...result, bonusPointsAwarded: effectiveBonus };
+        prevQuiz &&
+        prevQuiz.bankVersion === result.bankVersion &&
+        prevQuiz.score > result.score
+          ? {
+              ...prevQuiz,
+              bonusPointsAwarded: effectiveBonus,
+              latestAttempt,
+            }
+          : {
+              ...result,
+              bonusPointsAwarded: effectiveBonus,
+              latestAttempt,
+            };
 
       const shouldApplyScore =
         !student.graduated && result.level === student.level;

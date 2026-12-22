@@ -1,4 +1,8 @@
-import { SESSION_RULE_BY_CODE } from './advancedSessionRegistry';
+import {
+  PER_CODE_MANDATORY_CHECK,
+  SESSION_RULE_BY_CODE,
+} from './advancedSessionRegistry';
+import { IDS_SYLLABUS_SESSIONS } from './idsSyllabusData';
 
 /**
  * Spesifikasi & Perangkat Lab Interaktif untuk Level 4–10 (M49–M144 + Project Lanjutan).
@@ -532,6 +536,10 @@ export interface AdvancedSessionLabSpec {
   selfChecks: string[];
 }
 
+const SYLLABUS_META_BY_CODE = Object.fromEntries(
+  IDS_SYLLABUS_SESSIONS.map((s) => [s.code, s])
+);
+
 export function getAdvancedSessionLabSpec(params: {
   level: number;
   meetingNumber: number;
@@ -543,9 +551,18 @@ export function getAdvancedSessionLabSpec(params: {
   const { level, meetingNumber, code, title, practiceGuide, outputTarget } = params;
   const kit = getAdvancedLevelKit(level);
   const rule = SESSION_RULE_BY_CODE[code];
-  if (!kit || !rule) {
+  const syllabusEntry = SYLLABUS_META_BY_CODE[code];
+  if (
+    !kit ||
+    !rule ||
+    !syllabusEntry ||
+    syllabusEntry.level !== level ||
+    syllabusEntry.meetingNumber !== meetingNumber
+  ) {
     return null;
   }
+
+  const primaryCheck = PER_CODE_MANDATORY_CHECK[code] ?? rule.check;
 
   return {
     code,
@@ -563,7 +580,7 @@ export function getAdvancedSessionLabSpec(params: {
     copySnippetTitle: rule.snippetTitle,
     copySnippet: rule.snippet,
     selfChecks: [
-      rule.check,
+      primaryCheck,
       kit.verificationChecklist[0] ?? 'Hasil praktik tersimpan rapi dan dapat diakses Mentor.',
     ],
   };

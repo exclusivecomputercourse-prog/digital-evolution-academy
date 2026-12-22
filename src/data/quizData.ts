@@ -3,6 +3,7 @@ import { ADVANCED_LEVEL_QUIZZES } from './advancedQuizData';
 
 export const QUIZ_MAX_BONUS_POINTS = 25;
 export const QUIZ_PASSING_SCORE = 75;
+export const CURRENT_QUIZ_BANK_VERSION = '2026-12-v2';
 
 export function computeQuizBonusPoints(quizScore: number): number {
   const safe = Math.max(0, Math.min(100, quizScore));
