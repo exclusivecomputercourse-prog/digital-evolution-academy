@@ -12,7 +12,7 @@ export interface ResolvedQuizHistory {
   isLegacyOfficialOnly: boolean;
   hasCrossVersionPractice: boolean;
   officialScore: number;
-  officialCorrectCount: number;
+  officialCorrectCount: number | null;
   officialTotalQuestions: number;
   wrongQuestionIndices: number[];
   restoredOptionOrders: number[][];
@@ -48,6 +48,151 @@ function toAttemptSnapshot(r: {
   return snap;
 }
 
+function isConsistentAttempt(
+  score: number | undefined,
+  correctCount: number | undefined,
+  totalQuestions: number | undefined
+): boolean {
+  if (
+    typeof score !== 'number' ||
+    typeof correctCount !== 'number' ||
+    typeof totalQuestions !== 'number' ||
+    totalQuestions <= 0 ||
+    correctCount < 0 ||
+    correctCount > totalQuestions
+  ) {
+    return false;
+  }
+  return Math.round((correctCount / totalQuestions) * 100) === score;
+}
+
+/**
+ * Finds the best mathematically consistent historical snapshot for `officialScore`.
+ * Returns `verifiedCorrectCount: null` when records are inconsistent and no verifiable
+ * candidate matches `officialScore` (never guesses `correctCount` from `score`).
+ */
+export function resolveVerifiedOfficialCounts(savedResult: LevelQuizResult): {
+  officialScore: number;
+  officialCorrectCount: number | null;
+  officialTotalQuestions: number;
+  officialCompletedAt: string;
+} {
+  const officialScore = savedResult.officialScore ?? savedResult.score;
+  const candidates: Array<{
+    score: number;
+    correctCount: number;
+    totalQuestions: number;
+    completedAt: string;
+    priority: number;
+  }> = [];
+
+  if (
+    typeof savedResult.officialCorrectCount === 'number' &&
+    isConsistentAttempt(
+      officialScore,
+      savedResult.officialCorrectCount,
+      savedResult.officialTotalQuestions ?? savedResult.totalQuestions
+    )
+  ) {
+    candidates.push({
+      score: officialScore,
+      correctCount: savedResult.officialCorrectCount,
+      totalQuestions:
+        savedResult.officialTotalQuestions ?? savedResult.totalQuestions,
+      completedAt: savedResult.officialCompletedAt ?? savedResult.completedAt,
+      priority: 5,
+    });
+  }
+
+  if (savedResult.bestByVersion) {
+    for (const [verKey, snap] of Object.entries(savedResult.bestByVersion)) {
+      if (isConsistentAttempt(snap.score, snap.correctCount, snap.totalQuestions)) {
+        candidates.push({
+          score: snap.score,
+          correctCount: snap.correctCount,
+          totalQuestions: snap.totalQuestions,
+          completedAt: snap.completedAt,
+          priority: verKey === CURRENT_QUIZ_BANK_VERSION ? 4 : 3,
+        });
+      }
+    }
+  }
+
+  if (
+    savedResult.legacyOfficialRecord &&
+    isConsistentAttempt(
+      savedResult.legacyOfficialRecord.score,
+      savedResult.legacyOfficialRecord.correctCount,
+      savedResult.legacyOfficialRecord.totalQuestions
+    )
+  ) {
+    candidates.push({
+      score: savedResult.legacyOfficialRecord.score,
+      correctCount: savedResult.legacyOfficialRecord.correctCount,
+      totalQuestions: savedResult.legacyOfficialRecord.totalQuestions,
+      completedAt: savedResult.legacyOfficialRecord.completedAt,
+      priority: 2,
+    });
+  }
+
+  if (
+    savedResult.latestAttempt &&
+    isConsistentAttempt(
+      savedResult.latestAttempt.score,
+      savedResult.latestAttempt.correctCount,
+      savedResult.latestAttempt.totalQuestions
+    )
+  ) {
+    candidates.push({
+      score: savedResult.latestAttempt.score,
+      correctCount: savedResult.latestAttempt.correctCount,
+      totalQuestions: savedResult.latestAttempt.totalQuestions,
+      completedAt: savedResult.latestAttempt.completedAt,
+      priority: 2,
+    });
+  }
+
+  if (
+    isConsistentAttempt(
+      savedResult.score,
+      savedResult.correctCount,
+      savedResult.totalQuestions
+    )
+  ) {
+    candidates.push({
+      score: savedResult.score,
+      correctCount: savedResult.correctCount,
+      totalQuestions: savedResult.totalQuestions,
+      completedAt: savedResult.completedAt,
+      priority: 1,
+    });
+  }
+
+  const matching = candidates
+    .filter((c) => c.score === officialScore)
+    .sort((a, b) => b.priority - a.priority);
+
+  if (matching.length > 0) {
+    const win = matching[0];
+    return {
+      officialScore,
+      officialCorrectCount: win.correctCount,
+      officialTotalQuestions: win.totalQuestions,
+      officialCompletedAt: win.completedAt,
+    };
+  }
+
+  // Inconsistent stored record without verifiable match -> preserve score, return null count
+  return {
+    officialScore,
+    officialCorrectCount: null,
+    officialTotalQuestions:
+      savedResult.officialTotalQuestions ?? savedResult.totalQuestions,
+    officialCompletedAt:
+      savedResult.officialCompletedAt ?? savedResult.completedAt,
+  };
+}
+
 /**
  * Merges a newly completed quiz attempt into an existing saved record.
  * Guarantees that official `score`, `officialCorrectCount`, `officialTotalQuestions`,
@@ -75,24 +220,21 @@ export function mergeQuizAttempt(
     };
   }
 
-  const prevOfficialScore = prevQuiz.officialScore ?? prevQuiz.score;
-  const prevOfficialCorrect = prevQuiz.officialCorrectCount ?? prevQuiz.correctCount;
-  const prevOfficialTotal = prevQuiz.officialTotalQuestions ?? prevQuiz.totalQuestions;
-  const prevOfficialCompletedAt = prevQuiz.officialCompletedAt ?? prevQuiz.completedAt;
+  const prevVerified = resolveVerifiedOfficialCounts(prevQuiz);
+  const prevOfficialScore = prevVerified.officialScore;
   const prevBonus = prevQuiz.bonusPointsAwarded ?? 0;
 
-  // Pick ONE coherent official winner across previous official vs new attempt
   const newWinsOfficial = newAttempt.score >= prevOfficialScore;
   const officialScore = newWinsOfficial ? newAttempt.score : prevOfficialScore;
   const officialCorrectCount = newWinsOfficial
     ? newAttempt.correctCount
-    : prevOfficialCorrect;
+    : prevVerified.officialCorrectCount;
   const officialTotalQuestions = newWinsOfficial
     ? newAttempt.totalQuestions
-    : prevOfficialTotal;
+    : prevVerified.officialTotalQuestions;
   const officialCompletedAt = newWinsOfficial
     ? newAttempt.completedAt
-    : prevOfficialCompletedAt;
+    : prevVerified.officialCompletedAt;
 
   const bonusPointsAwarded = Math.max(prevBonus, newAttempt.bonusPointsAwarded);
 
@@ -105,7 +247,14 @@ export function mergeQuizAttempt(
   const nextBestByVersion: Record<string, LevelQuizAttemptSnapshot> = {
     ...(prevQuiz.bestByVersion ?? {}),
   };
-  if (!nextBestByVersion[prevVersionKey] && prevQuiz.score >= 0) {
+  if (
+    !nextBestByVersion[prevVersionKey] &&
+    isConsistentAttempt(
+      prevQuiz.score,
+      prevQuiz.correctCount,
+      prevQuiz.totalQuestions
+    )
+  ) {
     nextBestByVersion[prevVersionKey] = toAttemptSnapshot(prevQuiz);
   }
   const existingForTargetVer = nextBestByVersion[attemptVersionKey];
@@ -115,7 +264,14 @@ export function mergeQuizAttempt(
 
   const legacyOfficialRecord =
     prevQuiz.legacyOfficialRecord ??
-    (!prevQuiz.bankVersion && newAttempt.level >= 4 && newAttempt.bankVersion
+    (!prevQuiz.bankVersion &&
+    newAttempt.level >= 4 &&
+    newAttempt.bankVersion &&
+    isConsistentAttempt(
+      prevOfficialScore,
+      prevQuiz.correctCount,
+      prevQuiz.totalQuestions
+    )
       ? {
           correctCount: prevQuiz.correctCount,
           totalQuestions: prevQuiz.totalQuestions,
@@ -129,11 +285,11 @@ export function mergeQuizAttempt(
 
   return {
     level: newAttempt.level,
-    correctCount: officialCorrectCount,
+    correctCount: officialCorrectCount ?? newAttempt.correctCount,
     totalQuestions: officialTotalQuestions,
     score: officialScore,
     officialScore,
-    officialCorrectCount,
+    ...(officialCorrectCount !== null ? { officialCorrectCount } : {}),
     officialTotalQuestions,
     officialCompletedAt,
     bonusPointsAwarded,
@@ -156,7 +312,7 @@ export function mergeQuizAttempt(
 
 /**
  * Resolves saved quiz state for display, review & wrong-only remedial.
- * Never compares legacy pre-v2 answer indices against v2 questions.
+ * Recovers verifiable counts cleanly from `bestByVersion` or returns `null` if inconsistent.
  */
 export function resolveQuizHistory(
   level: number,
@@ -180,12 +336,7 @@ export function resolveQuizHistory(
     };
   }
 
-  const officialScore = savedResult.officialScore ?? savedResult.score;
-  const officialCorrectCount =
-    savedResult.officialCorrectCount ?? savedResult.correctCount;
-  const officialTotalQuestions =
-    savedResult.officialTotalQuestions ?? savedResult.totalQuestions;
-
+  const verifiedOfficial = resolveVerifiedOfficialCounts(savedResult);
   const isLegacyOfficialOnly =
     level >= 4 && savedResult.bankVersion !== CURRENT_QUIZ_BANK_VERSION;
 
@@ -193,15 +344,15 @@ export function resolveQuizHistory(
     return {
       isLegacyOfficialOnly: true,
       hasCrossVersionPractice: false,
-      officialScore,
-      officialCorrectCount,
-      officialTotalQuestions,
+      officialScore: verifiedOfficial.officialScore,
+      officialCorrectCount: verifiedOfficial.officialCorrectCount,
+      officialTotalQuestions: verifiedOfficial.officialTotalQuestions,
       wrongQuestionIndices: [],
       restoredOptionOrders: questions.map(() => [...DEFAULT_ORDER]),
       hasExactSavedOrderForQuestion: questions.map(() => false),
       resolvedAnswers: questions.map(() => undefined),
-      activeAttemptScore: officialScore,
-      activeAttemptCorrectCount: officialCorrectCount,
+      activeAttemptScore: verifiedOfficial.officialScore,
+      activeAttemptCorrectCount: verifiedOfficial.officialCorrectCount ?? 0,
     };
   }
 
@@ -244,9 +395,9 @@ export function resolveQuizHistory(
     hasCrossVersionPractice: Boolean(
       savedResult.isCrossVersionRetake || savedResult.legacyOfficialRecord
     ),
-    officialScore,
-    officialCorrectCount,
-    officialTotalQuestions,
+    officialScore: verifiedOfficial.officialScore,
+    officialCorrectCount: verifiedOfficial.officialCorrectCount,
+    officialTotalQuestions: verifiedOfficial.officialTotalQuestions,
     wrongQuestionIndices,
     restoredOptionOrders,
     hasExactSavedOrderForQuestion,

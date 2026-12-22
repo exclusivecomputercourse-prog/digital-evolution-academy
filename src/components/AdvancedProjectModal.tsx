@@ -138,9 +138,16 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
         milestones.length > 0 &&
         completedMilestones === milestones.length &&
         hasProof &&
-        urlValidation.valid,
+        urlValidation.valid &&
+        !progressState.captureSaveFailed &&
+        !uploadError,
     };
-  }, [milestones, progressState, urlValidation.valid]);
+  }, [
+    milestones,
+    progressState,
+    urlValidation.valid,
+    uploadError,
+  ]);
 
   if (!kit) {
     return (
@@ -194,15 +201,28 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
         ...prev,
         captureDataUrl: compressed,
         pendingLegacyCaptureUrl: undefined,
+        legacyCaptureDecision: 'accepted',
+        hasCaptureImage: true,
+        captureSaveFailed: false,
+        saveError: undefined,
       }));
     } catch (err) {
       if (selectionSeqRef.current !== seq) return;
-      onUpdateState((prev) => ({ ...prev, captureDataUrl: '' }));
-      setUploadError(
+      const errMsg =
         err instanceof Error
           ? err.message
-          : 'Gagal memproses gambar tangkapan layar.'
-      );
+          : 'Gagal memproses gambar tangkapan layar.';
+      onUpdateState((prev) => ({
+        ...prev,
+        captureDataUrl: '',
+        pendingLegacyCaptureUrl: undefined,
+        legacyCaptureDecision: 'discarded',
+        hasCaptureImage: false,
+        captureSaveFailed: true,
+        saveStatus: 'error',
+        saveError: errMsg,
+      }));
+      setUploadError(errMsg);
     } finally {
       if (selectionSeqRef.current === seq) {
         setIsProcessingImage(false);
@@ -506,7 +526,7 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
           onDrop={(e) => {
             e.preventDefault();
             const file = e.dataTransfer?.files?.[0];
-            if (file && file.type.startsWith('image/')) {
+            if (file) {
               void handleAttachFile(file);
             }
           }}
@@ -581,6 +601,12 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
                       ...prev,
                       captureDataUrl: prev.pendingLegacyCaptureUrl ?? '',
                       pendingLegacyCaptureUrl: undefined,
+                      legacyCaptureDecision: 'accepted',
+                      hasCaptureImage: Boolean(
+                        prev.pendingLegacyCaptureUrl?.trim()
+                      ),
+                      captureSaveFailed: false,
+                      saveError: undefined,
                     }))
                   }
                   className="h-7 px-3 rounded-md bg-emerald-600 text-white text-[11px] font-semibold cursor-pointer"
@@ -594,6 +620,10 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
                       ...prev,
                       captureDataUrl: '',
                       pendingLegacyCaptureUrl: undefined,
+                      legacyCaptureDecision: 'discarded',
+                      hasCaptureImage: false,
+                      captureSaveFailed: false,
+                      saveError: undefined,
                     }))
                   }
                   className="h-7 px-3 rounded-md border border-slate-300 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-[11px] font-semibold text-slate-700 dark:text-neutral-200 cursor-pointer"
@@ -614,7 +644,15 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  onUpdateState((prev) => ({ ...prev, captureDataUrl: '' }))
+                  onUpdateState((prev) => ({
+                    ...prev,
+                    captureDataUrl: '',
+                    pendingLegacyCaptureUrl: undefined,
+                    legacyCaptureDecision: 'discarded',
+                    hasCaptureImage: false,
+                    captureSaveFailed: false,
+                    saveError: undefined,
+                  }))
                 }
                 className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-red-600 cursor-pointer"
                 aria-label="Hapus gambar"
@@ -624,10 +662,31 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
             </div>
           )}
 
-          {uploadError && (
-            <p className="text-[11px] text-red-600 dark:text-red-400">
-              {uploadError}
-            </p>
+          {(uploadError || progressState.captureSaveFailed) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 dark:border-red-500/30 bg-red-50/70 dark:bg-red-950/20 px-3 py-2">
+              <p className="text-[11px] text-red-700 dark:text-red-300 font-medium">
+                {uploadError ??
+                  progressState.saveError ??
+                  'Lampiran gambar gagal diproses atau disimpan. Pilih ulang gambar.'}
+              </p>
+              {progressState.workUrl.trim().length > 0 && urlValidation.valid && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUploadError(null);
+                    onUpdateState((prev) => ({
+                      ...prev,
+                      captureSaveFailed: false,
+                      captureSaveError: undefined,
+                      saveError: undefined,
+                    }));
+                  }}
+                  className="text-[11px] font-semibold text-red-700 dark:text-red-300 underline cursor-pointer shrink-0"
+                >
+                  Pakai Tautan Saja
+                </button>
+              )}
+            </div>
           )}
         </div>
 

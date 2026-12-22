@@ -1,3 +1,5 @@
+export type LegacyCaptureDecision = 'pending' | 'accepted' | 'discarded';
+
 export interface PersistedProjectTextDraft {
   milestones: Record<string, string>;
   workUrl: string;
@@ -6,6 +8,7 @@ export interface PersistedProjectTextDraft {
   /** Monotonic revision paired strictly with capture storage to block stale images */
   expectedCaptureRevision?: number;
   hasCaptureImage?: boolean;
+  legacyCaptureDecision?: LegacyCaptureDecision;
   captureSaveFailed?: boolean;
   captureSaveError?: string;
   /** Legacy inline capture field (only present in pre-split stored objects) */
@@ -21,6 +24,7 @@ export interface ProjectDraftRuntimeState extends PersistedProjectTextDraft {
   captureDataUrl: string;
   captureRevision: number;
   pendingLegacyCaptureUrl?: string;
+  legacyCaptureDecision?: LegacyCaptureDecision;
   saveStatus: 'idle' | 'saved' | 'error';
   saveError?: string;
 }
@@ -72,9 +76,9 @@ function parseStoredCapture(raw: string | null): StoredCapturePayload | null {
 /**
  * Loads drafts for a student:
  * - Safely migrates legacy inline `captureDataUrl` (verify-after-write before cleanup).
- * - Detects transitional pre-metadata separate captures (without `hasCaptureImage` flag)
+ * - Detects transitional pre-metadata separate captures (or unconfirmed `'pending'` state)
  *   as `pendingLegacyCaptureUrl` requiring explicit student confirmation.
- * - Rejects stale capture images when `expectedCaptureRevision` does not match.
+ * - Preserves pending captures even across text/URL edits or other-project saves!
  */
 export function loadAdvancedProjectDrafts(
   studentScopeKey: string,
@@ -95,6 +99,8 @@ export function loadAdvancedProjectDrafts(
       const captureKey = getCaptureDraftStorageKey(studentScopeKey, taskKey);
       let resolvedCapture = '';
       let pendingLegacyCaptureUrl: string | undefined;
+      let legacyCaptureDecision: LegacyCaptureDecision | undefined =
+        textDraft.legacyCaptureDecision;
       let revision = textDraft.expectedCaptureRevision ?? 0;
       let saveStatus: 'idle' | 'saved' | 'error' = textDraft.savedAt
         ? 'saved'
@@ -119,6 +125,7 @@ export function loadAdvancedProjectDrafts(
           ) {
             resolvedCapture = verifyBack.dataUrl;
             revision = targetRev;
+            legacyCaptureDecision = 'accepted';
             parsed[taskKey] = {
               milestones: textDraft.milestones ?? {},
               workUrl: textDraft.workUrl ?? '',
@@ -126,6 +133,7 @@ export function loadAdvancedProjectDrafts(
               savedAt: textDraft.savedAt,
               expectedCaptureRevision: targetRev,
               hasCaptureImage: true,
+              legacyCaptureDecision: 'accepted',
               captureSaveFailed: false,
             };
             migratedAnyLegacy = true;
@@ -147,6 +155,29 @@ export function loadAdvancedProjectDrafts(
         saveError =
           textDraft.captureSaveError ??
           'Gambar pada draf terakhir gagal disimpan karena kuota penuh. Pilih ulang gambar sebelum mengirim.';
+      } else if (
+        textDraft.legacyCaptureDecision === 'pending' ||
+        (textDraft.hasCaptureImage === undefined &&
+          textDraft.legacyCaptureDecision !== 'discarded' &&
+          Boolean(textDraft.savedAt))
+      ) {
+        // Pending transitional format OR saved text while waiting confirmation
+        let capPayload: StoredCapturePayload | null = null;
+        try {
+          capPayload = parseStoredCapture(store.getItem(captureKey));
+        } catch {
+          capPayload = null;
+        }
+        if (capPayload && capPayload.dataUrl.trim()) {
+          pendingLegacyCaptureUrl = capPayload.dataUrl;
+          legacyCaptureDecision = 'pending';
+          resolvedCapture = '';
+          saveStatus = 'error';
+          saveError =
+            'Ditemukan gambar draf format peralihan — pilih "Gunakan Gambar Ini" atau "Buang Gambar Lama" sebelum mengirim.';
+        } else {
+          legacyCaptureDecision = 'discarded';
+        }
       } else if (textDraft.hasCaptureImage === true) {
         let capPayload: StoredCapturePayload | null = null;
         try {
@@ -161,32 +192,15 @@ export function loadAdvancedProjectDrafts(
             capPayload.revision === textDraft.expectedCaptureRevision)
         ) {
           resolvedCapture = capPayload.dataUrl;
+          legacyCaptureDecision = textDraft.legacyCaptureDecision ?? 'accepted';
         } else {
           resolvedCapture = '';
           saveStatus = 'error';
           saveError =
             'Gambar draf tidak cocok dengan revisi teks terbaru atau hilang. Pilih ulang gambar sebelum mengirim.';
         }
-      } else if (
-        textDraft.hasCaptureImage === undefined &&
-        Boolean(textDraft.savedAt)
-      ) {
-        // Transitional format: savedAt present, hasCaptureImage metadata absent
-        let capPayload: StoredCapturePayload | null = null;
-        try {
-          capPayload = parseStoredCapture(store.getItem(captureKey));
-        } catch {
-          capPayload = null;
-        }
-        if (capPayload && capPayload.dataUrl.trim()) {
-          pendingLegacyCaptureUrl = capPayload.dataUrl;
-          resolvedCapture = '';
-          saveStatus = 'error';
-          saveError =
-            'Ditemukan gambar draf format peralihan — pilih "Gunakan Gambar Ini" atau unggah ulang sebelum mengirim.';
-        }
       }
-      // Note: When hasCaptureImage === false explicitly (intentionally deleted), leave capture empty without probing captureKey.
+      // When hasCaptureImage === false / legacyCaptureDecision === 'discarded', leave capture empty without probing captureKey.
 
       hydrated[taskKey] = {
         milestones: textDraft.milestones ?? {},
@@ -195,6 +209,7 @@ export function loadAdvancedProjectDrafts(
         savedAt: saveStatus === 'saved' ? textDraft.savedAt : undefined,
         expectedCaptureRevision: revision,
         hasCaptureImage: Boolean(resolvedCapture),
+        ...(legacyCaptureDecision ? { legacyCaptureDecision } : {}),
         captureSaveFailed:
           saveStatus === 'error' && Boolean(textDraft.captureSaveFailed),
         captureDataUrl: resolvedCapture,
@@ -245,10 +260,16 @@ export function persistAdvancedProjectDraft(params: {
   );
   const prevImg = prevDraft?.captureDataUrl ?? '';
   const nextImg = nextDraft.captureDataUrl ?? '';
+  const isPendingConfirmation =
+    nextDraft.legacyCaptureDecision === 'pending' &&
+    Boolean(nextDraft.pendingLegacyCaptureUrl?.trim()) &&
+    nextImg.trim().length === 0;
+
   const imageChanged =
-    nextImg !== prevImg ||
-    Boolean(prevDraft?.captureSaveFailed) ||
-    (nextImg.trim().length > 0 && currentRev === 0);
+    !isPendingConfirmation &&
+    (nextImg !== prevImg ||
+      Boolean(prevDraft?.captureSaveFailed) ||
+      (nextImg.trim().length > 0 && currentRev === 0));
   const nextRev = imageChanged ? currentRev + 1 : currentRev;
 
   if (!store) {
@@ -263,7 +284,7 @@ export function persistAdvancedProjectDraft(params: {
   const textKey = getTextDraftStorageKey(studentScopeKey);
   const captureKey = getCaptureDraftStorageKey(studentScopeKey, taskKey);
 
-  // Always preserve latest on-disk metadata for OTHER projects so saving Project B never downgrades Project A!
+  // Preserve latest on-disk metadata for OTHER projects so saving Project B never downgrades Project A
   let existingDiskMap: Record<string, PersistedProjectTextDraft> = {};
   try {
     const existingRaw = store.getItem(textKey);
@@ -284,7 +305,6 @@ export function persistAdvancedProjectDraft(params: {
       ...existingDiskMap,
     };
 
-    // Include any in-memory entries not yet on disk without overwriting newer disk metadata
     for (const [k, v] of Object.entries(allDrafts)) {
       if (k === taskKey || textPayload[k]) continue;
       const rev = Math.max(
@@ -297,23 +317,46 @@ export function persistAdvancedProjectDraft(params: {
         editedAt: v.editedAt,
         savedAt: v.savedAt,
         expectedCaptureRevision: rev,
-        hasCaptureImage:
-          v.hasCaptureImage ?? v.captureDataUrl.trim().length > 0,
+        ...(v.legacyCaptureDecision
+          ? { legacyCaptureDecision: v.legacyCaptureDecision }
+          : {}),
+        ...(v.legacyCaptureDecision !== 'pending'
+          ? {
+              hasCaptureImage:
+                v.hasCaptureImage ?? v.captureDataUrl.trim().length > 0,
+            }
+          : {}),
         captureSaveFailed: v.captureSaveFailed,
         ...(v.captureSaveError ? { captureSaveError: v.captureSaveError } : {}),
       };
     }
 
-    textPayload[taskKey] = {
-      milestones: nextDraft.milestones,
-      workUrl: nextDraft.workUrl,
-      editedAt: nextDraft.editedAt,
-      savedAt: captureFailed ? undefined : nowIso,
-      expectedCaptureRevision: nextRev,
-      hasCaptureImage: !captureFailed && nextImg.trim().length > 0,
-      captureSaveFailed: captureFailed,
-      ...(captureErrorMsg ? { captureSaveError: captureErrorMsg } : {}),
-    };
+    if (isPendingConfirmation) {
+      // Save text/URL edits cleanly while preserving pending candidate state intact!
+      textPayload[taskKey] = {
+        milestones: nextDraft.milestones,
+        workUrl: nextDraft.workUrl,
+        editedAt: nextDraft.editedAt,
+        savedAt: nowIso,
+        expectedCaptureRevision: nextRev,
+        legacyCaptureDecision: 'pending',
+        captureSaveFailed: false,
+      };
+    } else {
+      textPayload[taskKey] = {
+        milestones: nextDraft.milestones,
+        workUrl: nextDraft.workUrl,
+        editedAt: nextDraft.editedAt,
+        savedAt: captureFailed ? undefined : nowIso,
+        expectedCaptureRevision: nextRev,
+        hasCaptureImage: !captureFailed && nextImg.trim().length > 0,
+        legacyCaptureDecision:
+          nextDraft.legacyCaptureDecision ??
+          (nextImg.trim().length > 0 ? 'accepted' : 'discarded'),
+        captureSaveFailed: captureFailed,
+        ...(captureErrorMsg ? { captureSaveError: captureErrorMsg } : {}),
+      };
+    }
 
     return textPayload;
   };
@@ -329,7 +372,12 @@ export function persistAdvancedProjectDraft(params: {
     return { ok: false, captureRevision: nextRev, errorMessage: msg };
   }
 
-  // 2. Write or remove paired revision capture payload atomically with stale-image cleanup
+  // When candidate is still awaiting decision ('pending'), NEVER delete or overwrite captureKey!
+  if (isPendingConfirmation) {
+    return { ok: true, savedAt: nowIso, captureRevision: nextRev };
+  }
+
+  // 2. Write or remove paired revision capture payload cleanly
   if (nextImg.trim()) {
     try {
       const payload: StoredCapturePayload = {
@@ -341,7 +389,7 @@ export function persistAdvancedProjectDraft(params: {
       try {
         store.removeItem(captureKey);
       } catch {
-        // Best-effort cleanup; text metadata marks captureSaveFailed: true below
+        // Best-effort cleanup
       }
       const capErr =
         err instanceof Error && /quota/i.test(`${err.name} ${err.message}`)

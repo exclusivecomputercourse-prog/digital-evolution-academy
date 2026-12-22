@@ -168,6 +168,43 @@ function formatClockTime(iso?: string): string {
   }
 }
 
+function getFailedCaptureStorageKey(scope: string): string {
+  return `ids_lab_failed_captures_v1:${scope}`;
+}
+
+function loadFailedCaptureErrors(scope: string): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(getFailedCaptureStorageKey(scope));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, string>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveFailedCaptureErrors(
+  scope: string,
+  map: Record<string, string>
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (Object.keys(map).length === 0) {
+      window.localStorage.removeItem(getFailedCaptureStorageKey(scope));
+    } else {
+      window.localStorage.setItem(
+        getFailedCaptureStorageKey(scope),
+        JSON.stringify(map)
+      );
+    }
+  } catch {
+    // Ignore storage failures; in-memory lock still protects the active session
+  }
+}
+
 export const DashboardView: React.FC<DashboardViewProps> = ({
   user,
   currentStudent,
@@ -206,9 +243,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [localGraduatedLevels, setLocalGraduatedLevels] = useState<number[]>(
     []
   );
+  const advStudentScope = currentStudent?.id ?? user.id ?? 'guest';
   const [captureDrafts, setCaptureDrafts] = useState<Record<string, string>>(
     {}
   );
+  const [captureFailedErrors, setCaptureFailedErrors] = useState<
+    Record<string, string>
+  >(() => loadFailedCaptureErrors(advStudentScope));
   const [uploadingTaskKeys, setUploadingTaskKeys] = useState<
     Record<string, boolean>
   >({});
@@ -216,6 +257,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     Record<string, boolean>
   >({});
   const captureSelectionSeqRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    setCaptureFailedErrors(loadFailedCaptureErrors(advStudentScope));
+  }, [advStudentScope]);
+
+  const setFailedCaptureForTask = (
+    taskKey: string,
+    errorMessage: string | null
+  ) => {
+    setCaptureFailedErrors((prev) => {
+      const next = { ...prev };
+      if (errorMessage) {
+        next[taskKey] = errorMessage;
+      } else {
+        delete next[taskKey];
+      }
+      saveFailedCaptureErrors(advStudentScope, next);
+      return next;
+    });
+  };
   const [submissionNotices, setSubmissionNotices] = useState<
     Record<string, string>
   >({});
@@ -336,7 +397,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     projectBrief: string;
     deliverables: string[];
   } | null>(null);
-  const advStudentScope = currentStudent?.id ?? user.id ?? 'guest';
   const [advancedProjectProgressByTask, setAdvancedProjectProgressByTask] =
     useState<Record<string, AdvancedProjectProgressState>>(() =>
       loadAdvancedProjectDrafts(advStudentScope)
@@ -563,12 +623,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       lockMessage,
       isCompletedInactive = false,
     } = params;
-    const captureValue =
-      captureDrafts[taskKey] ?? submission?.captureDataUrl ?? '';
+    const failedReplacementError = captureFailedErrors[taskKey];
+    const isFailedReplacement = Boolean(failedReplacementError);
+    const captureValue = isFailedReplacement
+      ? ''
+      : captureDrafts[taskKey] ?? submission?.captureDataUrl ?? '';
     const isUploading = Boolean(uploadingTaskKeys[taskKey]);
     const isProcessingCapture = Boolean(processingCaptureTaskKeys[taskKey]);
     const taskNotice = submissionNotices[taskKey];
-    const taskError = submissionErrors[taskKey];
+    const taskError = isFailedReplacement ? undefined : submissionErrors[taskKey];
 
     const attachBlob = async (fileOrBlob: File | Blob) => {
       if (isLocked) return;
@@ -584,27 +647,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         const compressed = await compressTaskCapture(fileOrBlob);
         if (captureSelectionSeqRef.current[taskKey] !== seq) return;
         setCaptureDrafts((prev) => ({ ...prev, [taskKey]: compressed }));
+        setFailedCaptureForTask(taskKey, null);
         setProcessingCaptureTaskKeys((prev) => ({
           ...prev,
           [taskKey]: false,
         }));
       } catch (err) {
         if (captureSelectionSeqRef.current[taskKey] !== seq) return;
+        const errMsg =
+          err instanceof Error
+            ? err.message
+            : 'Gagal memproses gambar capture. Pilih ulang gambar.';
         setCaptureDrafts((prev) => {
           const next = { ...prev };
           delete next[taskKey];
           return next;
         });
+        setFailedCaptureForTask(taskKey, errMsg);
         setProcessingCaptureTaskKeys((prev) => ({
           ...prev,
           [taskKey]: false,
         }));
         setSubmissionErrors((prev) => ({
           ...prev,
-          [taskKey]:
-            err instanceof Error
-              ? err.message
-              : 'Gagal memproses gambar capture. Pilih ulang gambar.',
+          [taskKey]: errMsg,
         }));
       }
     };
@@ -628,7 +694,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
 
     const handleSend = async () => {
-      if (isLocked || processingCaptureTaskKeys[taskKey] || isUploading) {
+      if (
+        isLocked ||
+        processingCaptureTaskKeys[taskKey] ||
+        isUploading ||
+        isFailedReplacement
+      ) {
         return;
       }
       if (!captureValue) {
@@ -754,13 +825,65 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             onDrop={(e) => {
               e.preventDefault();
               const file = e.dataTransfer?.files?.[0];
-              if (file && file.type.startsWith('image/')) {
+              if (file) {
                 attachBlob(file);
               }
             }}
             className="flex-1 rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-white dark:bg-[#1E1F20] p-3 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C] transition-colors"
           >
-            {captureValue ? (
+            {isFailedReplacement ? (
+              <div className="space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="text-xs font-semibold text-[#C81E1E] dark:text-[#FCA5A5] flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>Penggantian Gambar Gagal — Pengiriman Dikunci</span>
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-neutral-300">
+                      {failedReplacementError}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {submission?.captureDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFailedCaptureForTask(taskKey, null);
+                          setSubmissionErrors((prev) => {
+                            const next = { ...prev };
+                            delete next[taskKey];
+                            return next;
+                          });
+                        }}
+                        className="h-8 px-2.5 rounded-lg border border-amber-300 dark:border-[#E5B94C]/40 bg-amber-50 dark:bg-amber-950/30 text-[11px] font-semibold text-amber-800 dark:text-[#FCD34D] hover:bg-amber-100 cursor-pointer"
+                      >
+                        Gunakan Bukti Sebelumnya
+                      </button>
+                    )}
+                    <label className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#131314] hover:border-slate-300 text-[11px] font-semibold text-slate-600 dark:text-neutral-300 inline-flex items-center gap-1 cursor-pointer">
+                      <ImagePlus className="w-3 h-3" />
+                      <span>Pilih Gambar Baru</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) attachBlob(file);
+                          e.currentTarget.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+                {submission?.captureDataUrl && (
+                  <p className="text-[10.5px] text-slate-400 dark:text-neutral-500">
+                    Bukti lama tersimpan hanya sebagai riwayat dan tidak akan terkirim ulang tanpa konfirmasi Anda.
+                  </p>
+                )}
+              </div>
+            ) : captureValue ? (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <img
@@ -846,7 +969,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <button
             type="button"
-            disabled={isUploading || isProcessingCapture}
+            disabled={isUploading || isProcessingCapture || isFailedReplacement}
             onClick={handleSend}
             className="h-10 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white/[0.14] dark:hover:bg-white/[0.22] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60 disabled:cursor-not-allowed"
           >
