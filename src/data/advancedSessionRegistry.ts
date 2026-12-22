@@ -6,6 +6,7 @@ export interface SessionRuleTemplate {
   snippetTitle: string;
   snippet: string;
   check: string;
+  secondCheck?: string;
 }
 
 /**
@@ -158,15 +159,38 @@ const TEMPLATES = {
     snippet: 'No\tKlaim Output AI\tSel / Sumber Asli Pembanding\tStatus (Sesuai / Keliru)\tKoreksi Final',
     check: 'Minimal 3 klaim (termasuk minimal 1 kesalahan yang sengaja/berhasil ditemukan) dikoreksi berbasis bukti sumber.',
   },
-  l5PrivacyPhishing: {
-    focusTag: 'Keamanan Data Zero-PII, Phishing & Etika AI',
+  l5PrivacyZeroPii: {
+    focusTag: 'SOP Keamanan Data Pribadi (Zero-PII)',
     appUrl: 'https://docs.google.com/document/',
-    appLabel: 'Buka SOP Keamanan & Forensik',
+    appLabel: 'Buka SOP Zero-PII Docs',
     extraStep:
-      'Anonimisasi data sensitif (NIK, nama lengkap klien, nomor HP, sandi) sebelum mem-prompt, serta lakukan forensik 5 contoh pesan phishing/deepfake & deklarasi atribusi AI.',
-    snippetTitle: 'Aturan Anonimisasi & Atribusi AI',
-    snippet: 'Nama -> ID Samaran (CLN-01) | Alamat/HP -> [DIHAPUS] | Cantumkan sumber rujukan data & alat bantu AI',
-    check: 'Zero data pribadi sensitif di prompt dan tiap contoh penipuan disertai indikator red-flag yang tepat.',
+      'Susun SOP penyamaran data sensitif (NIK, nama lengkap klien, nomor HP, alamat, sandi) menjadi ID samaran sebelum berdiskusi dengan layanan AI.',
+    snippetTitle: 'Aturan Anonimisasi Prompt Zero-PII',
+    snippet: 'Nama Asli -> ID Samaran (CLN-01) | Alamat/HP -> [DIHAPUS] | Kata Sandi/NIK -> DILARANG MASUK PROMPT',
+    check: 'SOP memuat daftar data pribadi yang dilarang diunggah ke AI beserta contoh penyamaran ID/kolom aman.',
+    secondCheck: 'Menyertakan bukti prompt uji aman bebas identitas pribadi nyata (Zero-PII).',
+  },
+  l5PhishingForensics: {
+    focusTag: 'Forensik Phishing, Scam & Deepfake',
+    appUrl: 'https://docs.google.com/document/',
+    appLabel: 'Buka Lembar Forensik Phishing',
+    extraStep:
+      'Periksa 5 contoh pesan chat/email mencurigakan atau klaim deepfake, tandai red-flag pengirim/tautan palsu, dan tulis prosedur verifikasi keluar jalur.',
+    snippetTitle: 'Checklist Forensik 5 Pesan Mencurigakan',
+    snippet: 'No | Jenis Pesan | Red Flag Pengirim/Link | Tindakan Verifikasi Resmi Terpisah',
+    check: 'Analisis forensik 5 contoh pesan mencurigakan mencantumkan indikator red-flag dan langkah verifikasi keluar jalur.',
+    secondCheck: 'Setiap kasus memberi solusi konfirmasi lewat saluran resmi terpisah tanpa mengklik link asing.',
+  },
+  l5CopyrightAttribution: {
+    focusTag: 'Hak Cipta Digital, Lisensi Aset & Atribusi AI',
+    appUrl: 'https://docs.google.com/document/',
+    appLabel: 'Buka Lembar Deklarasi Etika AI',
+    extraStep:
+      'Buat deklarasi etika & atribusi karya yang memetakan setiap aset visual/data, sumber rujukan asli, status lisensi (CC0/berizin/buatan sendiri), serta bagian mana yang dibantu AI.',
+    snippetTitle: 'Tabel Pemetaan Aset, Lisensi & Kontribusi AI (P70)',
+    snippet: 'Nama Aset/Data\tSumber Asli\tStatus Lisensi\tBagian Dibantu AI\tKurasi Manusia',
+    check: 'Deklarasi etika mencantumkan sumber rujukan data, status lisensi aset gambar/media, dan bagian mana yang dibantu AI.',
+    secondCheck: 'Seluruh kutipan data & aset berlisensi mencantumkan atribusi pemilik asli secara eksplisit tanpa klaim palsu.',
   },
   l5FewShotCot: {
     focusTag: 'Prompting Lanjutan · Few-Shot & Chain of Thought',
@@ -336,7 +360,7 @@ const TEMPLATES = {
     check: 'Time-driven trigger aktif dan simulasi eksekusi menghasilkan rekap ringkas akurat.',
   },
   l8ErrorAuditBatch: {
-    focusTag: 'Fail-Safe try/catch, Stage Log & Simulasi Beban',
+    focusTag: 'Fail-Safe try/catch, Stage Log & Kuota Cloud',
     appUrl: 'https://script.google.com/',
     appLabel: 'Uji Fail-Safe & Batch Apps Script',
     extraStep:
@@ -345,6 +369,18 @@ const TEMPLATES = {
     snippet:
       '1. Baca batch via getValues() | 2. Cek stage: PDF_READY vs EMAIL_SENT | 3. try { ... } catch (err) { logSheet.appendRow([new Date(), reqId, "ERROR", err.message]); }',
     check: 'Uji kegagalan di tengah & eksekusi ulang berjalan mulus tanpa menduplikasi dokumen PDF atau email.',
+    secondCheck: 'Tab Log_Otomasi mencatat timestamp, Request ID, stage status, dan alasan error per baris.',
+  },
+  l8LoadTest: {
+    focusTag: 'Uji Beban (Simulation Run) & Rekonsiliasi Keluaran',
+    appUrl: 'https://script.google.com/',
+    appLabel: 'Jalankan Uji Beban Apps Script',
+    extraStep:
+      'Jalankan simulasi batch penuh (min. 20–50 permintaan uji), catat jumlah total permintaan, durasi eksekusi (detik), sukses/gagal, serta buktikan jumlah keluaran PDF/email unik cocok 1:1 dengan baris valid.',
+    snippetTitle: 'Tabel Laporan Uji Beban & Rekonsiliasi (P111)',
+    snippet: 'Total Permintaan | Durasi (Detik) | Jumlah Sukses | Gagal | Duplikat (Harus 0) | Total PDF/Email Unik Keluar',
+    check: 'Laporan uji beban mencantumkan jumlah total permintaan uji, durasi eksekusi, sukses, gagal, 0 duplikat, serta rekonsiliasi jumlah keluaran unik.',
+    secondCheck: 'Jumlah PDF & email terkirim unik cocok 100% dengan baris valid pada sheet sumber tanpa melebihi batas kuota cloud.',
   },
 
   // === LEVEL 9 (P113–P128) ===
@@ -379,14 +415,26 @@ const TEMPLATES = {
     check: 'Perubahan stok/transaksi tercatat persis sekali di database dan total hitungan cocok manual.',
   },
   l9SitSecurityGuide: {
-    focusTag: 'System Integration Test (SIT), Keamanan Input & User Guide',
+    focusTag: 'System Integration Test (SIT) & Keamanan Input',
     appUrl: 'https://docs.google.com/document/',
-    appLabel: 'Susun Laporan SIT & User Guide',
+    appLabel: 'Susun Laporan SIT L9',
     extraStep:
-      'Jalankan skenario uji berat (2 transaksi berebut stok terakhir, pembatalan, FK tak dikenal, klik Simpan berulang cepat, input "=" formula injection), sertakan snapshot sebelum-sesudah + User Guide bergambar.',
+      'Jalankan skenario uji berat (2 transaksi berebut stok terakhir, pembatalan, FK tak dikenal, klik Simpan berulang cepat, input "=" formula injection), lalu sertakan bukti snapshot database sebelum-sesudah.',
     snippetTitle: 'Skenario Uji SIT & Sanitasi Input L9',
     snippet: 'SIT-01 Rebut Stok Terakhir | SIT-02 Pembatalan | SIT-03 FK Tidak Ada | SIT-04 Double Submit Lock | SIT-05 Tolak Input "="',
-    check: 'Stok akhir tidak pernah negatif, klik berulang hanya mencatat 1 transaksi sah, dan User Guide siap dipakai orang baru.',
+    check: 'Stok akhir tidak pernah negatif dan klik berulang hanya mencatat 1 transaksi sah.',
+    secondCheck: 'Menyertakan bukti snapshot Master & Transaksi sebelum dan sesudah pengujian SIT.',
+  },
+  l9UserGuide: {
+    focusTag: 'Panduan Pengoperasian Aplikasi (User Guide PDF)',
+    appUrl: 'https://docs.google.com/document/',
+    appLabel: 'Buat User Guide PDF 3 Halaman',
+    extraStep:
+      'Susun Panduan Pengguna berbentuk PDF minimal 3 halaman lengkap dengan screenshot berpanah tiap alur klik utama, lalu uji langsung 1 pengguna baru menyelesaikan transaksi menggunakan panduan ini tanpa arahan lisan.',
+    snippetTitle: 'Kerangka User Guide PDF 3 Halaman (P127)',
+    snippet: 'Hal 1: Login & Gambaran Umum | Hal 2: Screenshot Berpanah Alur Input/Simpan | Hal 3: FAQ Error & Catatan Uji Pengguna Baru Tanpa Bantuan',
+    check: 'Panduan Pengguna berbentuk PDF minimal 3 halaman bergambar berpanah langkah klik tiap alur tugas utama.',
+    secondCheck: 'Terdapat catatan hasil uji 1 pengguna baru yang berhasil menyelesaikan tugas memakai panduan tersebut tanpa bantuan lisan.',
   },
 
   // === LEVEL 10 (P129–P144) ===
@@ -498,10 +546,10 @@ export const SESSION_RULE_BY_CODE: Record<string, SessionRuleTemplate> = {
   'L5-P64': TEMPLATES.l5DocsSummary,
   'L5-P65': TEMPLATES.l5DocsSummary,
   'L5-P66': TEMPLATES.l5HallucinationAudit,
-  'L5-P67': TEMPLATES.l5PrivacyPhishing,
+  'L5-P67': TEMPLATES.l5PrivacyZeroPii,
   'L5-P68': TEMPLATES.l5FewShotCot,
-  'L5-P69': TEMPLATES.l5PrivacyPhishing,
-  'L5-P70': TEMPLATES.l5PrivacyPhishing,
+  'L5-P69': TEMPLATES.l5PhishingForensics,
+  'L5-P70': TEMPLATES.l5CopyrightAttribution,
   'L5-P71': TEMPLATES.l5HandbookEval,
   'L5-P72': TEMPLATES.l5HandbookEval,
 
@@ -548,7 +596,7 @@ export const SESSION_RULE_BY_CODE: Record<string, SessionRuleTemplate> = {
   'L8-P108': TEMPLATES.l8TriggerFlow,
   'L8-P109': TEMPLATES.l8ErrorAuditBatch,
   'L8-P110': TEMPLATES.l8ErrorAuditBatch,
-  'L8-P111': TEMPLATES.l8ErrorAuditBatch,
+  'L8-P111': TEMPLATES.l8LoadTest,
   'L8-P112': TEMPLATES.l8ErrorAuditBatch,
 
   // Level 9 (16 sesi)
@@ -566,7 +614,7 @@ export const SESSION_RULE_BY_CODE: Record<string, SessionRuleTemplate> = {
   'L9-P124': TEMPLATES.l9CrudApps,
   'L9-P125': TEMPLATES.l9SitSecurityGuide,
   'L9-P126': TEMPLATES.l9SitSecurityGuide,
-  'L9-P127': TEMPLATES.l9SitSecurityGuide,
+  'L9-P127': TEMPLATES.l9UserGuide,
   'L9-P128': TEMPLATES.l9SitSecurityGuide,
 
   // Level 10 (16 sesi)

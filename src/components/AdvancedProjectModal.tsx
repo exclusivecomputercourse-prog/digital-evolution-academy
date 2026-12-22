@@ -43,17 +43,19 @@ function validateProjectUrl(raw: string): {
   if (!trimmed) return { valid: true };
   try {
     const parsed = new URL(trimmed);
-    const isLocalHttp =
+    const isDevLocal =
+      typeof import.meta !== 'undefined' &&
+      Boolean(import.meta.env?.DEV) &&
       parsed.protocol === 'http:' &&
       (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
-    if (parsed.protocol !== 'https:' && !isLocalHttp) {
+    if (parsed.protocol !== 'https:' && !isDevLocal) {
       return {
         valid: false,
         error:
-          'Wajib gunakan tautan aman https:// (contoh: https://docs.google.com/...).',
+          'Wajib gunakan tautan publik aman https:// agar dapat dibuka Mentor dari perangkat lain.',
       };
     }
-    if (!isLocalHttp && !parsed.hostname.includes('.')) {
+    if (!isDevLocal && !parsed.hostname.includes('.')) {
       return {
         valid: false,
         error: 'Domain tautan belum lengkap (contoh: https://docs.google.com/...).',

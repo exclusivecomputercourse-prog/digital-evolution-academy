@@ -390,11 +390,23 @@ export interface QuizQuestion {
   explanation: string;
 }
 
+export interface LevelQuizAttemptSnapshot {
+  correctCount: number;
+  totalQuestions: number;
+  score: number; // 0..100
+  completedAt: string;
+  bankVersion?: string;
+  questionIds?: string[];
+  answers?: number[];
+  selectedByQuestionId?: Record<string, number>;
+  optionOrderByQuestionId?: Record<string, number[]>;
+}
+
 export interface LevelQuizResult {
   level: number;
   correctCount: number;
   totalQuestions: number;
-  score: number; // 0..100
+  score: number; // Official level score (0..100), preserved across bank upgrades
   bonusPointsAwarded: number;
   answers: number[];
   completedAt: string;
@@ -402,11 +414,17 @@ export interface LevelQuizResult {
   questionIds?: string[];
   selectedByQuestionId?: Record<string, number>;
   optionOrderByQuestionId?: Record<string, number[]>;
-  latestAttempt?: {
+  officialScore?: number;
+  isCrossVersionRetake?: boolean;
+  legacyOfficialRecord?: {
     correctCount: number;
+    totalQuestions: number;
     score: number;
+    bonusPointsAwarded: number;
     completedAt: string;
   };
+  bestByVersion?: Record<string, LevelQuizAttemptSnapshot>;
+  latestAttempt?: LevelQuizAttemptSnapshot;
 }
 
 export type LearningMode = 'online' | 'offline';

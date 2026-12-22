@@ -73,6 +73,7 @@ import {
   loadAdvancedProjectDrafts,
   persistAdvancedProjectDraft,
 } from '../utils/projectDraftStorage';
+import { mergeQuizAttempt } from '../utils/quizHistory';
 import {
   L0ProjectModal,
   L0ProjectProgressState,
@@ -1879,10 +1880,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       } else {
                         setLocalQuizResults((prev) => ({
                           ...prev,
-                          [result.level]: result,
+                          [result.level]: mergeQuizAttempt(
+                            prev[result.level],
+                            result
+                          ),
                         }));
                       }
-                      if (allStepsDone && result.score >= QUIZ_PASSING_SCORE) {
+                      const prevOfficial =
+                        currentStudent?.quizResults?.[result.level]?.score ??
+                        localQuizResults[result.level]?.score ??
+                        0;
+                      const highestScore = Math.max(prevOfficial, result.score);
+                      if (allStepsDone && highestScore >= QUIZ_PASSING_SCORE) {
                         window.setTimeout(() => {
                           document
                             .getElementById(
@@ -2863,6 +2872,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 studentScopeKey: advStudentScope,
                 taskKey: activeAdvancedProjectTask.taskKey,
                 allDrafts: prev,
+                prevDraft: cur,
                 nextDraft: nextCandidate,
               });
               return {
@@ -2870,12 +2880,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 [activeAdvancedProjectTask.taskKey]: res.ok
                   ? {
                       ...nextCandidate,
+                      captureRevision: res.captureRevision,
+                      hasCaptureImage:
+                        nextCandidate.captureDataUrl.trim().length > 0,
+                      captureSaveFailed: false,
                       savedAt: res.savedAt,
                       saveStatus: 'saved',
                       saveError: undefined,
                     }
                   : {
                       ...nextCandidate,
+                      captureRevision: res.captureRevision,
+                      captureSaveFailed: res.partialTextSaved,
                       saveStatus: 'error',
                       saveError: res.errorMessage,
                     },
@@ -2891,6 +2907,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 studentScopeKey: advStudentScope,
                 taskKey: activeAdvancedProjectTask.taskKey,
                 allDrafts: prev,
+                prevDraft: cur,
                 nextDraft: cur,
               });
               return {
@@ -2898,12 +2915,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 [activeAdvancedProjectTask.taskKey]: res.ok
                   ? {
                       ...cur,
+                      captureRevision: res.captureRevision,
+                      hasCaptureImage: cur.captureDataUrl.trim().length > 0,
+                      captureSaveFailed: false,
                       savedAt: res.savedAt,
                       saveStatus: 'saved',
                       saveError: undefined,
                     }
                   : {
                       ...cur,
+                      captureRevision: res.captureRevision,
+                      captureSaveFailed: res.partialTextSaved,
                       saveStatus: 'error',
                       saveError: res.errorMessage,
                     },

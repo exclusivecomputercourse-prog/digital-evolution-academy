@@ -74,6 +74,7 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
     savedResult
   );
   const [showReview, setShowReview] = useState<boolean>(false);
+  const [reviewAttemptMode, setReviewAttemptMode] = useState<'best' | 'latest'>('latest');
 
   // Sync cleanly when user switches viewed level
   useEffect(() => {
@@ -86,6 +87,7 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
     setQuizError(null);
     setLatestResult(savedResult);
     setShowReview(false);
+    setReviewAttemptMode('latest');
   }, [level, questions, savedResult]);
 
   if (questions.length === 0) return null;
@@ -116,8 +118,13 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
 
   const handleRetryWrongOnly = () => {
     if (isLocked || !displayResult) return;
-    const historyCheck = resolveQuizHistory(level, questions, displayResult);
-    if (historyCheck.isLegacyCrossVersion) {
+    const historyCheck = resolveQuizHistory(
+      level,
+      questions,
+      displayResult,
+      reviewAttemptMode
+    );
+    if (historyCheck.isLegacyOfficialOnly) {
       handleStartQuiz();
       return;
     }
@@ -192,30 +199,44 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
       optionOrderByQuestionId,
       latestAttempt: {
         correctCount,
+        totalQuestions: questions.length,
         score,
         completedAt,
+        bankVersion: CURRENT_QUIZ_BANK_VERSION,
+        questionIds,
+        answers: numericAnswers,
+        selectedByQuestionId,
+        optionOrderByQuestionId,
       },
     };
 
     setLatestResult(result);
     setMode('result');
     setShowReview(false);
+    setReviewAttemptMode('latest');
     onCompleteQuiz(result);
   };
 
-  const displayResult = latestResult ?? savedResult;
+  const displayResult = savedResult && latestResult
+    ? savedResult.completedAt >= latestResult.completedAt ||
+      (savedResult.latestAttempt?.completedAt ?? '') >= latestResult.completedAt
+      ? savedResult
+      : latestResult
+    : savedResult ?? latestResult;
   const resolvedHistory = useMemo(
-    () => resolveQuizHistory(level, questions, displayResult),
-    [level, questions, displayResult]
+    () =>
+      resolveQuizHistory(level, questions, displayResult, reviewAttemptMode),
+    [level, questions, displayResult, reviewAttemptMode]
   );
   const wrongQuestionIndices = resolvedHistory.wrongQuestionIndices;
+  const displayOfficialScore = resolvedHistory.officialScore;
   const evalBadge =
-    displayResult && displayResult.score >= 85
+    displayResult && displayOfficialScore >= 85
       ? {
           label: 'Sangat Paham Materi',
           cls: 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30',
         }
-      : displayResult && displayResult.score >= QUIZ_PASSING_SCORE
+      : displayResult && displayOfficialScore >= QUIZ_PASSING_SCORE
         ? {
             label: 'Paham · Lulus Evaluasi',
             cls: 'bg-amber-50 dark:bg-amber-950/35 text-[#B45309] dark:text-[#E5B94C] border-amber-200/80 dark:border-[#E5B94C]/30',
@@ -491,14 +512,14 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-3.5">
                   <p className="text-[11px] text-slate-400 dark:text-neutral-500">
-                    Skor Kuis Terbaik
+                    Skor Resmi Level
                   </p>
                   <p className="mt-0.5 text-2xl font-bold font-mono tabular-nums text-[#C81E1E] dark:text-[#E5B94C]">
-                    {displayResult.score}%
+                    {displayOfficialScore}%
                   </p>
                   {displayResult.latestAttempt && (
                     <p className="mt-1 text-[10px] font-mono text-slate-500 dark:text-neutral-400">
-                      Percobaan terakhir: {displayResult.latestAttempt.score}% (
+                      Latihan terbaru: {displayResult.latestAttempt.score}% (
                       {displayResult.latestAttempt.correctCount}/
                       {displayResult.totalQuestions})
                     </p>
@@ -519,10 +540,13 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
 
                 <div className="rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-3.5">
                   <p className="text-[11px] text-slate-400 dark:text-neutral-500">
-                    Jawaban Benar
+                    {resolvedHistory.hasCrossVersionPractice
+                      ? 'Benar (Latihan Terpilih)'
+                      : 'Jawaban Benar'}
                   </p>
                   <p className="mt-0.5 text-2xl font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
-                    {displayResult.correctCount} / {displayResult.totalQuestions}
+                    {resolvedHistory.activeAttemptCorrectCount} /{' '}
+                    {displayResult.totalQuestions}
                   </p>
                 </div>
               </div>
@@ -540,7 +564,7 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
                     </button>
                   )}
 
-                  {!resolvedHistory.isLegacyCrossVersion && (
+                  {!resolvedHistory.isLegacyOfficialOnly && (
                     <button
                       type="button"
                       onClick={() => setShowReview((r) => !r)}
@@ -556,14 +580,14 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
                   )}
                 </div>
 
-                {resolvedHistory.isLegacyCrossVersion ? (
+                {resolvedHistory.isLegacyOfficialOnly ? (
                   <button
                     type="button"
                     onClick={handleStartQuiz}
                     className="h-9 px-3.5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Kerjakan Ulang Kuis Versi Terbaru</span>
+                    <span>Kerjakan Latihan Versi Terbaru</span>
                   </button>
                 ) : wrongQuestionIndices.length > 0 ? (
                   <button
@@ -578,21 +602,63 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
                     </span>
                   </button>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Semua {questions.length} Soal Sudah Benar</span>
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Semua {questions.length} Soal Versi Ini Benar</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleStartQuiz}
+                      className="h-8 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-[11px] font-semibold text-slate-600 dark:text-neutral-300 cursor-pointer"
+                    >
+                      Latihan Ulang
+                    </button>
+                  </div>
                 )}
               </div>
 
-              {resolvedHistory.isLegacyCrossVersion && (
+              {(resolvedHistory.isLegacyOfficialOnly ||
+                resolvedHistory.hasCrossVersionPractice) && (
                 <p className="text-[11px] rounded-lg bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-[#E5B94C]/30 px-3 py-2 text-amber-900 dark:text-[#FCD34D]">
-                  Riwayat ini tercatat pada bank soal versi sebelumnya. Skor resmi ({displayResult.score}%) tetap dipertahankan; ulangi kuis versi terbaru jika ingin berlatih &amp; melihat pembahasan soal terkini.
+                  Nilai resmi Anda ({displayOfficialScore}%) dari riwayat sebelumnya tetap dipertahankan.{' '}
+                  {resolvedHistory.isLegacyOfficialOnly
+                    ? 'Kerjakan kuis versi terbaru untuk berlatih & melihat pembahasan bank soal terkini.'
+                    : 'Pembahasan & remedial di bawah mengacu khusus ke percobaan bank soal versi terbaru.'}
                 </p>
               )}
+
+              {!resolvedHistory.isLegacyOfficialOnly &&
+                displayResult.bestByVersion?.[CURRENT_QUIZ_BANK_VERSION] &&
+                displayResult.latestAttempt?.bankVersion ===
+                  CURRENT_QUIZ_BANK_VERSION &&
+                displayResult.bestByVersion[CURRENT_QUIZ_BANK_VERSION].score !==
+                  displayResult.latestAttempt.score && (
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="text-slate-500 dark:text-neutral-400">
+                      Mode Pembahasan &amp; Remedial:
+                    </span>
+                    {(['latest', 'best'] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setReviewAttemptMode(m)}
+                        className={`px-2.5 py-1 rounded-md font-semibold border cursor-pointer ${
+                          reviewAttemptMode === m
+                            ? 'bg-slate-800 dark:bg-white text-white dark:text-[#131314] border-transparent'
+                            : 'bg-white dark:bg-[#1E1F20] border-slate-200 dark:border-white/10 text-slate-600 dark:text-neutral-300'
+                        }`}
+                      >
+                        {m === 'latest'
+                          ? `Percobaan Terakhir (${displayResult.latestAttempt?.score}%)`
+                          : `Terbaik v2 (${displayResult.bestByVersion?.[CURRENT_QUIZ_BANK_VERSION]?.score}%)`}
+                      </button>
+                    ))}
+                  </div>
+                )}
             </div>
 
-            {showReview && !resolvedHistory.isLegacyCrossVersion && (
+            {showReview && !resolvedHistory.isLegacyOfficialOnly && (
               <div className="space-y-3">
                 {questions.map((q, idx) => {
                   const chosenIdx = resolvedHistory.resolvedAnswers[idx];

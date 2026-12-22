@@ -12,6 +12,7 @@ import {
   resolveRouteMode,
   syncDocumentForRoute,
 } from './utils/appRoute';
+import { mergeQuizAttempt } from './utils/quizHistory';
 
 const ApplicantsView = lazy(() =>
   import('./components/ApplicantsView').then((m) => ({
@@ -1317,27 +1318,9 @@ export default function App() {
       }
       const prevQuiz = student.quizResults?.[result.level];
       const prevBonus = prevQuiz?.bonusPointsAwarded ?? 0;
-      const effectiveBonus = Math.max(prevBonus, result.bonusPointsAwarded);
+      const mergedQuizRecord = mergeQuizAttempt(prevQuiz, result);
+      const effectiveBonus = mergedQuizRecord.bonusPointsAwarded;
       const deltaBonus = Math.max(0, effectiveBonus - prevBonus);
-      const latestAttempt = {
-        correctCount: result.correctCount,
-        score: result.score,
-        completedAt: result.completedAt,
-      };
-      const bestQuizRecord: LevelQuizResult =
-        prevQuiz &&
-        prevQuiz.bankVersion === result.bankVersion &&
-        prevQuiz.score > result.score
-          ? {
-              ...prevQuiz,
-              bonusPointsAwarded: effectiveBonus,
-              latestAttempt,
-            }
-          : {
-              ...result,
-              bonusPointsAwarded: effectiveBonus,
-              latestAttempt,
-            };
 
       const shouldApplyScore =
         !student.graduated && result.level === student.level;
@@ -1363,7 +1346,7 @@ export default function App() {
           : student.levelScores,
         quizResults: {
           ...student.quizResults,
-          [result.level]: bestQuizRecord,
+          [result.level]: mergedQuizRecord,
         },
         liveActivity: {
           kind: 'ready',

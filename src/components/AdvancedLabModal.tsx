@@ -70,7 +70,7 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
     [level, task]
   );
 
-  const checkStorageKey = `ids_lab_checks_v1:${studentScopeKey}:${taskKey}`;
+  const checkStorageKey = `ids_lab_checks_v2:${studentScopeKey}:${taskKey}`;
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [checkedItems, setCheckedItems] = useState<Record<number, boolean>>(() => {
     try {
@@ -123,18 +123,24 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
     'Hitung Total Modal, Harga Jual Otomatis, Estimasi Laba/Unit; tolak angka minus & simpan riwayat ke localStorage.'
   );
 
-  // L8: Trigger-Action & Stage Recovery Simulator
+  // L8: Trigger-Action & Stateful Stage Queue Simulator
   const [autoTrigger, setAutoTrigger] = useState<
     'On form submit' | 'Time-driven (Mingguan)' | 'Manual Batch Run'
   >('On form submit');
   const [autoFailSafe, setAutoFailSafe] = useState(true);
-  const [l8RecoveryStage, setL8RecoveryStage] = useState<
-    'idle' | 'crashed_midway' | 'recovered_clean'
-  >('idle');
+  const [l8Queue, setL8Queue] = useState<
+    { id: string; stage: 'IDLE' | 'PDF_READY' | 'EMAIL_SENT'; pdfs: number; emails: number }[]
+  >([
+    { id: 'REQ-01', stage: 'IDLE', pdfs: 0, emails: 0 },
+    { id: 'REQ-02', stage: 'IDLE', pdfs: 0, emails: 0 },
+  ]);
 
-  // L9: SIT Matrix Toggles & Stock Reconciliation
+  // L9: SIT Matrix Toggles & Stateful Stock Reconciliation
   const [sitPassMap, setSitPassMap] = useState<Record<string, boolean>>({});
   const [l9AttemptQty, setL9AttemptQty] = useState('1');
+  const [l9StockBalance, setL9StockBalance] = useState(1);
+  const [l9TxLog, setL9TxLog] = useState<string[]>([]);
+  const [l9LastFeedback, setL9LastFeedback] = useState<string | null>(null);
 
   // L10: Before/After Efficiency Calculator
   const [beforeMinutes, setBeforeMinutes] = useState('45');
@@ -694,33 +700,91 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
                 {autoFailSafe ? '[3] Cek Request ID / Stage != EMAIL_SENT & try/catch → ' : '[3] Proses tanpa cek stage → '}
                 [4] makeCopy Docs {'{{Nama}}'} → [5] PDF + Gmail + Log_Otomasi
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setL8RecoveryStage('crashed_midway')}
-                    className="px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 text-[11px] font-semibold text-amber-800 dark:text-amber-300 cursor-pointer"
-                  >
-                    Simulasi Gagal Setelah PDF Terbuat
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setL8RecoveryStage('recovered_clean')}
-                    className="px-2.5 py-1 rounded-md border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 cursor-pointer"
-                  >
-                    Uji Run Ulang (Idempoten)
-                  </button>
-                </div>
-                {l8RecoveryStage !== 'idle' && (
-                  <span className="text-[10.5px] font-mono text-slate-600 dark:text-neutral-300">
-                    {l8RecoveryStage === 'crashed_midway'
-                      ? 'REQ-02 berhenti di stage PDF_READY (email belum terkirim; REQ-01 sudah EMAIL_SENT).'
-                      : autoFailSafe
-                        ? 'Run ulang melewatkan REQ-01 & melanjutkan REQ-02 dari PDF_READY -> 0 duplikat PDF/email!'
-                        : 'PERINGATAN: Tanpa cek stage, REQ-01 membuat PDF & mengirim email 2x (duplikat)!'}
-                  </span>
-                )}
-              </div>
+              {(() => {
+                const hasFailedMidway = l8Queue.some((r) => r.stage === 'PDF_READY');
+                const totalPdfs = l8Queue.reduce((s, r) => s + r.pdfs, 0);
+                const totalEmails = l8Queue.reduce((s, r) => s + r.emails, 0);
+                const runSimulateCrash = () => {
+                  setL8Queue([
+                    { id: 'REQ-01', stage: 'EMAIL_SENT', pdfs: 1, emails: 1 },
+                    { id: 'REQ-02', stage: 'PDF_READY', pdfs: 1, emails: 0 },
+                  ]);
+                };
+                const runRecoveryPass = () => {
+                  if (!hasFailedMidway) return;
+                  setL8Queue((prev) =>
+                    prev.map((row) => {
+                      if (!autoFailSafe) {
+                        return {
+                          ...row,
+                          stage: 'EMAIL_SENT',
+                          pdfs: row.pdfs + 1,
+                          emails: row.emails + 1,
+                        };
+                      }
+                      if (row.stage === 'EMAIL_SENT') return row;
+                      if (row.stage === 'PDF_READY') {
+                        return { ...row, stage: 'EMAIL_SENT', emails: row.emails + 1 };
+                      }
+                      return {
+                        ...row,
+                        stage: 'EMAIL_SENT',
+                        pdfs: row.pdfs + 1,
+                        emails: row.emails + 1,
+                      };
+                    })
+                  );
+                };
+                const resetL8 = () => {
+                  setL8Queue([
+                    { id: 'REQ-01', stage: 'IDLE', pdfs: 0, emails: 0 },
+                    { id: 'REQ-02', stage: 'IDLE', pdfs: 0, emails: 0 },
+                  ]);
+                };
+                return (
+                  <div className="space-y-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={runSimulateCrash}
+                        className="px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 text-[11px] font-semibold text-amber-800 dark:text-amber-300 cursor-pointer"
+                      >
+                        1. Simulasi Gagal Setelah PDF
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!hasFailedMidway && totalEmails === 0}
+                        onClick={runRecoveryPass}
+                        className="px-2.5 py-1 rounded-md border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 disabled:opacity-45 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        2. Jalankan Run Ulang Pemulihan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={resetL8}
+                        className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1E1F20] text-[11px] font-semibold text-slate-600 dark:text-neutral-300 cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                    <div className="text-[10.5px] font-mono text-slate-600 dark:text-neutral-300 bg-white dark:bg-[#1E1F20] rounded-lg px-3 py-2 border border-slate-200/70 dark:border-white/[0.06] flex flex-wrap justify-between gap-2">
+                      <span>
+                        REQ-01: {l8Queue[0].stage} · REQ-02: {l8Queue[1].stage}
+                      </span>
+                      <span
+                        className={
+                          totalPdfs > 2 || totalEmails > 2
+                            ? 'text-[#C81E1E] dark:text-[#FCA5A5] font-bold'
+                            : 'text-emerald-700 dark:text-emerald-300 font-bold'
+                        }
+                      >
+                        Total PDF: {totalPdfs} · Total Email: {totalEmails}
+                        {totalPdfs > 2 || totalEmails > 2 ? ' (DUPLIKAT!)' : ''}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -759,25 +823,59 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
                   </button>
                 ))}
               </div>
-              <div className="rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200/70 dark:border-white/[0.06] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-slate-700 dark:text-neutral-200">
-                  Simulasi Rekonsiliasi (Stok Terakhir = 1 unit · Qty Uji):
-                </span>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    value={l9AttemptQty}
-                    onChange={(e) => setL9AttemptQty(e.target.value)}
-                    className="w-16 rounded border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#131314] px-2 py-0.5 text-xs font-mono text-[#1E293B] dark:text-white"
-                  />
-                  <span className="font-mono font-semibold text-slate-600 dark:text-neutral-300">
-                    {(() => {
-                      const q = Number(l9AttemptQty);
-                      if (!Number.isInteger(q) || q <= 0) return 'Ditolak (Qty harus bulat > 0; Stok tetap 1)';
-                      if (q > 1) return `Ditolak (Qty ${q} > Sisa 1; Stok tetap 1 · 0 transaksi minus)`;
-                      return 'PASS (1 transaksi sah; Stok akhir = 0)';
-                    })()}
+              <div className="rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200/70 dark:border-white/[0.06] p-3 space-y-2 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-700 dark:text-neutral-200">
+                    Simulasi Saldo Stok &amp; ID Transaksi (Saldo Saat Ini: <strong className="font-mono">{l9StockBalance} unit</strong>)
                   </span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      value={l9AttemptQty}
+                      onChange={(e) => setL9AttemptQty(e.target.value)}
+                      className="w-14 rounded border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#131314] px-2 py-0.5 text-xs font-mono text-[#1E293B] dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const q = Number(l9AttemptQty);
+                        if (!Number.isInteger(q) || q <= 0) {
+                          setL9LastFeedback('DITOLAK: Qty harus bilangan bulat > 0.');
+                          return;
+                        }
+                        if (q > l9StockBalance) {
+                          setL9LastFeedback(
+                            `DITOLAK: Qty ${q} melebihi sisa stok (${l9StockBalance}); 0 transaksi minus dicatat.`
+                          );
+                          return;
+                        }
+                        const txId = `TRX-0${l9TxLog.length + 1}`;
+                        setL9StockBalance((prev) => prev - q);
+                        setL9TxLog((prev) => [...prev, `${txId}(-${q})`]);
+                        setL9LastFeedback(
+                          `SAH: ${txId} mencatat -${q} unit; sisa stok = ${l9StockBalance - q}.`
+                        );
+                      }}
+                      className="px-2.5 py-1 rounded-md bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] font-semibold cursor-pointer"
+                    >
+                      Proses Beli
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setL9StockBalance(1);
+                        setL9TxLog([]);
+                        setL9LastFeedback(null);
+                      }}
+                      className="px-2 py-1 rounded-md border border-slate-200 dark:border-white/10 text-slate-600 dark:text-neutral-300 font-semibold cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                </div>
+                <div className="font-mono text-[10.5px] text-slate-600 dark:text-neutral-300 flex flex-wrap justify-between gap-2">
+                  <span>{l9LastFeedback ?? 'Klik "Proses Beli" 2x untuk menguji rebutan stok terakhir.'}</span>
+                  <span>Log Sah ({l9TxLog.length}): {l9TxLog.join(', ') || '-'}</span>
                 </div>
               </div>
             </div>

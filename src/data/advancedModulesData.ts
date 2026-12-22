@@ -563,6 +563,10 @@ export function getAdvancedSessionLabSpec(params: {
   }
 
   const primaryCheck = PER_CODE_MANDATORY_CHECK[code] ?? rule.check;
+  const secondaryCheck =
+    rule.secondCheck ??
+    kit.verificationChecklist[0] ??
+    'Hasil praktik tersimpan rapi dan dapat diakses Mentor.';
 
   return {
     code,
@@ -579,9 +583,6 @@ export function getAdvancedSessionLabSpec(params: {
     ],
     copySnippetTitle: rule.snippetTitle,
     copySnippet: rule.snippet,
-    selfChecks: [
-      primaryCheck,
-      kit.verificationChecklist[0] ?? 'Hasil praktik tersimpan rapi dan dapat diakses Mentor.',
-    ],
+    selfChecks: [primaryCheck, secondaryCheck],
   };
 }
