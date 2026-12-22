@@ -497,7 +497,9 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
                       Hasil Kuis Evaluasi Level {level}
                     </p>
                     <p className="text-sm font-bold text-[#1E293B] dark:text-white">
-                      {displayResult.correctCount} dari {displayResult.totalQuestions} jawaban benar
+                      Resmi: {resolvedHistory.officialCorrectCount} dari{' '}
+                      {resolvedHistory.officialTotalQuestions} jawaban benar (
+                      {displayOfficialScore}%)
                     </p>
                   </div>
                 </div>

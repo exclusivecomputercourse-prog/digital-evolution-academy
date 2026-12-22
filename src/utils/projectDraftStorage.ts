@@ -20,6 +20,7 @@ interface StoredCapturePayload {
 export interface ProjectDraftRuntimeState extends PersistedProjectTextDraft {
   captureDataUrl: string;
   captureRevision: number;
+  pendingLegacyCaptureUrl?: string;
   saveStatus: 'idle' | 'saved' | 'error';
   saveError?: string;
 }
@@ -69,9 +70,11 @@ function parseStoredCapture(raw: string | null): StoredCapturePayload | null {
 }
 
 /**
- * Loads drafts for a student and migrates any legacy inline `captureDataUrl`
- * safely (verify-after-write before dropping legacy inline data).
- * Rejects stale capture images if their revision does not match the saved text revision.
+ * Loads drafts for a student:
+ * - Safely migrates legacy inline `captureDataUrl` (verify-after-write before cleanup).
+ * - Detects transitional pre-metadata separate captures (without `hasCaptureImage` flag)
+ *   as `pendingLegacyCaptureUrl` requiring explicit student confirmation.
+ * - Rejects stale capture images when `expectedCaptureRevision` does not match.
  */
 export function loadAdvancedProjectDrafts(
   studentScopeKey: string,
@@ -91,13 +94,14 @@ export function loadAdvancedProjectDrafts(
     for (const [taskKey, textDraft] of Object.entries(parsed)) {
       const captureKey = getCaptureDraftStorageKey(studentScopeKey, taskKey);
       let resolvedCapture = '';
+      let pendingLegacyCaptureUrl: string | undefined;
       let revision = textDraft.expectedCaptureRevision ?? 0;
       let saveStatus: 'idle' | 'saved' | 'error' = textDraft.savedAt
         ? 'saved'
         : 'idle';
       let saveError: string | undefined;
 
-      // Legacy migration path: inline captureDataUrl stored inside text object
+      // Path 1: Legacy inline captureDataUrl stored inside text object
       if (textDraft.captureDataUrl && textDraft.captureDataUrl.trim()) {
         const legacyData = textDraft.captureDataUrl;
         const targetRev = Math.max(1, revision);
@@ -108,7 +112,11 @@ export function loadAdvancedProjectDrafts(
         try {
           store.setItem(captureKey, JSON.stringify(targetPayload));
           const verifyBack = parseStoredCapture(store.getItem(captureKey));
-          if (verifyBack && verifyBack.dataUrl === legacyData && verifyBack.revision === targetRev) {
+          if (
+            verifyBack &&
+            verifyBack.dataUrl === legacyData &&
+            verifyBack.revision === targetRev
+          ) {
             resolvedCapture = verifyBack.dataUrl;
             revision = targetRev;
             parsed[taskKey] = {
@@ -122,14 +130,12 @@ export function loadAdvancedProjectDrafts(
             };
             migratedAnyLegacy = true;
           } else {
-            // Verification mismatch: preserve legacy inline data safely
             resolvedCapture = legacyData;
             saveStatus = 'error';
             saveError =
               'Migrasi gambar lama gagal diverifikasi — gambar lama tetap dipertahankan di memori.';
           }
         } catch {
-          // Storage full during migration: keep legacy inline intact without deleting it
           resolvedCapture = legacyData;
           saveStatus = 'error';
           saveError =
@@ -141,7 +147,7 @@ export function loadAdvancedProjectDrafts(
         saveError =
           textDraft.captureSaveError ??
           'Gambar pada draf terakhir gagal disimpan karena kuota penuh. Pilih ulang gambar sebelum mengirim.';
-      } else if (textDraft.hasCaptureImage) {
+      } else if (textDraft.hasCaptureImage === true) {
         let capPayload: StoredCapturePayload | null = null;
         try {
           capPayload = parseStoredCapture(store.getItem(captureKey));
@@ -161,7 +167,26 @@ export function loadAdvancedProjectDrafts(
           saveError =
             'Gambar draf tidak cocok dengan revisi teks terbaru atau hilang. Pilih ulang gambar sebelum mengirim.';
         }
+      } else if (
+        textDraft.hasCaptureImage === undefined &&
+        Boolean(textDraft.savedAt)
+      ) {
+        // Transitional format: savedAt present, hasCaptureImage metadata absent
+        let capPayload: StoredCapturePayload | null = null;
+        try {
+          capPayload = parseStoredCapture(store.getItem(captureKey));
+        } catch {
+          capPayload = null;
+        }
+        if (capPayload && capPayload.dataUrl.trim()) {
+          pendingLegacyCaptureUrl = capPayload.dataUrl;
+          resolvedCapture = '';
+          saveStatus = 'error';
+          saveError =
+            'Ditemukan gambar draf format peralihan — pilih "Gunakan Gambar Ini" atau unggah ulang sebelum mengirim.';
+        }
       }
+      // Note: When hasCaptureImage === false explicitly (intentionally deleted), leave capture empty without probing captureKey.
 
       hydrated[taskKey] = {
         milestones: textDraft.milestones ?? {},
@@ -170,9 +195,11 @@ export function loadAdvancedProjectDrafts(
         savedAt: saveStatus === 'saved' ? textDraft.savedAt : undefined,
         expectedCaptureRevision: revision,
         hasCaptureImage: Boolean(resolvedCapture),
-        captureSaveFailed: saveStatus === 'error' && Boolean(textDraft.captureSaveFailed),
+        captureSaveFailed:
+          saveStatus === 'error' && Boolean(textDraft.captureSaveFailed),
         captureDataUrl: resolvedCapture,
         captureRevision: revision,
+        ...(pendingLegacyCaptureUrl ? { pendingLegacyCaptureUrl } : {}),
         saveStatus,
         ...(saveError ? { saveError } : {}),
       };
@@ -210,10 +237,18 @@ export function persistAdvancedProjectDraft(params: {
     params;
   const store =
     storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
-  const currentRev = prevDraft?.captureRevision ?? nextDraft.captureRevision ?? 0;
+  const currentRev = Math.max(
+    prevDraft?.captureRevision ?? 0,
+    prevDraft?.expectedCaptureRevision ?? 0,
+    nextDraft.captureRevision ?? 0,
+    nextDraft.expectedCaptureRevision ?? 0
+  );
   const prevImg = prevDraft?.captureDataUrl ?? '';
   const nextImg = nextDraft.captureDataUrl ?? '';
-  const imageChanged = nextImg !== prevImg || Boolean(prevDraft?.captureSaveFailed);
+  const imageChanged =
+    nextImg !== prevImg ||
+    Boolean(prevDraft?.captureSaveFailed) ||
+    (nextImg.trim().length > 0 && currentRev === 0);
   const nextRev = imageChanged ? currentRev + 1 : currentRev;
 
   if (!store) {
@@ -228,36 +263,58 @@ export function persistAdvancedProjectDraft(params: {
   const textKey = getTextDraftStorageKey(studentScopeKey);
   const captureKey = getCaptureDraftStorageKey(studentScopeKey, taskKey);
 
+  // Always preserve latest on-disk metadata for OTHER projects so saving Project B never downgrades Project A!
+  let existingDiskMap: Record<string, PersistedProjectTextDraft> = {};
+  try {
+    const existingRaw = store.getItem(textKey);
+    if (existingRaw) {
+      existingDiskMap = JSON.parse(
+        existingRaw
+      ) as Record<string, PersistedProjectTextDraft>;
+    }
+  } catch {
+    existingDiskMap = {};
+  }
+
   const buildPersistedMap = (
     captureFailed: boolean,
     captureErrorMsg?: string
   ): Record<string, PersistedProjectTextDraft> => {
-    const textPayload: Record<string, PersistedProjectTextDraft> = {};
-    for (const [k, v] of Object.entries({ ...allDrafts, [taskKey]: nextDraft })) {
-      if (k === taskKey) {
-        textPayload[k] = {
-          milestones: v.milestones,
-          workUrl: v.workUrl,
-          editedAt: v.editedAt,
-          savedAt: captureFailed ? undefined : nowIso,
-          expectedCaptureRevision: nextRev,
-          hasCaptureImage: !captureFailed && nextImg.trim().length > 0,
-          captureSaveFailed: captureFailed,
-          ...(captureErrorMsg ? { captureSaveError: captureErrorMsg } : {}),
-        };
-      } else {
-        textPayload[k] = {
-          milestones: v.milestones,
-          workUrl: v.workUrl,
-          editedAt: v.editedAt,
-          savedAt: v.savedAt,
-          expectedCaptureRevision: v.expectedCaptureRevision ?? v.captureRevision ?? 0,
-          hasCaptureImage: v.hasCaptureImage ?? v.captureDataUrl.trim().length > 0,
-          captureSaveFailed: v.captureSaveFailed,
-          ...(v.captureSaveError ? { captureSaveError: v.captureSaveError } : {}),
-        };
-      }
+    const textPayload: Record<string, PersistedProjectTextDraft> = {
+      ...existingDiskMap,
+    };
+
+    // Include any in-memory entries not yet on disk without overwriting newer disk metadata
+    for (const [k, v] of Object.entries(allDrafts)) {
+      if (k === taskKey || textPayload[k]) continue;
+      const rev = Math.max(
+        v.captureRevision ?? 0,
+        v.expectedCaptureRevision ?? 0
+      );
+      textPayload[k] = {
+        milestones: v.milestones,
+        workUrl: v.workUrl,
+        editedAt: v.editedAt,
+        savedAt: v.savedAt,
+        expectedCaptureRevision: rev,
+        hasCaptureImage:
+          v.hasCaptureImage ?? v.captureDataUrl.trim().length > 0,
+        captureSaveFailed: v.captureSaveFailed,
+        ...(v.captureSaveError ? { captureSaveError: v.captureSaveError } : {}),
+      };
     }
+
+    textPayload[taskKey] = {
+      milestones: nextDraft.milestones,
+      workUrl: nextDraft.workUrl,
+      editedAt: nextDraft.editedAt,
+      savedAt: captureFailed ? undefined : nowIso,
+      expectedCaptureRevision: nextRev,
+      hasCaptureImage: !captureFailed && nextImg.trim().length > 0,
+      captureSaveFailed: captureFailed,
+      ...(captureErrorMsg ? { captureSaveError: captureErrorMsg } : {}),
+    };
+
     return textPayload;
   };
 
@@ -281,7 +338,6 @@ export function persistAdvancedProjectDraft(params: {
       };
       store.setItem(captureKey, JSON.stringify(payload));
     } catch (err) {
-      // Remove stale capture so older revision image can NEVER be paired with newer text on reload!
       try {
         store.removeItem(captureKey);
       } catch {
@@ -306,7 +362,7 @@ export function persistAdvancedProjectDraft(params: {
   } else {
     try {
       store.removeItem(captureKey);
-    } catch (err) {
+    } catch {
       const remErr =
         'Gagal membersihkan gambar lama di penyimpanan lokal — gambar belum terhapus bersih.';
       try {

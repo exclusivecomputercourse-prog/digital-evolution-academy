@@ -415,6 +415,9 @@ export interface LevelQuizResult {
   selectedByQuestionId?: Record<string, number>;
   optionOrderByQuestionId?: Record<string, number[]>;
   officialScore?: number;
+  officialCorrectCount?: number;
+  officialTotalQuestions?: number;
+  officialCompletedAt?: string;
   isCrossVersionRetake?: boolean;
   legacyOfficialRecord?: {
     correctCount: number;

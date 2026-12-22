@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Award,
@@ -109,6 +109,8 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
   const kit = getAdvancedLevelKit(level);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
+  const selectionSeqRef = useRef(0);
 
   const milestones = kit?.projectMilestones ?? [];
   const urlValidation = useMemo(
@@ -182,16 +184,29 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
   }
 
   const handleAttachFile = async (blob: File | Blob) => {
+    const seq = ++selectionSeqRef.current;
+    setIsProcessingImage(true);
     setUploadError(null);
     try {
       const compressed = await compressTaskCapture(blob);
-      onUpdateState((prev) => ({ ...prev, captureDataUrl: compressed }));
+      if (selectionSeqRef.current !== seq) return;
+      onUpdateState((prev) => ({
+        ...prev,
+        captureDataUrl: compressed,
+        pendingLegacyCaptureUrl: undefined,
+      }));
     } catch (err) {
+      if (selectionSeqRef.current !== seq) return;
+      onUpdateState((prev) => ({ ...prev, captureDataUrl: '' }));
       setUploadError(
         err instanceof Error
           ? err.message
           : 'Gagal memproses gambar tangkapan layar.'
       );
+    } finally {
+      if (selectionSeqRef.current === seq) {
+        setIsProcessingImage(false);
+      }
     }
   };
 
@@ -222,7 +237,7 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
   };
 
   const handleSubmit = () => {
-    if (!progressStats.canSubmit) return;
+    if (!progressStats.canSubmit || isProcessingImage) return;
     const summaryLines = [
       `PROJECT LANJUTAN LEVEL ${level}: ${projectTitle}`,
       ...milestones.map(
@@ -483,16 +498,29 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
           })}
         </div>
 
-        {/* Final Proof: URL + Screenshot Paste Box */}
+        {/* Final Proof: URL + Screenshot Paste/Drop Box */}
         <div
           tabIndex={0}
           onPaste={handlePaste}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const file = e.dataTransfer?.files?.[0];
+            if (file && file.type.startsWith('image/')) {
+              void handleAttachFile(file);
+            }
+          }}
           className="rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50/70 dark:bg-[#131314] p-4 space-y-3 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-[#1E293B] dark:text-white inline-flex items-center gap-1.5">
               <Camera className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C]" />
               Bukti Karya Project Akhir (Screenshot Ctrl+V atau Tautan Link)
+              {isProcessingImage && (
+                <span className="ml-1 px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/50 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                  Memproses gambar...
+                </span>
+              )}
             </span>
             <label className="h-8 px-3 rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] text-[11px] font-semibold text-[#1E293B] dark:text-white inline-flex items-center gap-1.5 cursor-pointer">
               <ImagePlus className="w-3.5 h-3.5" />
@@ -504,6 +532,7 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) void handleAttachFile(file);
+                  e.currentTarget.value = '';
                 }}
               />
             </label>
@@ -531,6 +560,49 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
           <p className="text-[10.5px] text-slate-500 dark:text-neutral-400">
             Pastikan izin link disetel terbuka untuk peninjauan Mentor (jika masih Private/Restricted, Mentor akan menandai perlu akses).
           </p>
+
+          {progressState.pendingLegacyCaptureUrl && !progressState.captureDataUrl && (
+            <div className="rounded-lg border border-amber-300/80 dark:border-[#E5B94C]/40 bg-amber-50/80 dark:bg-amber-950/30 p-3 space-y-2">
+              <p className="text-[11px] font-semibold text-amber-900 dark:text-[#FCD34D]">
+                Ditemukan gambar draf format lama. Konfirmasi apakah gambar ini masih sesuai dengan teks Anda:
+              </p>
+              <div className="max-h-36 overflow-hidden rounded border border-amber-200/70 dark:border-white/10 bg-white dark:bg-black/40">
+                <img
+                  src={progressState.pendingLegacyCaptureUrl}
+                  alt="Kandidat gambar draf lama"
+                  className="w-full max-h-36 object-contain"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateState((prev) => ({
+                      ...prev,
+                      captureDataUrl: prev.pendingLegacyCaptureUrl ?? '',
+                      pendingLegacyCaptureUrl: undefined,
+                    }))
+                  }
+                  className="h-7 px-3 rounded-md bg-emerald-600 text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  Gunakan Gambar Ini
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateState((prev) => ({
+                      ...prev,
+                      captureDataUrl: '',
+                      pendingLegacyCaptureUrl: undefined,
+                    }))
+                  }
+                  className="h-7 px-3 rounded-md border border-slate-300 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-[11px] font-semibold text-slate-700 dark:text-neutral-200 cursor-pointer"
+                >
+                  Buang Gambar Lama
+                </button>
+              </div>
+            </div>
+          )}
 
           {progressState.captureDataUrl && (
             <div className="relative rounded-lg overflow-hidden border border-slate-200 dark:border-white/10 max-h-52">
@@ -566,19 +638,21 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
           </p>
           <button
             type="button"
-            disabled={!progressStats.canSubmit}
+            disabled={!progressStats.canSubmit || isProcessingImage}
             onClick={handleSubmit}
             className={`h-10 px-5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-all ${
-              progressStats.canSubmit
+              progressStats.canSubmit && !isProcessingImage
                 ? 'bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] cursor-pointer shadow-sm'
                 : 'bg-slate-200 dark:bg-white/10 text-slate-400 dark:text-neutral-500 cursor-not-allowed'
             }`}
           >
             <Send className="w-4 h-4" />
             <span>
-              {isAlreadySubmitted
-                ? `Kirim Pembaruan Project Level ${level}`
-                : `Kirim Project Level ${level} ke Mentor`}
+              {isProcessingImage
+                ? 'Memproses Gambar...'
+                : isAlreadySubmitted
+                  ? `Kirim Pembaruan Project Level ${level}`
+                  : `Kirim Project Level ${level} ke Mentor`}
             </span>
           </button>
         </div>

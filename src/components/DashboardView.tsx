@@ -212,6 +212,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [uploadingTaskKeys, setUploadingTaskKeys] = useState<
     Record<string, boolean>
   >({});
+  const [processingCaptureTaskKeys, setProcessingCaptureTaskKeys] = useState<
+    Record<string, boolean>
+  >({});
+  const captureSelectionSeqRef = useRef<Record<string, number>>({});
   const [submissionNotices, setSubmissionNotices] = useState<
     Record<string, string>
   >({});
@@ -562,11 +566,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const captureValue =
       captureDrafts[taskKey] ?? submission?.captureDataUrl ?? '';
     const isUploading = Boolean(uploadingTaskKeys[taskKey]);
+    const isProcessingCapture = Boolean(processingCaptureTaskKeys[taskKey]);
     const taskNotice = submissionNotices[taskKey];
     const taskError = submissionErrors[taskKey];
 
     const attachBlob = async (fileOrBlob: File | Blob) => {
       if (isLocked) return;
+      const seq = (captureSelectionSeqRef.current[taskKey] ?? 0) + 1;
+      captureSelectionSeqRef.current[taskKey] = seq;
+      setProcessingCaptureTaskKeys((prev) => ({ ...prev, [taskKey]: true }));
       setSubmissionErrors((prev) => {
         const next = { ...prev };
         delete next[taskKey];
@@ -574,14 +582,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       });
       try {
         const compressed = await compressTaskCapture(fileOrBlob);
+        if (captureSelectionSeqRef.current[taskKey] !== seq) return;
         setCaptureDrafts((prev) => ({ ...prev, [taskKey]: compressed }));
+        setProcessingCaptureTaskKeys((prev) => ({
+          ...prev,
+          [taskKey]: false,
+        }));
       } catch (err) {
+        if (captureSelectionSeqRef.current[taskKey] !== seq) return;
+        setCaptureDrafts((prev) => {
+          const next = { ...prev };
+          delete next[taskKey];
+          return next;
+        });
+        setProcessingCaptureTaskKeys((prev) => ({
+          ...prev,
+          [taskKey]: false,
+        }));
         setSubmissionErrors((prev) => ({
           ...prev,
           [taskKey]:
             err instanceof Error
               ? err.message
-              : 'Gagal memproses gambar capture.',
+              : 'Gagal memproses gambar capture. Pilih ulang gambar.',
         }));
       }
     };
@@ -605,7 +628,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
 
     const handleSend = async () => {
-      if (isLocked) return;
+      if (isLocked || processingCaptureTaskKeys[taskKey] || isUploading) {
+        return;
+      }
       if (!captureValue) {
         setSubmissionErrors((prev) => ({
           ...prev,
@@ -746,7 +771,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div className="min-w-0 space-y-0.5">
                     <p className="text-xs font-semibold text-[#1E293B] dark:text-white flex items-center gap-1.5">
                       <Camera className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      <span>Bukti Capture Siap</span>
+                      <span>
+                        {isProcessingCapture
+                          ? 'Memproses gambar baru...'
+                          : 'Bukti Capture Siap'}
+                      </span>
                     </p>
                     <p className="text-[11px] text-slate-400 dark:text-neutral-500">
                       Klik di sini &amp; tekan Ctrl+V untuk mengganti gambar.
@@ -785,7 +814,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-neutral-400">
                   <Clipboard className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C] shrink-0" />
                   <span>
-                    Klik kotak ini lalu tekan <strong className="font-mono text-[#1E293B] dark:text-white">Ctrl+V</strong> untuk tempel capture bukti
+                    {isProcessingCapture ? (
+                      <strong className="text-[#B45309] dark:text-[#E5B94C]">
+                        Sedang memproses &amp; mengompres gambar...
+                      </strong>
+                    ) : (
+                      <>
+                        Klik kotak ini lalu tekan <strong className="font-mono text-[#1E293B] dark:text-white">Ctrl+V</strong> untuk tempel capture bukti
+                      </>
+                    )}
                   </span>
                 </div>
 
@@ -809,12 +846,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <button
             type="button"
-            disabled={isUploading}
+            disabled={isUploading || isProcessingCapture}
             onClick={handleSend}
-            className="h-10 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white/[0.14] dark:hover:bg-white/[0.22] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
+            className="h-10 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white/[0.14] dark:hover:bg-white/[0.22] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <Send className="w-3.5 h-3.5" />
-            <span>{isUploading ? 'Mengirim...' : 'Kirim'}</span>
+            <span>
+              {isProcessingCapture
+                ? 'Memproses...'
+                : isUploading
+                  ? 'Mengirim...'
+                  : 'Kirim'}
+            </span>
           </button>
         </div>
 

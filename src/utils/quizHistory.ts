@@ -12,6 +12,8 @@ export interface ResolvedQuizHistory {
   isLegacyOfficialOnly: boolean;
   hasCrossVersionPractice: boolean;
   officialScore: number;
+  officialCorrectCount: number;
+  officialTotalQuestions: number;
   wrongQuestionIndices: number[];
   restoredOptionOrders: number[][];
   hasExactSavedOrderForQuestion: boolean[];
@@ -47,10 +49,9 @@ function toAttemptSnapshot(r: {
 }
 
 /**
- * Merges a newly completed quiz attempt into any existing saved record.
- * Guarantees:
- * - Official `score` and `bonusPointsAwarded` NEVER drop when retaking across bank versions (or scoring lower on same version).
- * - Legacy pre-versioned L4-L10 official score stays intact in `legacyOfficialRecord` & `officialScore` while `latestAttempt` & `bestByVersion` store the v2 practice cleanly.
+ * Merges a newly completed quiz attempt into an existing saved record.
+ * Guarantees that official `score`, `officialCorrectCount`, `officialTotalQuestions`,
+ * and `officialCompletedAt` ALWAYS originate from the SAME winning attempt.
  */
 export function mergeQuizAttempt(
   prevQuiz: LevelQuizResult | undefined,
@@ -63,6 +64,9 @@ export function mergeQuizAttempt(
     return {
       ...newAttempt,
       officialScore: newAttempt.score,
+      officialCorrectCount: newAttempt.correctCount,
+      officialTotalQuestions: newAttempt.totalQuestions,
+      officialCompletedAt: newAttempt.completedAt,
       isCrossVersionRetake: false,
       bestByVersion: {
         [attemptVersionKey]: newSnap,
@@ -72,8 +76,24 @@ export function mergeQuizAttempt(
   }
 
   const prevOfficialScore = prevQuiz.officialScore ?? prevQuiz.score;
+  const prevOfficialCorrect = prevQuiz.officialCorrectCount ?? prevQuiz.correctCount;
+  const prevOfficialTotal = prevQuiz.officialTotalQuestions ?? prevQuiz.totalQuestions;
+  const prevOfficialCompletedAt = prevQuiz.officialCompletedAt ?? prevQuiz.completedAt;
   const prevBonus = prevQuiz.bonusPointsAwarded ?? 0;
-  const officialScore = Math.max(prevOfficialScore, newAttempt.score);
+
+  // Pick ONE coherent official winner across previous official vs new attempt
+  const newWinsOfficial = newAttempt.score >= prevOfficialScore;
+  const officialScore = newWinsOfficial ? newAttempt.score : prevOfficialScore;
+  const officialCorrectCount = newWinsOfficial
+    ? newAttempt.correctCount
+    : prevOfficialCorrect;
+  const officialTotalQuestions = newWinsOfficial
+    ? newAttempt.totalQuestions
+    : prevOfficialTotal;
+  const officialCompletedAt = newWinsOfficial
+    ? newAttempt.completedAt
+    : prevOfficialCompletedAt;
+
   const bonusPointsAwarded = Math.max(prevBonus, newAttempt.bonusPointsAwarded);
 
   const prevVersionKey = prevQuiz.bankVersion ?? LEGACY_VERSION_KEY;
@@ -105,32 +125,20 @@ export function mergeQuizAttempt(
         }
       : undefined);
 
-  // Active review/remedial fields follow best attempt of CURRENT bank version (never cross-version legacy answers!)
-  const bestCurrentVersion =
-    nextBestByVersion[attemptVersionKey] ?? newSnap;
-
-  const sameVersionHigher =
-    !isCrossVersionFromLegacy &&
-    prevVersionKey === attemptVersionKey &&
-    prevQuiz.score > newAttempt.score;
+  const bestCurrentVersion = nextBestByVersion[attemptVersionKey] ?? newSnap;
 
   return {
     level: newAttempt.level,
-    correctCount:
-      isCrossVersionFromLegacy && prevOfficialScore > newAttempt.score
-        ? (legacyOfficialRecord?.correctCount ?? prevQuiz.correctCount)
-        : sameVersionHigher
-          ? prevQuiz.correctCount
-          : newAttempt.correctCount,
-    totalQuestions: newAttempt.totalQuestions,
+    correctCount: officialCorrectCount,
+    totalQuestions: officialTotalQuestions,
     score: officialScore,
     officialScore,
+    officialCorrectCount,
+    officialTotalQuestions,
+    officialCompletedAt,
     bonusPointsAwarded,
     bankVersion: newAttempt.bankVersion,
-    completedAt:
-      officialScore === newAttempt.score
-        ? newAttempt.completedAt
-        : prevQuiz.completedAt,
+    completedAt: officialCompletedAt,
     answers: bestCurrentVersion.answers ?? newAttempt.answers,
     questionIds: bestCurrentVersion.questionIds ?? newAttempt.questionIds,
     selectedByQuestionId:
@@ -161,6 +169,8 @@ export function resolveQuizHistory(
       isLegacyOfficialOnly: false,
       hasCrossVersionPractice: false,
       officialScore: 0,
+      officialCorrectCount: 0,
+      officialTotalQuestions: questions.length,
       wrongQuestionIndices: [],
       restoredOptionOrders: questions.map(() => [...DEFAULT_ORDER]),
       hasExactSavedOrderForQuestion: questions.map(() => false),
@@ -171,6 +181,11 @@ export function resolveQuizHistory(
   }
 
   const officialScore = savedResult.officialScore ?? savedResult.score;
+  const officialCorrectCount =
+    savedResult.officialCorrectCount ?? savedResult.correctCount;
+  const officialTotalQuestions =
+    savedResult.officialTotalQuestions ?? savedResult.totalQuestions;
+
   const isLegacyOfficialOnly =
     level >= 4 && savedResult.bankVersion !== CURRENT_QUIZ_BANK_VERSION;
 
@@ -179,19 +194,23 @@ export function resolveQuizHistory(
       isLegacyOfficialOnly: true,
       hasCrossVersionPractice: false,
       officialScore,
+      officialCorrectCount,
+      officialTotalQuestions,
       wrongQuestionIndices: [],
       restoredOptionOrders: questions.map(() => [...DEFAULT_ORDER]),
       hasExactSavedOrderForQuestion: questions.map(() => false),
       resolvedAnswers: questions.map(() => undefined),
       activeAttemptScore: officialScore,
-      activeAttemptCorrectCount: savedResult.correctCount,
+      activeAttemptCorrectCount: officialCorrectCount,
     };
   }
 
   const latest = savedResult.latestAttempt;
   const bestCurrent = savedResult.bestByVersion?.[CURRENT_QUIZ_BANK_VERSION];
   const chosenSource: LevelQuizAttemptSnapshot =
-    viewMode === 'latest' && latest && (!level || level < 4 || latest.bankVersion === CURRENT_QUIZ_BANK_VERSION)
+    viewMode === 'latest' &&
+    latest &&
+    (level < 4 || latest.bankVersion === CURRENT_QUIZ_BANK_VERSION)
       ? latest
       : bestCurrent ?? toAttemptSnapshot(savedResult);
 
@@ -226,6 +245,8 @@ export function resolveQuizHistory(
       savedResult.isCrossVersionRetake || savedResult.legacyOfficialRecord
     ),
     officialScore,
+    officialCorrectCount,
+    officialTotalQuestions,
     wrongQuestionIndices,
     restoredOptionOrders,
     hasExactSavedOrderForQuestion,
