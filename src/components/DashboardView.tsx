@@ -327,8 +327,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     projectBrief: string;
     deliverables: string[];
   } | null>(null);
+  const advDraftStorageKey = `ids_lab_adv_project_drafts_v1:${currentStudent?.id ?? user.id ?? 'guest'}`;
   const [advancedProjectProgressByTask, setAdvancedProjectProgressByTask] =
-    useState<Record<string, AdvancedProjectProgressState>>({});
+    useState<Record<string, AdvancedProjectProgressState>>(() => {
+      try {
+        const raw = window.localStorage.getItem(advDraftStorageKey);
+        return raw
+          ? (JSON.parse(raw) as Record<string, AdvancedProjectProgressState>)
+          : {};
+      } catch {
+        return {};
+      }
+    });
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(advDraftStorageKey);
+      setAdvancedProjectProgressByTask(
+        raw
+          ? (JSON.parse(raw) as Record<string, AdvancedProjectProgressState>)
+          : {}
+      );
+    } catch {
+      setAdvancedProjectProgressByTask({});
+    }
+  }, [advDraftStorageKey]);
 
   const submitReadingCompletion = (params: {
     taskKey: string;
@@ -1773,15 +1796,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               displayedLevel.level < studentActiveLevel;
 
             let allStepsDone = true;
+            let approvedCount = 0;
+            let submittedWaitingCount = 0;
             for (let sIdx = 0; sIdx < totalRequiredSteps; sIdx++) {
               const k = `L${displayedLevel.level}-S${sIdx}`;
               const st = normalizeTaskStatus(
                 (currentStudent?.taskSubmissions?.[k] ?? localSubmissions[k])
                   ?.status
               );
-              if (st !== 'siap_dinilai' && st !== 'lulus') {
+              if (st === 'lulus') {
+                approvedCount += 1;
+              } else if (st === 'siap_dinilai') {
+                submittedWaitingCount += 1;
+              } else {
                 allStepsDone = false;
-                break;
               }
             }
 
@@ -1829,6 +1857,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             return (
               <div className="space-y-4">
+                <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#1E1F20] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#1E293B] dark:text-white">
+                    Status Tugas Level {displayedLevel.level} ({totalRequiredSteps} item)
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                    <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/25">
+                      Disetujui Mentor: {levelAlreadyPassed ? totalRequiredSteps : approvedCount}/{totalRequiredSteps}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/35 text-[#B45309] dark:text-[#E5B94C] border border-amber-200/70 dark:border-[#E5B94C]/30">
+                      Terkirim (Menunggu Nilai): {levelAlreadyPassed ? 0 : submittedWaitingCount}
+                    </span>
+                  </div>
+                </div>
+
                 {hasQuiz && (
                   <LevelQuizPanel
                     level={displayedLevel.level}
@@ -1944,7 +1986,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <span className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-100 dark:bg-amber-950/50 text-[#B45309] dark:text-[#E5B94C] border border-amber-300/80 dark:border-[#E5B94C]/40 text-xs font-semibold">
                           <Clock className="w-4 h-4" />
                           <span>
-                            Menunggu Verifikasi Naik Level {nextLevel} dari Mentor
+                            {isLastLevel
+                              ? 'Menunggu Verifikasi Kelulusan Program Level 10 dari Mentor'
+                              : `Menunggu Verifikasi Naik Level ${nextLevel} dari Mentor`}
                           </span>
                         </span>
                       ) : (
@@ -2735,6 +2779,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           level={activeAdvancedLabTask.level}
           taskKey={activeAdvancedLabTask.taskKey}
           stepIndex={activeAdvancedLabTask.stepIndex}
+          studentScopeKey={currentStudent?.id ?? user.id ?? 'guest'}
           task={activeAdvancedLabTask.task}
           canOpenMentorDashboard={isMentor}
           hasActiveHelpRequest={
@@ -2819,10 +2864,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               const cur =
                 prev[activeAdvancedProjectTask.taskKey] ??
                 EMPTY_ADVANCED_PROJECT_STATE;
-              return {
-                ...prev,
-                [activeAdvancedProjectTask.taskKey]: updater(cur),
+              const nextTaskState = {
+                ...updater(cur),
+                updatedAt: new Date().toISOString(),
               };
+              const nextAll = {
+                ...prev,
+                [activeAdvancedProjectTask.taskKey]: nextTaskState,
+              };
+              try {
+                window.localStorage.setItem(
+                  advDraftStorageKey,
+                  JSON.stringify(nextAll)
+                );
+              } catch {
+                // Ignore storage quota errors (e.g. very large captures)
+              }
+              return nextAll;
             });
           }}
           onSubmitComplete={(summaryText, captureDataUrl) => {

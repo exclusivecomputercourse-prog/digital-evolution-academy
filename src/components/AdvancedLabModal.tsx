@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowUpRight,
   BookOpen,
   Check,
@@ -10,6 +11,7 @@ import {
   ExternalLink,
   HelpCircle,
   Layers,
+  Lock,
   Palette,
   Rocket,
   Sparkles,
@@ -18,7 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import {
-  ADVANCED_LEVEL_KITS,
+  getAdvancedLevelKit,
   getAdvancedSessionLabSpec,
 } from '../data/advancedModulesData';
 import { PracticeTaskItem } from '../types/lms';
@@ -27,6 +29,7 @@ interface AdvancedLabModalProps {
   level: number;
   taskKey: string;
   stepIndex: number;
+  studentScopeKey?: string;
   task: PracticeTaskItem;
   canOpenMentorDashboard: boolean;
   hasActiveHelpRequest: boolean;
@@ -38,6 +41,8 @@ interface AdvancedLabModalProps {
 
 export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
   level,
+  taskKey,
+  studentScopeKey = 'guest',
   task,
   canOpenMentorDashboard,
   hasActiveHelpRequest,
@@ -46,7 +51,7 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
   onClose,
   captureSection,
 }) => {
-  const kit = ADVANCED_LEVEL_KITS[level] ?? ADVANCED_LEVEL_KITS[4];
+  const kit = getAdvancedLevelKit(level);
   const sessionSpec = useMemo(
     () =>
       getAdvancedSessionLabSpec({
@@ -65,9 +70,26 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
     [level, task]
   );
 
+  const checkStorageKey = `ids_lab_checks_v1:${studentScopeKey}:${taskKey}`;
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [checkedItems, setCheckedItems] = useState<Record<number, boolean>>({});
+  const [checkedItems, setCheckedItems] = useState<Record<number, boolean>>(() => {
+    try {
+      const raw = window.localStorage.getItem(checkStorageKey);
+      return raw ? (JSON.parse(raw) as Record<number, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
   const [activeResourceIdx, setActiveResourceIdx] = useState<number>(0);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(checkStorageKey);
+      setCheckedItems(raw ? (JSON.parse(raw) as Record<number, boolean>) : {});
+    } catch {
+      setCheckedItems({});
+    }
+  }, [checkStorageKey]);
 
   // Interactive Studio states per domain (lightweight & immediate feedback)
   // L4: Data cleaning + Margin simulator
@@ -127,7 +149,15 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
   };
 
   const toggleCheck = (idx: number) => {
-    setCheckedItems((prev) => ({ ...prev, [idx]: !prev[idx] }));
+    setCheckedItems((prev) => {
+      const next = { ...prev, [idx]: !prev[idx] };
+      try {
+        window.localStorage.setItem(checkStorageKey, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
   };
 
   const compiledRctfPrompt = useMemo(
@@ -171,17 +201,98 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
     const rev = Math.max(0, Number(simRevenue) || 0);
     const cost = Math.max(0, Number(simCost) || 0);
     const profit = rev - cost;
-    const marginPct = rev > 0 ? ((profit / rev) * 100).toFixed(1) : '0.0';
-    return { profit, marginPct };
+    if (rev === 0) {
+      return {
+        profit,
+        marginLabel: 'Margin: Tak terdefinisi (Omzet Rp 0)',
+        isUndefined: true,
+      };
+    }
+    const marginPct = ((profit / rev) * 100).toFixed(1);
+    return {
+      profit,
+      marginLabel: `Margin: ${marginPct}%`,
+      isUndefined: false,
+    };
   }, [simRevenue, simCost]);
 
   const l10EfficiencyMetrics = useMemo(() => {
-    const before = Math.max(1, Number(beforeMinutes) || 1);
-    const after = Math.max(0, Number(afterMinutes) || 0);
-    const saved = Math.max(0, before - after);
-    const pct = Math.max(0, Math.min(100, Math.round((saved / before) * 100)));
-    return { saved, pct };
+    const beforeTrim = beforeMinutes.trim();
+    const afterTrim = afterMinutes.trim();
+    const before = Number(beforeTrim);
+    const after = Number(afterTrim);
+    if (!beforeTrim || Number.isNaN(before) || before <= 0) {
+      return {
+        tone: 'warn' as const,
+        text: 'Isi waktu cara manual (> 0 menit) untuk menghitung dampak.',
+      };
+    }
+    if (!afterTrim || Number.isNaN(after) || after < 0) {
+      return {
+        tone: 'warn' as const,
+        text: 'Isi waktu sistem baru (>= 0 menit).',
+      };
+    }
+    const diff = after - before;
+    const pct = Math.round((Math.abs(diff) / before) * 100);
+    if (diff > 0) {
+      return {
+        tone: 'slower' as const,
+        text: `${pct}% lebih lambat (+${Number(diff.toFixed(1))} mnt — perlu perbaikan alur)`,
+      };
+    }
+    if (diff === 0) {
+      return {
+        tone: 'neutral' as const,
+        text: '0% perubahan waktu (sama cepatnya)',
+      };
+    }
+    return {
+      tone: 'faster' as const,
+      text: `Hemat ${Number(Math.abs(diff).toFixed(1))} mnt (${pct}% lebih cepat)`,
+    };
   }, [beforeMinutes, afterMinutes]);
+
+  if (!kit || !sessionSpec) {
+    return (
+      <div
+        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+        role="dialog"
+        aria-modal="true"
+        onClick={onClose}
+      >
+        <div
+          className="w-full max-w-md rounded-2xl bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 p-6 space-y-4 shadow-xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 font-bold text-sm">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>Materi Studio Belum Tersedia</span>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white flex items-center justify-center cursor-pointer"
+              aria-label="Tutup"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed">
+            Panduan interaktif untuk Level {level} ({task.code ?? 'sesi ini'}) belum terdaftar. Hubungi Mentor untuk detail tugas.
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full h-9 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-[#131314] text-xs font-semibold cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const renderStudioIcon = () => {
     if (level === 4) return <Database className="w-4 h-4" />;
@@ -196,6 +307,9 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
   const checkedCount = sessionSpec.selfChecks.filter(
     (_, idx) => checkedItems[idx]
   ).length;
+  const allChecksDone =
+    sessionSpec.selfChecks.length === 0 ||
+    checkedCount >= sessionSpec.selfChecks.length;
 
   return (
     <div
@@ -397,8 +511,15 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
                     />
                   </label>
                 </div>
-                <div className="text-[11px] font-mono text-sky-700 dark:text-sky-300 bg-sky-50/70 dark:bg-sky-950/30 rounded-md px-2.5 py-1.5">
-                  Laba: Rp {l4MarginMetrics.profit.toLocaleString('id-ID')} · Margin: {l4MarginMetrics.marginPct}%
+                <div
+                  className={`text-[11px] font-mono rounded-md px-2.5 py-1.5 ${
+                    l4MarginMetrics.isUndefined
+                      ? 'text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30'
+                      : 'text-sky-700 dark:text-sky-300 bg-sky-50/70 dark:bg-sky-950/30'
+                  }`}
+                >
+                  Laba: Rp {l4MarginMetrics.profit.toLocaleString('id-ID')} ·{' '}
+                  {l4MarginMetrics.marginLabel}
                 </div>
               </div>
             </div>
@@ -634,8 +755,16 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
                     className="mt-1 w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1E1F20] px-2.5 py-1.5 text-xs font-mono text-[#1E293B] dark:text-white"
                   />
                 </label>
-                <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-500/30 px-3 py-2 text-xs font-mono font-bold text-emerald-700 dark:text-emerald-300">
-                  Hemat {l10EfficiencyMetrics.saved} mnt ({l10EfficiencyMetrics.pct}% lebih cepat)
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs font-mono font-bold ${
+                    l10EfficiencyMetrics.tone === 'faster'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                      : l10EfficiencyMetrics.tone === 'slower'
+                        ? 'bg-red-50 dark:bg-red-950/35 border-red-200 dark:border-red-500/30 text-[#C81E1E] dark:text-[#FCA5A5]'
+                        : 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300'
+                  }`}
+                >
+                  {l10EfficiencyMetrics.text}
                 </div>
               </div>
             </div>
@@ -705,13 +834,22 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
           )}
         </div>
 
-        {/* Self-Verification Gate */}
+        {/* Self-Verification Gate (Wajib & Tersimpan per Siswa/Sesi) */}
         <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-[#E5B94C]/30 p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-[#B45309] dark:text-[#E5B94C] inline-flex items-center gap-1.5">
               <ClipboardCheck className="w-4 h-4" />
-              Cek Mandiri Kualitas Sebelum Kirim ({checkedCount}/
+              Cek Mandiri Wajib Sebelum Kirim ({checkedCount}/
               {sessionSpec.selfChecks.length})
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                allChecksDone
+                  ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
+              }`}
+            >
+              {allChecksDone ? 'Siap Kirim' : 'Wajib Dicentang'}
             </span>
           </div>
           <div className="space-y-1.5">
@@ -732,8 +870,17 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
           </div>
         </div>
 
-        {/* Proof Capture / Submission Box */}
-        {captureSection}
+        {/* Proof Capture / Submission Box (dibuka setelah Cek Mandiri Wajib lengkap) */}
+        {!allChecksDone ? (
+          <div className="rounded-xl border border-dashed border-amber-300/80 dark:border-[#E5B94C]/35 bg-amber-50/40 dark:bg-[#131314] p-4 flex items-center gap-3 text-xs text-[#92400E] dark:text-[#FCD34D]">
+            <Lock className="w-4 h-4 shrink-0" />
+            <span>
+              Centang seluruh poin <strong>Cek Mandiri Wajib</strong> di atas terlebih dahulu untuk membuka kotak unggah bukti karya ke Mentor.
+            </span>
+          </div>
+        ) : (
+          captureSection
+        )}
       </div>
     </div>
   );

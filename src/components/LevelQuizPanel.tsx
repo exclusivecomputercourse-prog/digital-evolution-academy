@@ -32,6 +32,17 @@ interface LevelQuizPanelProps {
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'] as const;
 
+function buildAttemptOptionPermutations(count: number): number[][] {
+  return Array.from({ length: count }, () => {
+    const arr = [0, 1, 2, 3];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  });
+}
+
 export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
   level,
   levelTitle,
@@ -53,6 +64,9 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
   const [selectedAnswers, setSelectedAnswers] = useState<(number | null)[]>(() =>
     Array(questions.length).fill(null)
   );
+  const [optionOrders, setOptionOrders] = useState<number[][]>(() =>
+    questions.map(() => [0, 1, 2, 3])
+  );
   const [quizError, setQuizError] = useState<string | null>(null);
   const [latestResult, setLatestResult] = useState<LevelQuizResult | undefined>(
     savedResult
@@ -65,6 +79,7 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
     setCurrentPos(0);
     setActiveIndices(questions.map((_, i) => i));
     setSelectedAnswers(Array(questions.length).fill(null));
+    setOptionOrders(questions.map(() => [0, 1, 2, 3]));
     setQuizError(null);
     setLatestResult(savedResult);
     setShowReview(false);
@@ -88,6 +103,7 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
   const handleStartQuiz = () => {
     if (isLocked) return;
     setSelectedAnswers(Array(questions.length).fill(null));
+    setOptionOrders(buildAttemptOptionPermutations(questions.length));
     setActiveIndices(questions.map((_, i) => i));
     setCurrentPos(0);
     setQuizError(null);
@@ -107,6 +123,7 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
       prevAnswers[idx] === q.correctIndex ? prevAnswers[idx] : null
     );
     setSelectedAnswers(seededAnswers);
+    setOptionOrders(buildAttemptOptionPermutations(questions.length));
     setActiveIndices(wrongIdxs);
     setCurrentPos(0);
     setQuizError(null);
@@ -325,17 +342,18 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
               {currentIdx + 1}. {activeQuestion.question}
             </p>
 
-            {/* 4 Multiple Choice Options (A, B, C, D) */}
+            {/* 4 Multiple Choice Options (A, B, C, D — urutan per percobaan tetap konsisten) */}
             <div className="space-y-2.5" role="radiogroup" aria-label={`Pilihan soal ${currentIdx + 1}`}>
-              {activeQuestion.options.map((optText, optIdx) => {
-                const isSelected = selectedAnswers[currentIdx] === optIdx;
+              {(optionOrders[currentIdx] ?? [0, 1, 2, 3]).map((origOptIdx, displayPos) => {
+                const optText = activeQuestion.options[origOptIdx];
+                const isSelected = selectedAnswers[currentIdx] === origOptIdx;
                 return (
                   <button
-                    key={optIdx}
+                    key={origOptIdx}
                     type="button"
                     role="radio"
                     aria-checked={isSelected}
-                    onClick={() => handleSelectOption(optIdx)}
+                    onClick={() => handleSelectOption(origOptIdx)}
                     className={`w-full text-left px-4 py-3 rounded-xl border text-xs sm:text-sm flex items-start gap-3 transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-[#C81E1E]/[0.09] dark:bg-[#E5B94C]/[0.16] border-[#C81E1E] dark:border-[#E5B94C] text-[#1E293B] dark:text-white font-semibold'
@@ -349,7 +367,7 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
                           : 'bg-slate-100 dark:bg-[#131314] text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-white/10'
                       }`}
                     >
-                      {OPTION_LETTERS[optIdx]}
+                      {OPTION_LETTERS[displayPos]}
                     </span>
                     <span className="leading-snug pt-0.5">{optText}</span>
                   </button>
@@ -533,6 +551,19 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
                 {questions.map((q, idx) => {
                   const chosenIdx = displayResult.answers[idx];
                   const isCorrect = chosenIdx === q.correctIndex;
+                  const orderForQ = optionOrders[idx] ?? [0, 1, 2, 3];
+                  const chosenDisplayPos = orderForQ.indexOf(chosenIdx ?? -1);
+                  const correctDisplayPos = orderForQ.indexOf(q.correctIndex);
+                  const chosenLabel =
+                    chosenDisplayPos >= 0
+                      ? OPTION_LETTERS[chosenDisplayPos]
+                      : chosenIdx !== undefined && chosenIdx >= 0
+                        ? OPTION_LETTERS[chosenIdx]
+                        : '-';
+                  const correctLabel =
+                    correctDisplayPos >= 0
+                      ? OPTION_LETTERS[correctDisplayPos]
+                      : OPTION_LETTERS[q.correctIndex];
                   return (
                     <div
                       key={q.id}
@@ -564,7 +595,7 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
                             }
                           >
                             {chosenIdx !== undefined && chosenIdx >= 0
-                              ? `${OPTION_LETTERS[chosenIdx]}. ${q.options[chosenIdx]}`
+                              ? `${chosenLabel}. ${q.options[chosenIdx]}`
                               : '-'}
                           </strong>
                         </span>
@@ -572,7 +603,7 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
                           <span className="text-emerald-700 dark:text-emerald-400">
                             Kunci Benar:{' '}
                             <strong>
-                              {OPTION_LETTERS[q.correctIndex]}. {q.options[q.correctIndex]}
+                              {correctLabel}. {q.options[q.correctIndex]}
                             </strong>
                           </span>
                         )}

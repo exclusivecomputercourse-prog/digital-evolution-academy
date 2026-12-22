@@ -1,3 +1,5 @@
+import { SESSION_RULE_BY_CODE } from './advancedSessionRegistry';
+
 /**
  * Spesifikasi & Perangkat Lab Interaktif untuk Level 4–10 (M49–M144 + Project Lanjutan).
  * Menggantikan modal upload generik dengan ruang praktik terstruktur setara Level 0–3.
@@ -512,6 +514,10 @@ export const ADVANCED_LEVEL_KITS: Record<number, AdvancedLevelKit> = {
   },
 };
 
+export function getAdvancedLevelKit(level: number): AdvancedLevelKit | null {
+  return ADVANCED_LEVEL_KITS[level] ?? null;
+}
+
 export interface AdvancedSessionLabSpec {
   code: string;
   level: number;
@@ -526,307 +532,6 @@ export interface AdvancedSessionLabSpec {
   selfChecks: string[];
 }
 
-interface SessionOverrideRule {
-  focusTag: string;
-  appUrl?: string;
-  appLabel?: string;
-  extraStep: string;
-  snippetTitle: string;
-  snippet: string;
-  check: string;
-}
-
-function pickSessionRule(
-  level: number,
-  meetingNumber: number,
-  title: string
-): SessionOverrideRule {
-  const lower = title.toLowerCase();
-
-  if (level === 4) {
-    if (lower.includes('pembersihan') || lower.includes('cleaning')) {
-      return {
-        focusTag: 'Data Cleaning · TRIM/CLEAN/PROPER',
-        extraStep:
-          'Buat kolom bantu di samping kolom kotor lalu jalankan =PROPER(TRIM(CLEAN(cell))) hingga spasi ganda dan huruf acak seragam, lalu Paste Values Only ke sheet Data_Bersih.',
-        snippetTitle: 'Rumus Pembersihan Data Level 4',
-        snippet: '=PROPER(TRIM(CLEAN(A2)))',
-        check: 'Tidak ada spasi di awal/akhir kata maupun huruf kapital acak pada seluruh baris data.',
-      };
-    }
-    if (lower.includes('teks') || lower.includes('split')) {
-      return {
-        focusTag: 'Atomic Columns · SPLIT & LEFT/MID/RIGHT',
-        extraStep:
-          'Pisahkan kolom gabungan menggunakan =SPLIT(cell, "|") atau Data → Split text to columns agar 1 sel hanya menyimpan 1 jenis data atomik.',
-        snippetTitle: 'Rumus Pecah Kolom Teks',
-        snippet: '=SPLIT(A2; " | ")',
-        check: 'Setiap atribut (Nama, Kota, Kode, Nominal) sudah menempati kolom terpisah tanpa terpotong.',
-      };
-    }
-    if (lower.includes('tanggal') || lower.includes('waktu')) {
-      return {
-        focusTag: 'Time Analytics · YEAR/MONTH/DATEDIF',
-        extraStep:
-          'Pastikan kolom tanggal berformat Date valid, lalu buat kolom periode memakai =TEXT(B2,"yyyy-mm") dan hitung selisih durasi dengan =DATEDIF(..., TODAY(), "Y").',
-        snippetTitle: 'Rumus Ekstraksi Periode & Durasi',
-        snippet: '=TEXT(B2; "mmm-yyyy")   |   =DATEDIF(B2; TODAY(); "D")',
-        check: 'Semua sel tanggal terbaca sebagai kalender valid (bukan teks) dan kolom Bulan/Kuartal terisi otomatis.',
-      };
-    }
-    if (lower.includes('bersyarat') || lower.includes('conditional')) {
-      return {
-        focusTag: 'Visual Heatmap · Conditional Formatting',
-        extraStep:
-          'Buka Format → Conditional formatting pada kolom Nilai/Omzet: pasang Color Scale atau aturan warna merah jika di bawah target & deteksi duplikat.',
-        snippetTitle: 'Custom Formula Penanda Duplikat & Target',
-        snippet: 'Duplikat: =COUNTIF($A$2:$A$100; A2)>1   |   Di Bawah Target: =$D2<5000000',
-        check: 'Perubahan nilai sel secara langsung mengubah warna highlight penanda secara otomatis.',
-      };
-    }
-    if (lower.includes('pivot') || lower.includes('calculated')) {
-      return {
-        focusTag: 'Pivot Table & Calculated Field',
-        extraStep:
-          'Pilih seluruh tabel bersih → Insert → Pivot table → taruh Kategori ke Rows, Periode ke Columns, Nominal ke Values (SUM/Calculated Field).',
-        snippetTitle: 'Rumus Calculated Field Margin Laba',
-        snippet: '= (Omzet - Modal) / Omzet',
-        check: 'Angka Grand Total Pivot cocok persis dengan =SUM() dari data sumber.',
-      };
-    }
-    if (lower.includes('query') || lower.includes('lookup') || lower.includes('xlookup')) {
-      return {
-        focusTag: 'Lookup & QUERY Aggregator',
-        extraStep:
-          'Gunakan =XLOOKUP() atau =QUERY() untuk menarik relasi Master maupun meringkas agregasi TOP kategori dalam 1 rumus array tanpa drag manual.',
-        snippetTitle: 'Template QUERY Peringkat Kategori',
-        snippet:
-          '=QUERY(Data_Bersih!A1:G60; "SELECT C, COUNT(A), SUM(F) GROUP BY C ORDER BY SUM(F) DESC LABEL SUM(F) \'Total Omzet\'"; 1)',
-        check: 'Hasil QUERY menampilkan header rapi dan peringkat otomatis berubah saat angka sumber diedit.',
-      };
-    }
-    return {
-      focusTag: 'Dashboard KPI & Slicer Interaktif',
-      extraStep:
-        'Satukan Scorecard KPI, grafik tren/perbandingan yang tepat, Pivot ringkas, serta Slicer filter di sheet khusus bernama "Dashboard".',
-      snippetTitle: 'Checklist Komponen Dashboard Level 4',
-      snippet: 'Scorecard KPI + Line/Column Chart + Pivot Table + Data -> Add a Slicer',
-      check: 'Mengklik Slicer langsung menyaring angka Pivot & grafik Dashboard secara serentak.',
-    };
-  }
-
-  if (level === 5) {
-    if (lower.includes('fact') || lower.includes('verifikasi') || lower.includes('validasi') || lower.includes('audit')) {
-      return {
-        focusTag: 'Fact-Checking & Anti-Halusinasi',
-        appUrl: 'https://docs.google.com/document/',
-        appLabel: 'Buka Google Docs Audit Fakta',
-        extraStep:
-          'Ambil minimal 3 klaim angka/fakta dari jawaban Gemini, cari sumber pembanding primer (dataset asli/portal resmi), lalu isi tabel Status Benar vs Koreksi.',
-        snippetTitle: 'Format Tabel Audit Fakta L5',
-        snippet: 'No | Klaim Output AI | Sumber Pembanding Resmi | Status (Benar/Koreksi) | Kalimat Final Terverifikasi',
-        check: 'Setiap koreksi menyertakan bukti sumber primer dan tidak ada angka karangan AI yang lolos.',
-      };
-    }
-    if (lower.includes('keamanan') || lower.includes('penipuan') || lower.includes('hak cipta')) {
-      return {
-        focusTag: 'AI Privacy, Anti-Deepfake & Sitasi',
-        appUrl: 'https://gemini.google.com/',
-        appLabel: 'Uji Anonimisasi di Gemini',
-        extraStep:
-          'Lakukan simulasi penyamaran data pribadi (ganti NIK, HP, alamat menjadi ID samaran) sebelum berdiskusi dengan AI dan cantumkan sitasi sumber resmi.',
-        snippetTitle: 'Checklist Zero-PII Prompting',
-        snippet: 'Hapus/Samarkan sebelum Prompt: [Nama Asli -> Siswa-01] [Alamat -> Kota A] [Password/NIK -> DIHAPUS]',
-        check: 'Riwayat prompt bersih dari data identitas sensitif dan karya mencantumkan atribusi sumber.',
-      };
-    }
-    return {
-      focusTag: 'RCTF Prompt Engineering & Iterasi',
-      appUrl: 'https://gemini.google.com/',
-      appLabel: 'Buka Google Gemini',
-      extraStep:
-        'Rakit prompt di Generator RCTF Studio pada modal ini, jalankan Prompt V1 di Gemini, evaluasi kekurangannya, lalu kirim Prompt Iterasi V2.',
-      snippetTitle: 'Template Prompt RCTF Siap Pakai',
-      snippet:
-        'Role: Analis Pendidikan/Bisnis berpengalaman.\nContext: Saya mengolah data [SEBUTKAN KONTEKS NYATA].\nTask: Identifikasi 3 pola utama dan susun rekomendasi terukur.\nFormat: Tabel 3 kolom (Temuan, Bukti Angka, Langkah Aksi) maksimal 150 kata.',
-      check: 'Menyimpan bukti Prompt V1 vs V2 beserta output yang sudah diverifikasi kebenaran faktanya.',
-    };
-  }
-
-  if (level === 6) {
-    if (lower.includes('slide') || lower.includes('deck') || lower.includes('presentasi')) {
-      return {
-        focusTag: 'Pitch Deck Storytelling & 3-Min Demo',
-        appUrl: 'https://docs.google.com/presentation/',
-        appLabel: 'Buka Google Slides',
-        extraStep:
-          'Bangun dek 16:9 mengikuti 1 gagasan inti per slide, batas 4 poin pendek per halaman, dan uji penyampaian lisan maksimal 3 menit.',
-        snippetTitle: 'Checklist Kualitas Slide L6',
-        snippet: 'Rasio 16:9 | Maks 4 poin/slide | Font isi >= 18pt | Transisi Dissolve 0.4s | Durasi Bicara <= 3 menit',
-        check: 'Seluruh slide bebas paragraf bertumpuk dan lulus Squint Test keterbacaan jarak jauh.',
-      };
-    }
-    return {
-      focusTag: 'C-R-A-P Design & 60-30-10 Brand Kit',
-      appUrl: 'https://www.canva.com/',
-      appLabel: 'Buka Canva Editor',
-      extraStep:
-        'Aktifkan Show Rulers & Guides di Canva, terapkan proporsi warna 60-30-10 dengan maksimal 2 font serasi, dan sisakan minimal 25% Whitespace lega.',
-      snippetTitle: 'Panduan Palet 60-30-10 & Ekspor',
-      snippet: '60% Latar Bersih + 30% Kartu/Panel + 10% Aksen Utama | Ekspor PNG High-Res / PDF Print',
-      check: 'Semua objek sejajar garis grid, kontras teks tajam, dan grup elemen terkait berdekatan rapi (Proximity).',
-    };
-  }
-
-  if (level === 7) {
-    if (lower.includes('prd') || lower.includes('spesifikasi') || lower.includes('alur')) {
-      return {
-        focusTag: 'System Architecture & PRD Bahasa Alami',
-        appUrl: 'https://docs.google.com/document/',
-        appLabel: 'Tulis PRD di Docs / Builder',
-        extraStep:
-          'Lengkapi Generator PRD pada Studio L7 (Tujuan, Input + Validasi, Output Real-Time, Layout Mobile) lalu salin hasil spesifikasinya.',
-        snippetTitle: 'Struktur Wajib PRD Vibe Coding',
-        snippet: '1. Masalah & Tujuan  2. Daftar Input & Validasi  3. Aturan Hitung/Filter  4. State LocalStorage  5. Desain Mobile 375px',
-        check: 'Seluruh alur Input → Proses → Output dijelaskan tanpa ambigu sebelum proses generasi aplikasi.',
-      };
-    }
-    if (lower.includes('troubleshooting') || lower.includes('pengujian') || lower.includes('showcase')) {
-      return {
-        focusTag: 'Browser Testing, DevTools & Debug Prompt',
-        appUrl: 'https://aistudio.google.com/',
-        appLabel: 'Buka Vibe Coding Studio',
-        extraStep:
-          'Uji setiap input ekstrem (kosong, angka 0, negatif, teks panjang), buka DevTools (F12 → Console & Device Toolbar 375px), dan perbaiki bug lewat prompt spesifik.',
-        snippetTitle: 'Checklist Quality Gate Aplikasi Web',
-        snippet: 'Zero Error Console (F12) + Responsif 375px HP + Validasi Input Negatif/Kosong + Tombol Reset Berfungsi',
-        check: 'Tangkapan layar memperlihatkan aplikasi berjalan normal di Desktop & Mobile tanpa scroll samping.',
-      };
-    }
-    return {
-      focusTag: 'Vibe Coding Build · Interaktif & Responsif',
-      appUrl: 'https://aistudio.google.com/',
-      appLabel: 'Buka AI Studio / Vibe Coding',
-      extraStep:
-        'Tempel PRD dari Studio L7 ke AI builder untuk menghasilkan prototipe web interaktif, jalankan preview di browser, dan lakukan minimal 1 kali iterasi penyempurnaan UX.',
-      snippetTitle: 'Prompt Guardrail Responsive & Validasi',
-      snippet:
-        'Buat antarmuka bersih responsif (1 kolom di HP, 2 kolom di Desktop), validasi semua input agar tidak menghasilkan NaN/negatif, dan tambahkan tombol Reset.',
-      check: 'Aplikasi dapat dijalankan langsung di browser dan merespons setiap aksi pengguna secara akurat.',
-    };
-  }
-
-  if (level === 8) {
-    if (lower.includes('template') || lower.includes('pdf')) {
-      return {
-        focusTag: 'Dynamic Docs Placeholder & PDF Export',
-        appUrl: 'https://docs.google.com/document/',
-        appLabel: 'Buat Template Google Docs',
-        extraStep:
-          'Siapkan template Google Docs dengan penanda unik {{NAMA_PESERTA}}, {{SKOR}}, {{TANGGAL}}, lalu uji skrip yang menyalin template (makeCopy) sebelum konversi PDF.',
-        snippetTitle: 'Konvensi Placeholder Template Aman',
-        snippet: '{{NAMA_PESERTA}}   |   {{ID_TRANSAKSI}}   |   {{TANGGAL}}   |   {{STATUS}}',
-        check: 'File template asli tetap bersih (placeholder masih utuh) setelah file PDF peserta berhasil terbit di Drive.',
-      };
-    }
-    if (lower.includes('error') || lower.includes('audit') || lower.includes('kuota') || lower.includes('uji')) {
-      return {
-        focusTag: 'Fail-Safe try/catch, Log & Kuota Batch',
-        appUrl: 'https://script.google.com/',
-        appLabel: 'Uji Error Handling di Apps Script',
-        extraStep:
-          'Bungkus pemrosesan baris di blok try/catch, pastikan membaca data memakai getValues() batch, serta uji 1 baris data rusak untuk memastikan baris lain tetap berjalan.',
-        snippetTitle: 'Pola Try/Catch + Audit Log Otomasi',
-        snippet: 'try { ...eksekusi; log("SUKSES"); } catch (err) { log("ERROR: " + err.message); }',
-        check: 'Tab Log_Otomasi mencatat timestamp, identitas baris, dan status Sukses/Error secara lengkap.',
-      };
-    }
-    return {
-      focusTag: 'Trigger → Action Cloud Pipeline',
-      appUrl: 'https://script.google.com/',
-      appLabel: 'Buka Google Apps Script',
-      extraStep:
-        'Salin Starter Script atau susun pemicu (On form submit / Time-driven), hubungkan ke kolom Status_Kirim untuk mencegah eksekusi ganda, lalu jalankan Run test.',
-      snippetTitle: 'Cek Kolom Idempotensi Sebelum Kirim',
-      snippet: 'if (rowStatus === "TERKIRIM") continue; // Lewati agar tidak kirim email ganda',
-      check: 'Simulasi berjalan otomatis dari data masuk hingga output dokumen/email tercatat Status TERKIRIM.',
-    };
-  }
-
-  if (level === 9) {
-    if (lower.includes('database') || lower.includes('relasi') || lower.includes('backend')) {
-      return {
-        focusTag: 'Relational DB Schema (PK/FK) di Sheets',
-        appUrl: 'https://docs.google.com/spreadsheets/',
-        appLabel: 'Buka Backend Google Sheets',
-        extraStep:
-          'Pisahkan tabel Master (dengan Primary Key unik tanpa spasi) dan tabel Transaksi (memakai Foreign Key), pastikan Baris 1 berisi nama kolom tunggal tanpa merged cells.',
-        snippetTitle: 'Aturan Emas Backend Google Sheets',
-        snippet: '1 Baris Header Tunggal (Tanpa Merge Cell) + Primary Key Unik (PRD-001) + Tanpa Baris Kosong di Tengah Tabel',
-        check: 'Relasi ID antar Master dan Transaksi cocok 100% dan siap dibaca/ditulis oleh aplikasi web.',
-      };
-    }
-    if (lower.includes('sit') || lower.includes('validasi') || lower.includes('pengamanan') || lower.includes('guide')) {
-      return {
-        focusTag: 'SIT Testing, Input Security & User Guide',
-        appUrl: 'https://docs.google.com/document/',
-        appLabel: 'Lengkapi Laporan SIT & User Guide',
-        extraStep:
-          'Jalankan seluruh 5 skenario Matriks SIT (normal, stok berlebih, input negatif, klik ganda, batas min), dokumentasikan hasilnya beserta langkah User Guide.',
-        snippetTitle: 'Aturan Validasi Anti-Error & Sanitasi',
-        snippet: 'Blokir qty <= 0 | Blokir qty > sisaStok | Kunci tombol saat loading | Tolak teks diawali "=" di input nama',
-        check: 'Semua kasus uji SIT berstatus PASS dan panduan pengguna mudah diikuti orang baru.',
-      };
-    }
-    return {
-      focusTag: 'Vibe Coding Full-Stack App (Kasir/Stok/Event)',
-      appUrl: 'https://aistudio.google.com/',
-      appLabel: 'Buka Builder Aplikasi L9',
-      extraStep:
-        'Bangun modul CRUD sesuai pertemuan (Keranjang & Diskon / Mutasi Stok / Event Presensi) yang membaca & menulis nyata ke database serta memberi umpan balik Sukses/Error jelas.',
-      snippetTitle: 'Checklist Alur CRUD Aplikasi Kerja',
-      snippet: 'Create (Simpan Baris Baru) -> Read (Daftar & Cari) -> Update (Potong Stok/Edit) -> Audit Struk/Log',
-      check: 'Data transaksi baru benar-benar tersimpan persis di database dan stok terupdate otomatis.',
-    };
-  }
-
-  // Level 10
-  if (lower.includes('uat') || lower.includes('umpan balik')) {
-    return {
-      focusTag: 'Client UAT & Pengukuran Dampak Nyata',
-      appUrl: 'https://docs.google.com/document/',
-      appLabel: 'Buka Lembar UAT Klien',
-      extraStep:
-        'Dampingi klien mencoba langsung minimal 3 skenario tugas asli di aplikasi Anda, catat waktu proses Before vs After serta daftar umpan balik perbaikan.',
-      snippetTitle: 'Metrik Wajib Laporan UAT Level 10',
-      snippet: 'Waktu Proses Lama vs Sistem Baru | Jumlah Kesalahan Hitung | Skor Kemudahan Klien (1-5) | Bukti Iterasi UI/Alur',
-      check: 'Memiliki catatan uji coba nyata dari pengguna beserta bukti revisi setelah menerima umpan balik.',
-    };
-  }
-  if (lower.includes('video') || lower.includes('presentasi') || lower.includes('demo day')) {
-    return {
-      focusTag: 'Graduation Demo Day & Video Produk',
-      appUrl: 'https://docs.google.com/presentation/',
-      appLabel: 'Buka Deck Graduation Demo Day',
-      extraStep:
-        'Susun deck pitch 5 menit + rekam Video Demo cadangan 2–3 menit yang memperlihatkan alur langsung Web App → Database/Dashboard → Otomasi PDF/Email.',
-      snippetTitle: 'Rundown Presentasi 5 Menit Demo Day',
-      snippet: '0:45 Masalah & User Research -> 1:00 Arsitektur 3 Pilar -> 1:45 Live Demo -> 1:00 Hasil UAT -> 0:30 Portofolio',
-      check: 'Slide ringkas siap tampil, Live Demo diuji bebas macet, dan video cadangan tersimpan aman di Drive.',
-    };
-  }
-  return {
-    focusTag: 'Capstone 3 Pilar · Database + Automation + App',
-    appUrl: 'https://docs.google.com/document/',
-    appLabel: 'Buka Workspace Capstone L10',
-    extraStep:
-      'Pastikan komponen tugas pertemuan ini terhubung erat dengan ketiga pilar solusi klien Anda (Data bersih/KPI + Alur Otomasi + Aplikasi Vibe Coding).',
-    snippetTitle: 'Checklist Keterpaduan Tiga Pilar Capstone',
-    snippet: 'Pilar 1: Backend DB & Dashboard KPI | Pilar 2: Trigger Otomasi PDF/Notifikasi | Pilar 3: Vibe Coding Web App UI',
-    check: 'Output pertemuan ini terdokumentasi rapi ke folder Capstone & sinkron dengan kebutuhan klien.',
-  };
-}
-
 export function getAdvancedSessionLabSpec(params: {
   level: number;
   meetingNumber: number;
@@ -834,10 +539,13 @@ export function getAdvancedSessionLabSpec(params: {
   title: string;
   practiceGuide: string;
   outputTarget: string;
-}): AdvancedSessionLabSpec {
+}): AdvancedSessionLabSpec | null {
   const { level, meetingNumber, code, title, practiceGuide, outputTarget } = params;
-  const kit = ADVANCED_LEVEL_KITS[level] ?? ADVANCED_LEVEL_KITS[4];
-  const rule = pickSessionRule(level, meetingNumber, title);
+  const kit = getAdvancedLevelKit(level);
+  const rule = SESSION_RULE_BY_CODE[code];
+  if (!kit || !rule) {
+    return null;
+  }
 
   return {
     code,

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
   Camera,
   Check,
@@ -12,13 +13,14 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { ADVANCED_LEVEL_KITS } from '../data/advancedModulesData';
+import { getAdvancedLevelKit } from '../data/advancedModulesData';
 import { compressTaskCapture } from '../utils/imageUtils';
 
 export interface AdvancedProjectProgressState {
   milestones: Record<string, string>;
   workUrl: string;
   captureDataUrl: string;
+  updatedAt?: string;
 }
 
 export const EMPTY_ADVANCED_PROJECT_STATE: AdvancedProjectProgressState = {
@@ -26,6 +28,48 @@ export const EMPTY_ADVANCED_PROJECT_STATE: AdvancedProjectProgressState = {
   workUrl: '',
   captureDataUrl: '',
 };
+
+function isMeaningfulMilestoneText(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (trimmed.length < 20) return false;
+  const words = trimmed
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/[^a-z0-9]/g, ''))
+    .filter((w) => w.length >= 2);
+  const uniqueWords = new Set(words);
+  return uniqueWords.size >= 3;
+}
+
+function validateProjectUrl(raw: string): {
+  valid: boolean;
+  error?: string;
+} {
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: true };
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return {
+        valid: false,
+        error: 'Gunakan tautan web diawali https:// atau http://.',
+      };
+    }
+    if (!parsed.hostname.includes('.')) {
+      return {
+        valid: false,
+        error: 'Domain tautan belum lengkap (contoh: https://docs.google.com/...).',
+      };
+    }
+    return { valid: true };
+  } catch {
+    return {
+      valid: false,
+      error:
+        'Format tautan belum valid. Tempel URL lengkap (diawali https://) yang dapat dibuka Mentor.',
+    };
+  }
+}
 
 interface AdvancedProjectModalProps {
   level: number;
@@ -60,20 +104,25 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
   onSubmitComplete,
   onClose,
 }) => {
-  const kit = ADVANCED_LEVEL_KITS[level] ?? ADVANCED_LEVEL_KITS[4];
+  const kit = getAdvancedLevelKit(level);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  const milestones = kit.projectMilestones;
+  const milestones = kit?.projectMilestones ?? [];
+  const urlValidation = useMemo(
+    () => validateProjectUrl(progressState.workUrl),
+    [progressState.workUrl]
+  );
 
   const progressStats = useMemo(() => {
-    const completedMilestones = milestones.filter(
-      (m) => (progressState.milestones[m.id] ?? '').trim().length >= 12
+    const completedMilestones = milestones.filter((m) =>
+      isMeaningfulMilestoneText(progressState.milestones[m.id] ?? '')
     ).length;
-    const hasProof =
-      progressState.captureDataUrl.trim().length > 0 ||
-      progressState.workUrl.trim().length >= 8;
-    const totalSteps = milestones.length + 1;
+    const hasValidUrl =
+      progressState.workUrl.trim().length > 0 && urlValidation.valid;
+    const hasImage = progressState.captureDataUrl.trim().length > 0;
+    const hasProof = hasImage || hasValidUrl;
+    const totalSteps = Math.max(1, milestones.length + 1);
     const doneSteps = completedMilestones + (hasProof ? 1 : 0);
     return {
       completedMilestones,
@@ -81,9 +130,54 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
       totalSteps,
       doneSteps,
       pct: Math.round((doneSteps / totalSteps) * 100),
-      canSubmit: completedMilestones === milestones.length && hasProof,
+      canSubmit:
+        milestones.length > 0 &&
+        completedMilestones === milestones.length &&
+        hasProof &&
+        urlValidation.valid,
     };
-  }, [milestones, progressState]);
+  }, [milestones, progressState, urlValidation.valid]);
+
+  if (!kit) {
+    return (
+      <div
+        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+        role="dialog"
+        aria-modal="true"
+        onClick={onClose}
+      >
+        <div
+          className="w-full max-w-md rounded-2xl bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 p-6 space-y-4 shadow-xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 font-bold text-sm">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>Materi Project Belum Tersedia</span>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white flex items-center justify-center cursor-pointer"
+              aria-label="Tutup"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed">
+            Panduan Project Lanjutan untuk Level {level} belum terdaftar. Hubungi Mentor untuk arahan proyek.
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full h-9 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-[#131314] text-xs font-semibold cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const handleAttachFile = async (blob: File | Blob) => {
     setUploadError(null);
@@ -168,6 +262,11 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
                 {progressStats.pct}% Siap ({progressStats.doneSteps}/
                 {progressStats.totalSteps})
               </span>
+              {progressState.updatedAt && (
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/35 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/25">
+                  Draf tersimpan otomatis
+                </span>
+              )}
             </div>
             <h3 className="text-base sm:text-xl font-bold text-[#1E293B] dark:text-white leading-snug">
               {projectTitle}
@@ -306,7 +405,7 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
         <div className="space-y-3">
           {milestones.map((m, idx) => {
             const val = progressState.milestones[m.id] ?? '';
-            const isDone = val.trim().length >= 12;
+            const isDone = isMeaningfulMilestoneText(val);
             return (
               <div
                 key={m.id}
@@ -331,7 +430,7 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
                     }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>{isDone ? 'Lengkap' : 'Min. 12 karakter'}</span>
+                    <span>{isDone ? 'Lengkap' : 'Min. 20 karakter & 3 kata nyata'}</span>
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-neutral-400">
@@ -391,9 +490,21 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
               const v = e.target.value;
               onUpdateState((prev) => ({ ...prev, workUrl: v }));
             }}
-            placeholder="Tempel link Google Drive / Sheets / Canva / Apps Script / Demo App (opsional jika sudah upload gambar)..."
-            className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1E1F20] px-3 py-2 text-xs text-[#1E293B] dark:text-white"
+            placeholder="Tempel tautan https:// (Google Drive / Sheets / Canva / Apps Script / Demo App)..."
+            className={`w-full rounded-lg border bg-white dark:bg-[#1E1F20] px-3 py-2 text-xs text-[#1E293B] dark:text-white ${
+              !urlValidation.valid
+                ? 'border-red-400 dark:border-red-500/60'
+                : 'border-slate-200 dark:border-white/10'
+            }`}
           />
+          {!urlValidation.valid && urlValidation.error && (
+            <p className="text-[11px] font-medium text-red-600 dark:text-red-400">
+              {urlValidation.error}
+            </p>
+          )}
+          <p className="text-[10.5px] text-slate-500 dark:text-neutral-400">
+            Pastikan izin link disetel terbuka untuk peninjauan Mentor (jika masih Private/Restricted, Mentor akan menandai perlu akses).
+          </p>
 
           {progressState.captureDataUrl && (
             <div className="relative rounded-lg overflow-hidden border border-slate-200 dark:border-white/10 max-h-52">
