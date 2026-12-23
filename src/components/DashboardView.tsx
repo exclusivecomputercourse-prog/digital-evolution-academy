@@ -36,17 +36,31 @@ import {
   TYPING_TRANSITION_DURATION_SECONDS,
   isTypingScoredLevel,
 } from '../data/typingData';
-import { uploadTaskCaptureToExclusiveDrive } from '../services/driveStorage';
+import {
+  loadExclusiveDriveConfig,
+  uploadTaskCaptureToExclusiveDrive,
+} from '../services/driveStorage';
 import {
   AuthUser,
   LevelQuizResult,
   PracticeTaskGuide,
   PracticeTaskItem,
+  StudentProjectEvidence,
   StudentRecord,
   StudentTaskSubmission,
+  TaskSubmissionStatus,
   TypingSessionResult,
 } from '../types/lms';
 import { compressTaskCapture } from '../utils/imageUtils';
+import {
+  ProjectEvidenceSlotName,
+  buildProjectEvidenceSlot,
+  computeL3EvidenceFingerprint,
+  executeL3ProjectSubmission,
+  loadL3ProjectDrafts,
+  sanitizePracticeTextForLogs,
+  saveL3ProjectDraft,
+} from '../utils/projectEvidence';
 import {
   computeStudentAttendance,
   getStudentPendingTasks,
@@ -111,6 +125,20 @@ import { Level3FormatModal } from './Level3FormatModal';
 import { LevelQuizPanel } from './LevelQuizPanel';
 import { ReadingTaskModal } from './ReadingTaskModal';
 import { TypingWarmupSection } from './TypingWarmupSection';
+import { useFeatureFlags } from '../config/featureFlags';
+import {
+  LearningRecommendation,
+  recommendLearningStep,
+} from '../features/learning/recommendLearningStep';
+import { LearningSuggestionBanner } from '../features/learning/LearningSuggestionBanner';
+import { ReadOnlySessionHelpModal } from '../features/learning/ReadOnlySessionHelpModal';
+import { FoundationHelp } from '../features/foundation/FoundationHelp';
+import { Level3LightVirtualLab } from '../features/foundation/Level3LightVirtualLab';
+import {
+  BeginnerIntroTriggerBanner,
+  BeginnerMouseKeyboardModal,
+} from '../features/foundation/BeginnerMouseKeyboardIntro';
+import type { VirtualLabCheckEvent } from '../features/virtualLab/VirtualLabPanel';
 
 interface DashboardViewProps {
   user: AuthUser;
@@ -132,8 +160,11 @@ interface DashboardViewProps {
       captureDataUrl?: string;
       driveFileUrl?: string;
       driveFolderUrl?: string;
+      projectEvidence?: StudentProjectEvidence;
+      statusOverride?: TaskSubmissionStatus;
+      awaitCloudCommit?: boolean;
     }
-  ) => void;
+  ) => Promise<{ syncedToCloud: boolean; errorMessage?: string }> | void;
   onSaveTypingScore: (studentId: string, result: TypingSessionResult) => void;
   onCompleteTypingGate?: (studentId: string, taskKey: string) => void;
   onSaveQuizResult: (studentId: string, result: LevelQuizResult) => void;
@@ -258,9 +289,128 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   >({});
   const captureSelectionSeqRef = useRef<Record<string, number>>({});
 
+  const flags = useFeatureFlags();
+  const [dismissedLearningKeys, setDismissedLearningKeys] = useState<string[]>(
+    []
+  );
+  const [sessionHintTaskKey, setSessionHintTaskKey] = useState<string | null>(
+    null
+  );
+  const [repeatedExampleMistakeTaskKey, setRepeatedExampleMistakeTaskKey] =
+    useState<string | null>(null);
+  const [isQuizInProgress, setIsQuizInProgress] = useState(false);
+  const [showBeginnerIntroModal, setShowBeginnerIntroModal] = useState(false);
+  const [activeReadOnlyHelp, setActiveReadOnlyHelp] = useState<{
+    level: number;
+    taskKey: string;
+    code?: string;
+    returnToQuiz?: boolean;
+  } | null>(null);
+  const [initialOpenVlabForTaskKey, setInitialOpenVlabForTaskKey] = useState<
+    string | null
+  >(null);
+  const readOnlyReturnFocusRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
     setCaptureFailedErrors(loadFailedCaptureErrors(advStudentScope));
+    setDismissedLearningKeys([]);
+    setSessionHintTaskKey(null);
+    setRepeatedExampleMistakeTaskKey(null);
+    setActiveReadOnlyHelp(null);
+    setInitialOpenVlabForTaskKey(null);
   }, [advStudentScope]);
+
+  const handleVirtualLabCheckSignal = (
+    taskKey: string,
+    ev: VirtualLabCheckEvent
+  ) => {
+    if (ev.correct) {
+      setSessionHintTaskKey((cur) => (cur === taskKey ? null : cur));
+      setRepeatedExampleMistakeTaskKey((cur) => (cur === taskKey ? null : cur));
+      return;
+    }
+    if (ev.distinctMistakes >= 2) {
+      setRepeatedExampleMistakeTaskKey(taskKey);
+    } else if (ev.distinctMistakes >= 1) {
+      setSessionHintTaskKey(taskKey);
+    }
+  };
+
+  const handleVirtualLabSuccessSignal = (taskKey: string) => {
+    setSessionHintTaskKey((cur) => (cur === taskKey ? null : cur));
+    setRepeatedExampleMistakeTaskKey((cur) => (cur === taskKey ? null : cur));
+  };
+
+  const openTaskByLevelAndStep = (
+    targetLevel: number,
+    stepIndex: number,
+    autoOpenVirtualLab: boolean = false
+  ) => {
+    const meta = getLevelMeta(targetLevel);
+    const coreTasks: PracticeTaskItem[] =
+      meta.practiceTasks ??
+      meta.practiceSteps.map<PracticeTaskItem>((step) => ({
+        text: step,
+        mode: meta.practiceUrl ? 'drive' : 'local',
+        submissionType: 'url',
+        driveCopyUrl: meta.practiceUrl,
+      }));
+    const taskKey = `L${targetLevel}-S${stepIndex}`;
+    setViewingLevel(targetLevel);
+
+    if (stepIndex === coreTasks.length && meta.continuationProject) {
+      const taskTitle = `Project Lanjutan: ${meta.continuationProject.title}`;
+      const payload = { taskKey, stepIndex, taskText: taskTitle };
+      if (targetLevel === 0) setActiveL0ProjectTask(payload);
+      else if (targetLevel === 1) setActiveL1ProjectTask(payload);
+      else if (targetLevel === 2) setActiveL2ProjectTask(payload);
+      else if (targetLevel === 3) setActiveL3ProjectTask(payload);
+      else if (targetLevel >= 4) {
+        setActiveAdvancedProjectTask({
+          ...payload,
+          level: targetLevel,
+          projectTitle: meta.continuationProject.title,
+          projectBrief: meta.continuationProject.brief,
+          deliverables: meta.continuationProject.deliverables,
+        });
+      }
+      return;
+    }
+
+    const task = coreTasks[stepIndex];
+    if (!task) return;
+    if (task.interactiveModule === 'ipo-simulator') {
+      setActiveIpoTask({ taskKey, stepIndex, task });
+    } else if (task.interactiveModule === 'thinking-lab') {
+      setActiveThinkingTask({ taskKey, stepIndex, task });
+    } else if (task.interactiveModule === 'algorithm-lab') {
+      setActiveAlgoTask({ taskKey, stepIndex, task });
+    } else if (task.level1Module) {
+      setActiveLevel1Task({ taskKey, stepIndex, task });
+    } else if (task.level2Module) {
+      setActiveLevel2Task({ taskKey, stepIndex, task });
+    } else if (task.readingMaterial) {
+      setActiveReadingTask({ taskKey, stepIndex, task });
+    } else if (targetLevel >= 4) {
+      setInitialOpenVlabForTaskKey(autoOpenVirtualLab ? taskKey : null);
+      setActiveAdvancedLabTask({
+        taskKey,
+        stepIndex,
+        level: targetLevel,
+        task,
+      });
+    } else {
+      setActiveCaptureModal({
+        taskKey,
+        stepIndex,
+        taskText: task.text,
+        code: task.code ?? `L${targetLevel}-P${stepIndex + 1}`,
+        driveCopyUrl: task.driveCopyUrl,
+        quickGuide: task.quickGuide,
+        taskRef: task,
+      });
+    }
+  };
 
   const setFailedCaptureForTask = (
     taskKey: string,
@@ -381,7 +531,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   } | null>(null);
   const [l3ProjectProgressByTask, setL3ProjectProgressByTask] = useState<
     Record<string, L3ProjectProgressState>
-  >({});
+  >(() => {
+    const loaded = loadL3ProjectDrafts(advStudentScope);
+    const out: Record<string, L3ProjectProgressState> = {};
+    for (const [k, d] of Object.entries(loaded.drafts)) {
+      out[k] = {
+        ...EMPTY_L3_PROJECT_STATE,
+        ...d,
+        ...(loaded.loadError ? { storageError: loaded.loadError } : {}),
+      };
+    }
+    return out;
+  });
+  const l3InFlightRef = useRef<{
+    currentAttemptId: string | null;
+    committedFingerprints: Set<string>;
+  }>({ currentAttemptId: null, committedFingerprints: new Set<string>() });
+  const l3LatestDraftByTaskRef = useRef<Record<string, L3ProjectProgressState>>({});
+  l3LatestDraftByTaskRef.current = l3ProjectProgressByTask;
   const [activeAdvancedLabTask, setActiveAdvancedLabTask] = useState<{
     taskKey: string;
     stepIndex: number;
@@ -406,6 +573,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setAdvancedProjectProgressByTask(
       loadAdvancedProjectDrafts(advStudentScope)
     );
+    const loadedL3 = loadL3ProjectDrafts(advStudentScope);
+    const nextL3: Record<string, L3ProjectProgressState> = {};
+    for (const [k, d] of Object.entries(loadedL3.drafts)) {
+      nextL3[k] = {
+        ...EMPTY_L3_PROJECT_STATE,
+        ...d,
+        ...(loadedL3.loadError ? { storageError: loadedL3.loadError } : {}),
+      };
+    }
+    setL3ProjectProgressByTask(nextL3);
   }, [advStudentScope]);
 
   const submitReadingCompletion = (params: {
@@ -414,30 +591,41 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     taskText: string;
     summaryText: string;
     captureDataUrl?: string;
+    workUrl?: string;
   }) => {
+    const safeSummary = sanitizePracticeTextForLogs(params.summaryText);
     if (currentStudent) {
-      onSubmitTaskWork(currentStudent.id, {
+      void onSubmitTaskWork(currentStudent.id, {
         level: displayedLevel.level,
         stepIndex: params.stepIndex,
         taskText: params.taskText,
-        answerText: params.summaryText,
+        answerText: safeSummary,
+        ...(params.workUrl !== undefined ? { workUrl: params.workUrl } : {}),
         captureDataUrl: params.captureDataUrl,
       });
     } else {
       const now = new Date().toISOString();
-      setLocalSubmissions((prev) => ({
-        ...prev,
-        [params.taskKey]: {
-          level: displayedLevel.level,
-          stepIndex: params.stepIndex,
-          taskText: params.taskText,
-          status: 'siap_dinilai',
-          startedAt: prev[params.taskKey]?.startedAt ?? now,
-          submittedAt: now,
-          answerText: params.summaryText,
-          captureDataUrl: params.captureDataUrl,
-        },
-      }));
+      setLocalSubmissions((prev) => {
+        const existing = prev[params.taskKey];
+        const nextWorkUrl =
+          params.workUrl !== undefined
+            ? params.workUrl.trim() || undefined
+            : existing?.workUrl;
+        return {
+          ...prev,
+          [params.taskKey]: {
+            level: displayedLevel.level,
+            stepIndex: params.stepIndex,
+            taskText: params.taskText,
+            status: 'siap_dinilai',
+            startedAt: existing?.startedAt ?? now,
+            submittedAt: now,
+            answerText: safeSummary,
+            ...(nextWorkUrl ? { workUrl: nextWorkUrl } : {}),
+            captureDataUrl: params.captureDataUrl,
+          },
+        };
+      });
     }
     setSubmissionNotices((prev) => ({
       ...prev,
@@ -750,31 +938,60 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         }));
       }
 
+      const captureWasReplaced = captureValue !== submission?.captureDataUrl;
+      const nextDriveFileUrl = uploadRes.fileUrl
+        ? uploadRes.fileUrl
+        : captureWasReplaced
+          ? ''
+          : undefined;
+      const nextDriveFolderUrl = uploadRes.folderUrl
+        ? uploadRes.folderUrl
+        : captureWasReplaced
+          ? ''
+          : undefined;
+
       if (currentStudent) {
         onSubmitTaskWork(currentStudent.id, {
           level: displayedLevel.level,
           stepIndex,
           taskText,
           captureDataUrl: captureValue,
-          driveFileUrl: uploadRes.fileUrl,
-          driveFolderUrl: uploadRes.folderUrl,
+          ...(nextDriveFileUrl !== undefined
+            ? { driveFileUrl: nextDriveFileUrl }
+            : {}),
+          ...(nextDriveFolderUrl !== undefined
+            ? { driveFolderUrl: nextDriveFolderUrl }
+            : {}),
         });
       } else {
         const now = new Date().toISOString();
-        setLocalSubmissions((prev) => ({
-          ...prev,
-          [taskKey]: {
-            level: displayedLevel.level,
-            stepIndex,
-            taskText,
-            status: 'siap_dinilai',
-            startedAt: prev[taskKey]?.startedAt ?? now,
-            submittedAt: now,
-            captureDataUrl: captureValue,
-            driveFileUrl: uploadRes.fileUrl,
-            driveFolderUrl: uploadRes.folderUrl,
-          },
-        }));
+        setLocalSubmissions((prev) => {
+          const prevSub = prev[taskKey];
+          const resolvedDriveFile =
+            nextDriveFileUrl !== undefined
+              ? nextDriveFileUrl.trim() || undefined
+              : prevSub?.driveFileUrl;
+          const resolvedDriveFolder =
+            nextDriveFolderUrl !== undefined
+              ? nextDriveFolderUrl.trim() || undefined
+              : prevSub?.driveFolderUrl;
+          return {
+            ...prev,
+            [taskKey]: {
+              level: displayedLevel.level,
+              stepIndex,
+              taskText,
+              status: 'siap_dinilai',
+              startedAt: prevSub?.startedAt ?? now,
+              submittedAt: now,
+              captureDataUrl: captureValue,
+              ...(resolvedDriveFile ? { driveFileUrl: resolvedDriveFile } : {}),
+              ...(resolvedDriveFolder
+                ? { driveFolderUrl: resolvedDriveFolder }
+                : {}),
+            },
+          };
+        });
       }
     };
 
@@ -1404,7 +1621,113 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           </div>
 
+          {flags.learningSystem && (() => {
+            const isUploadingAny = Object.values(uploadingTaskKeys).some(Boolean);
+            const isProcessingAny = Object.values(processingCaptureTaskKeys).some(Boolean);
+            const activeRec = recommendLearningStep({
+              student: currentStudent,
+              studentScopeKey: advStudentScope,
+              displayedLevel: displayedLevel.level,
+              hasFullAccess: hasFullTestAccess,
+              virtualLabEnabled: flags.virtualLab,
+              openedTaskKey:
+                activeAdvancedLabTask?.taskKey ??
+                activeCaptureModal?.taskKey ??
+                null,
+              requestedHelpOnTask: Boolean(
+                activeAdvancedLabTask &&
+                  currentStudent?.helpRequest?.code ===
+                    activeAdvancedLabTask.task.code
+              ),
+              sessionHintTaskKey,
+              repeatedExampleMistakeTaskKey,
+              dismissedKeys: dismissedLearningKeys,
+              suppressDuringActiveWork:
+                Boolean(activeTypingModal) ||
+                isUploadingAny ||
+                isProcessingAny ||
+                isQuizInProgress ||
+                Boolean(activeL0ProjectTask) ||
+                Boolean(activeL1ProjectTask) ||
+                Boolean(activeL2ProjectTask) ||
+                Boolean(activeL3ProjectTask) ||
+                Boolean(activeAdvancedProjectTask) ||
+                Boolean(activeAdvancedLabTask) ||
+                Boolean(activeCaptureModal) ||
+                Boolean(activeReadOnlyHelp),
+            });
+            if (!activeRec) return null;
+
+            const handleSuggestionAction = (rec: LearningRecommendation) => {
+              if (rec.targetKind === 'open-readonly-help') {
+                readOnlyReturnFocusRef.current =
+                  document.activeElement instanceof HTMLElement
+                    ? document.activeElement
+                    : null;
+                setActiveReadOnlyHelp({
+                  level: rec.level,
+                  taskKey: rec.taskKey,
+                  code: rec.code,
+                  returnToQuiz: rec.priority === 3,
+                });
+                return;
+              }
+              if (rec.targetKind === 'open-active-modal') {
+                const parsedStep = Number(rec.taskKey.split('-S')[1] ?? 0);
+                openTaskByLevelAndStep(
+                  rec.level,
+                  parsedStep,
+                  rec.action === 'practice' && flags.virtualLab
+                );
+                return;
+              }
+              if (rec.targetKind === 'open-quiz-review') {
+                setViewingLevel(rec.level);
+                window.setTimeout(() => {
+                  const quizEl = document.getElementById(`level-quiz-L${rec.level}`);
+                  quizEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 80);
+                return;
+              }
+              if (rec.targetKind === 'resume-pending') {
+                setViewingLevel(rec.level);
+                setHighlightedTaskKey(rec.taskKey);
+                window.setTimeout(() => {
+                  const el = document.getElementById(`task-card-${rec.taskKey}`);
+                  if (el) {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  } else {
+                    practiceSectionRef.current?.scrollIntoView({
+                      behavior: 'smooth',
+                      block: 'start',
+                    });
+                  }
+                }, 80);
+                window.setTimeout(() => setHighlightedTaskKey(null), 2400);
+              }
+            };
+
+            return (
+              <LearningSuggestionBanner
+                recommendation={activeRec}
+                onPrimaryAction={handleSuggestionAction}
+                onDismiss={(rec) =>
+                  setDismissedLearningKeys((prev) =>
+                    prev.includes(rec.dismissalKey)
+                      ? prev
+                      : [...prev, rec.dismissalKey]
+                  )
+                }
+              />
+            );
+          })()}
+
           <div className="space-y-3">
+            {flags.foundationHelp && displayedLevel.level === 0 && (
+              <BeginnerIntroTriggerBanner
+                onOpenModal={() => setShowBeginnerIntroModal(true)}
+              />
+            )}
             {(() => {
               const coreTasks: PracticeTaskItem[] =
                 displayedLevel.practiceTasks ??
@@ -1648,8 +1971,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div
                     key={row.taskKey}
                     id={`task-card-${row.taskKey}`}
-                    className="grid grid-cols-1 md:grid-cols-2 gap-3"
+                    className="space-y-2"
                   >
+                    {flags.foundationHelp &&
+                      displayedLevel.level <= 3 &&
+                      isRowUnlocked &&
+                      !isTaskGreen && (
+                        <FoundationHelp
+                          sessionCode={
+                            row.isProject
+                              ? `L${displayedLevel.level}-PROJECT`
+                              : row.badgeCode
+                          }
+                          studentScopeKey={advStudentScope}
+                          defaultOpen={false}
+                          compact
+                        />
+                      )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {/* KIRI: CARD TYPE 10 M / 5 M */}
                     <button
                       type="button"
@@ -1701,7 +2040,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                   : ''
                               }`}
                             >
-                              CARD TYPE {row.typingMinutes} M
+                              CARD TYPE {row.typingMinutes} M · 1. Latihan mengetik ({row.typingMinutes} mnt)
                             </span>
                             <span
                               className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold ${
@@ -1721,10 +2060,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             }`}
                           >
                             {isTypeDone
-                              ? `Latihan ketik ${row.typingMinutes} menit tuntas · Nonaktif`
+                              ? `1. Latihan mengetik (${row.typingMinutes} menit) selesai · Nonaktif`
                               : !isTypeUnlocked
                                 ? `Selesaikan Task ${firstBlockedNumber} dulu untuk membuka`
-                                : `Berlatih mengetik ${row.typingMinutes} menit sebelum membuka ${row.isProject ? 'Project' : `Task ${idx + 1}`}`}
+                                : !isTypingScoredLevel(displayedLevel.level)
+                                  ? `1. Latihan mengetik ${row.typingMinutes} menit sebelum buka tugas (kecepatan belum dinilai)`
+                                  : `1. Latihan mengetik ${row.typingMinutes} menit sebelum membuka ${row.isProject ? 'Proyek akhir' : `Task ${idx + 1}`}`}
                           </p>
                         </div>
                       </div>
@@ -1793,7 +2134,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                   : ''
                               }`}
                             >
-                              {row.shortTitle}
+                              {row.shortTitle} · {row.isProject ? '2. Proyek akhir' : '2. Tugas praktik'}
                             </span>
                             <span
                               className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold ${
@@ -1827,8 +2168,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 ? `Menunggu Task ${firstBlockedNumber} selesai & terverifikasi Mentor`
                                 : isTaskLockedByFlow
                                   ? `Selesaikan Type ${row.typingMinutes} M di kiri untuk membuka tugas ini`
-                                  : normalizedStatus === 'siap_dinilai'
-                                    ? `Sudah dikirim (${formatClockTime(submission?.submittedAt)}) · Menunggu Verifikasi Mentor`
+                                  : submission?.projectEvidence?.storageConfirmed ===
+                                      false
+                                    ? 'Tersimpan lokal · Belum tersinkron ke server Mentor'
+                                    : normalizedStatus === 'siap_dinilai'
+                                      ? `Sudah dikirim (${formatClockTime(submission?.submittedAt)}) · Menunggu Verifikasi Mentor`
                                     : normalizedStatus === 'pending_minggu_lalu'
                                       ? 'Pending Minggu Lalu · Klik untuk segera lanjutkan'
                                       : normalizedStatus === 'sedang_dikerjakan'
@@ -1857,10 +2201,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         ) : normalizedStatus === 'siap_dinilai' ? (
                           'Lihat / Ubah'
                         ) : (
-                          'Kerjakan →'
+                          '2. Buka tugas →'
                         )}
                       </span>
                     </button>
+                  </div>
                   </div>
                 );
               });
@@ -2032,6 +2377,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <LevelQuizPanel
                     level={displayedLevel.level}
                     levelTitle={displayedLevel.title}
+                    studentScopeKey={advStudentScope}
                     isLocked={isQuizLocked}
                     lockMessage={`Selesaikan seluruh ${coreTasks.length} Tugas Inti${
                       displayedLevel.continuationProject
@@ -2040,6 +2386,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     } Level ${displayedLevel.level} terlebih dahulu untuk membuka Kuis Evaluasi Akhir.`}
                     savedResult={savedQuiz}
                     onBackToTasks={handleScrollToPractice}
+                    onQuizActiveChange={setIsQuizInProgress}
                     onCompleteQuiz={(result) => {
                       if (currentStudent) {
                         onSaveQuizResult(currentStudent.id, result);
@@ -2318,6 +2665,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           typingTarget={
             readingTypingTargets[activeReadingTask.taskKey] ?? ''
           }
+          studentScopeKey={advStudentScope}
+          onOpenBeginnerIntro={() => setShowBeginnerIntroModal(true)}
           isAlreadySubmitted={(() => {
             const sub =
               currentStudent?.taskSubmissions?.[activeReadingTask.taskKey] ??
@@ -2705,6 +3054,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             const st = normalizeTaskStatus(sub?.status);
             return st === 'siap_dinilai' || st === 'lulus';
           })()}
+          onRequestMentorHelp={(note) => {
+            if (!currentStudent || !onRequestMentorHelp) return;
+            onRequestMentorHelp(currentStudent.id, {
+              code: activeLevel1Task.task.code ?? 'L1',
+              taskTitle: activeLevel1Task.task.text,
+              note,
+            });
+          }}
           onUpdateState={(updater) => {
             setLevel1ProgressByTask((prev) => {
               const cur =
@@ -2919,11 +3276,206 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             setL3ProjectProgressByTask((prev) => {
               const cur =
                 prev[activeL3ProjectTask.taskKey] ?? EMPTY_L3_PROJECT_STATE;
+              const nextRaw = updater(cur);
+              l3LatestDraftByTaskRef.current = {
+                ...l3LatestDraftByTaskRef.current,
+                [activeL3ProjectTask.taskKey]: nextRaw,
+              };
+              const draftSave = saveL3ProjectDraft(
+                advStudentScope,
+                activeL3ProjectTask.taskKey,
+                nextRaw
+              );
+              const nextWithStorage: L3ProjectProgressState = draftSave.ok
+                ? { ...nextRaw, storageError: undefined }
+                : { ...nextRaw, storageError: draftSave.errorMessage };
               return {
                 ...prev,
-                [activeL3ProjectTask.taskKey]: updater(cur),
+                [activeL3ProjectTask.taskKey]: nextWithStorage,
               };
             });
+          }}
+          onRetrySlot={async (slot: ProjectEvidenceSlotName) => {
+            const taskKey = activeL3ProjectTask.taskKey;
+            const cur = l3ProjectProgressByTask[taskKey] ?? EMPTY_L3_PROJECT_STATE;
+            const isSpread = slot === 'spreadsheet';
+            const captureDataUrl = isSpread
+              ? cur.spreadCaptureDataUrl
+              : cur.docsCaptureDataUrl;
+            if (!captureDataUrl) {
+              return {
+                ok: true,
+              };
+            }
+            const uploadRes = await uploadTaskCaptureToExclusiveDrive({
+              studentCode: currentStudent?.studentCode ?? 'DEA-TEST',
+              studentName: displayName,
+              batch:
+                currentStudent?.batch ??
+                (typeof user.batch === 'number' ? user.batch : 1),
+              level: displayedLevel.level,
+              stepIndex: activeL3ProjectTask.stepIndex + (isSpread ? 0 : 0.1),
+              taskText: `${activeL3ProjectTask.taskText} (${slot})`,
+              imageDataUrl: captureDataUrl,
+            });
+            setL3ProjectProgressByTask((prev) => {
+              const latest = prev[taskKey] ?? cur;
+              const updated: L3ProjectProgressState = isSpread
+                ? {
+                    ...latest,
+                    spreadDriveFileUrl:
+                      uploadRes.fileUrl ?? latest.spreadDriveFileUrl,
+                    spreadDriveFolderUrl:
+                      uploadRes.folderUrl ?? latest.spreadDriveFolderUrl,
+                    spreadSyncStatus: uploadRes.errorMessage
+                      ? 'sync_failed'
+                      : uploadRes.syncedToDrive
+                        ? 'synced'
+                        : 'local_saved',
+                    spreadSyncError: uploadRes.errorMessage,
+                  }
+                : {
+                    ...latest,
+                    docsDriveFileUrl: uploadRes.fileUrl ?? latest.docsDriveFileUrl,
+                    docsDriveFolderUrl:
+                      uploadRes.folderUrl ?? latest.docsDriveFolderUrl,
+                    docsSyncStatus: uploadRes.errorMessage
+                      ? 'sync_failed'
+                      : uploadRes.syncedToDrive
+                        ? 'synced'
+                        : 'local_saved',
+                    docsSyncError: uploadRes.errorMessage,
+                  };
+              l3LatestDraftByTaskRef.current = {
+                ...l3LatestDraftByTaskRef.current,
+                [taskKey]: updated,
+              };
+              saveL3ProjectDraft(advStudentScope, taskKey, updated);
+              return { ...prev, [taskKey]: updated };
+            });
+            return {
+              ok: !uploadRes.errorMessage,
+              errorMessage: uploadRes.errorMessage,
+            };
+          }}
+          onSubmitProject={async (candidate, onSlowNotice) => {
+            const taskKey = activeL3ProjectTask.taskKey;
+            const summaryText = `Ujian Kelulusan Tahun Ke-1 tuntas (2/2: Spreadsheet 2-Sheet A4 Landscape & Google Docs Surat + Tabel Ber-Border)`;
+            const hasDriveWebhook = Boolean(loadExclusiveDriveConfig().webhookUrl);
+
+            const execResult = await executeL3ProjectSubmission({
+              candidate,
+              getLatestFingerprint: () =>
+                computeL3EvidenceFingerprint(
+                  l3LatestDraftByTaskRef.current[taskKey] ?? candidate
+                ),
+              hasDriveWebhook,
+              uploadSlotImage: (slot, dataUrl) =>
+                uploadTaskCaptureToExclusiveDrive({
+                  studentCode: currentStudent?.studentCode ?? 'DEA-TEST',
+                  studentName: displayName,
+                  batch:
+                    currentStudent?.batch ??
+                    (typeof user.batch === 'number' ? user.batch : 1),
+                  level: displayedLevel.level,
+                  stepIndex: activeL3ProjectTask.stepIndex,
+                  taskText: `${activeL3ProjectTask.taskText} — Bukti ${slot === 'spreadsheet' ? 'Spreadsheet' : 'Google Docs'}`,
+                  imageDataUrl: dataUrl,
+                }),
+              saveLocalDraft: (nextState) =>
+                saveL3ProjectDraft(advStudentScope, taskKey, nextState),
+              onSlowNotice: (msg) => {
+                onSlowNotice?.(msg);
+                setSubmissionNotices((prev) => ({ ...prev, [taskKey]: msg }));
+              },
+              slowThresholdMs: 2200,
+              inFlightTracker: l3InFlightRef.current,
+              commitToServer: async ({ spreadsheetSlot, documentSlot }) => {
+                const primaryUrl =
+                  spreadsheetSlot.workUrl || documentSlot.workUrl || undefined;
+                const primaryCapture =
+                  spreadsheetSlot.captureDataUrl ||
+                  documentSlot.captureDataUrl ||
+                  undefined;
+
+                if (!currentStudent) {
+                  const now = new Date().toISOString();
+                  setLocalSubmissions((prev) => ({
+                    ...prev,
+                    [taskKey]: {
+                      level: displayedLevel.level,
+                      stepIndex: activeL3ProjectTask.stepIndex,
+                      taskText: activeL3ProjectTask.taskText,
+                      status: 'sedang_dikerjakan',
+                      startedAt: prev[taskKey]?.startedAt ?? now,
+                      submittedAt: now,
+                      answerText: summaryText,
+                      ...(primaryUrl ? { workUrl: primaryUrl } : {}),
+                      ...(primaryCapture ? { captureDataUrl: primaryCapture } : {}),
+                      projectEvidence: {
+                        spreadsheet: spreadsheetSlot,
+                        document: documentSlot,
+                        storageConfirmed: false,
+                        storageError:
+                          'Mode uji lokal tanpa server — tersimpan di browser.',
+                      },
+                    },
+                  }));
+                  return {
+                    syncedToCloud: false,
+                    errorMessage:
+                      'Mode uji lokal — kedua bukti tersimpan di browser (belum tersinkron ke server Mentor).',
+                  };
+                }
+
+                // Exact single atomic commit request — waits for server confirmation (no second fallback write)
+                const submitPromise = onSubmitTaskWork(currentStudent.id, {
+                  level: displayedLevel.level,
+                  stepIndex: activeL3ProjectTask.stepIndex,
+                  taskText: activeL3ProjectTask.taskText,
+                  answerText: summaryText,
+                  workUrl: primaryUrl,
+                  captureDataUrl: primaryCapture,
+                  driveFileUrl:
+                    spreadsheetSlot.driveFileUrl || documentSlot.driveFileUrl,
+                  driveFolderUrl:
+                    spreadsheetSlot.driveFolderUrl || documentSlot.driveFolderUrl,
+                  awaitCloudCommit: true,
+                  projectEvidence: {
+                    spreadsheet: spreadsheetSlot,
+                    document: documentSlot,
+                    storageConfirmed: true,
+                  },
+                });
+                if (submitPromise && typeof submitPromise.then === 'function') {
+                  return await submitPromise;
+                }
+                return { syncedToCloud: true };
+              },
+            });
+
+            if (execResult.ignored) {
+              return { ok: false, ignored: true };
+            }
+
+            setL3ProjectProgressByTask((prev) => ({
+              ...prev,
+              [taskKey]: execResult.nextState,
+            }));
+            setSubmissionNotices((prev) => ({
+              ...prev,
+              [taskKey]: execResult.syncedToCloud
+                ? 'Kedua bukti Ujian Tahun Ke-1 tersimpan & tersinkron ke Mentor ✓'
+                : execResult.errorMessage ??
+                  'Tersimpan lokal di browser — belum tersinkron ke server.',
+            }));
+
+            return {
+              ok: execResult.ok,
+              stale: execResult.stale,
+              syncedToCloud: execResult.syncedToCloud,
+              errorMessage: execResult.errorMessage,
+            };
           }}
           onSubmitComplete={(summaryText, captureDataUrl) => {
             submitReadingCompletion({
@@ -2950,6 +3502,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           hasActiveHelpRequest={
             currentStudent?.helpRequest?.code === activeAdvancedLabTask.task.code
           }
+          initialVirtualLabOpen={
+            initialOpenVlabForTaskKey === activeAdvancedLabTask.taskKey
+          }
+          onReportCheckEvent={(ev) =>
+            handleVirtualLabCheckSignal(activeAdvancedLabTask.taskKey, ev)
+          }
+          onReportSuccess={() =>
+            handleVirtualLabSuccessSignal(activeAdvancedLabTask.taskKey)
+          }
           onRequestMentorHelp={(note) => {
             if (!currentStudent || !onRequestMentorHelp) return;
             onRequestMentorHelp(currentStudent.id, {
@@ -2961,10 +3522,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             });
           }}
           onOpenMentorDashboard={() => {
+            setInitialOpenVlabForTaskKey(null);
             setActiveAdvancedLabTask(null);
             onOpenMentorPanel();
           }}
-          onClose={() => setActiveAdvancedLabTask(null)}
+          onClose={() => {
+            setInitialOpenVlabForTaskKey(null);
+            setActiveAdvancedLabTask(null);
+          }}
           captureSection={(() => {
             const sub =
               currentStudent?.taskSubmissions?.[activeAdvancedLabTask.taskKey] ??
@@ -3098,13 +3663,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               };
             });
           }}
-          onSubmitComplete={(summaryText, captureDataUrl) => {
+          onSubmitComplete={(summaryText, captureDataUrl, workUrl) => {
             submitReadingCompletion({
               taskKey: activeAdvancedProjectTask.taskKey,
               stepIndex: activeAdvancedProjectTask.stepIndex,
               taskText: activeAdvancedProjectTask.taskText,
               summaryText,
               captureDataUrl,
+              workUrl,
             });
           }}
           onClose={() => setActiveAdvancedProjectTask(null)}
@@ -3127,10 +3693,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="flex items-center justify-between gap-3 px-2">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="px-2.5 py-1 rounded-lg font-mono font-bold bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 text-[#B91C1C] dark:text-[#E5B94C]">
-                  CARD TYPE {activeTypingModal.durationMinutes} M
+                  CARD TYPE {activeTypingModal.durationMinutes} M · 1. Latihan mengetik
                 </span>
                 <span className="font-semibold text-[#1E293B] dark:text-white">
                   Syarat Masuk {activeTypingModal.taskTitle}
+                  {!isTypingScoredLevel(activeTypingModal.level)
+                    ? ' (Kecepatan belum dinilai di L0–L3)'
+                    : ''}
                 </span>
               </div>
               <button
@@ -3226,6 +3795,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </ul>
               )}
 
+            {flags.foundationHelp && displayedLevel.level <= 3 && (
+              <FoundationHelp
+                sessionCode={activeCaptureModal.code ?? `L${displayedLevel.level}-P${activeCaptureModal.stepIndex + 1}`}
+                studentScopeKey={advStudentScope}
+                defaultOpen={false}
+              />
+            )}
+
+            {flags.foundationHelp && displayedLevel.level === 3 && (
+              <Level3LightVirtualLab
+                sessionCode={activeCaptureModal.code ?? `L3-P${activeCaptureModal.stepIndex + 33}`}
+              />
+            )}
+
             {activeCaptureModal.quickGuide?.steps &&
               activeCaptureModal.quickGuide.steps.length > 0 && (
                 <ol className="space-y-2">
@@ -3306,6 +3889,46 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             })()}
           </div>
         </div>
+      )}
+
+      {showBeginnerIntroModal && (
+        <BeginnerMouseKeyboardModal
+          onClose={() => setShowBeginnerIntroModal(false)}
+        />
+      )}
+
+      {/* Read-Only Post-Quiz / Passed-Task Help Modal (Paket B) */}
+      {activeReadOnlyHelp && (
+        <ReadOnlySessionHelpModal
+          key={`${advStudentScope}:${activeReadOnlyHelp.taskKey}`}
+          level={activeReadOnlyHelp.level}
+          taskKey={activeReadOnlyHelp.taskKey}
+          code={activeReadOnlyHelp.code}
+          studentScopeKey={advStudentScope}
+          virtualLabEnabled={flags.virtualLab}
+          returnToQuiz={activeReadOnlyHelp.returnToQuiz}
+          onReportCheckEvent={(ev) =>
+            handleVirtualLabCheckSignal(activeReadOnlyHelp.taskKey, ev)
+          }
+          onReportSuccess={() =>
+            handleVirtualLabSuccessSignal(activeReadOnlyHelp.taskKey)
+          }
+          onBackToQuiz={() => {
+            const targetLevel = activeReadOnlyHelp.level;
+            setActiveReadOnlyHelp(null);
+            setViewingLevel(targetLevel);
+            window.setTimeout(() => {
+              const quizEl = document.getElementById(`level-quiz-L${targetLevel}`);
+              quizEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 80);
+          }}
+          onClose={() => {
+            setActiveReadOnlyHelp(null);
+            window.requestAnimationFrame(() => {
+              readOnlyReturnFocusRef.current?.focus();
+            });
+          }}
+        />
       )}
     </div>
   );

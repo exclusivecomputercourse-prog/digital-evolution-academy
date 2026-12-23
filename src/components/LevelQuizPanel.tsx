@@ -25,11 +25,75 @@ import { resolveQuizHistory } from '../utils/quizHistory';
 interface LevelQuizPanelProps {
   level: number;
   levelTitle: string;
+  studentScopeKey?: string;
   isLocked: boolean;
   lockMessage: string;
   savedResult?: LevelQuizResult;
   onCompleteQuiz: (result: LevelQuizResult) => void;
   onBackToTasks?: () => void;
+  onQuizActiveChange?: (active: boolean) => void;
+}
+
+interface QuizPauseDraft {
+  currentPos: number;
+  activeIndices: number[];
+  selectedAnswers: (number | null)[];
+  optionOrders: number[][];
+  savedAt: string;
+}
+
+function getQuizPauseDraftKey(scopeKey: string, level: number): string {
+  return `ids_lab_quiz_pause_draft_v1:${scopeKey}:L${level}`;
+}
+
+function loadQuizPauseDraft(
+  scopeKey: string,
+  level: number,
+  expectedLength: number
+): QuizPauseDraft | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(getQuizPauseDraftKey(scopeKey, level));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<QuizPauseDraft>;
+    if (
+      !Array.isArray(parsed.selectedAnswers) ||
+      parsed.selectedAnswers.length !== expectedLength ||
+      !Array.isArray(parsed.activeIndices) ||
+      parsed.activeIndices.length === 0
+    ) {
+      return null;
+    }
+    return {
+      currentPos: typeof parsed.currentPos === 'number' ? parsed.currentPos : 0,
+      activeIndices: parsed.activeIndices,
+      selectedAnswers: parsed.selectedAnswers,
+      optionOrders: Array.isArray(parsed.optionOrders)
+        ? parsed.optionOrders
+        : [],
+      savedAt: parsed.savedAt ?? new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveQuizPauseDraft(
+  scopeKey: string,
+  level: number,
+  draft: QuizPauseDraft | null
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const key = getQuizPauseDraftKey(scopeKey, level);
+    if (!draft) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, JSON.stringify(draft));
+    }
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
 }
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'] as const;
@@ -48,17 +112,26 @@ function buildAttemptOptionPermutations(count: number): number[][] {
 export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
   level,
   levelTitle,
+  studentScopeKey = 'guest',
   isLocked,
   lockMessage,
   savedResult,
   onCompleteQuiz,
   onBackToTasks,
+  onQuizActiveChange,
 }) => {
   const questions = useMemo(() => LEVEL_QUIZZES[level] ?? [], [level]);
 
+  const [pausedDraft, setPausedDraft] = useState<QuizPauseDraft | null>(() =>
+    loadQuizPauseDraft(studentScopeKey, level, questions.length)
+  );
   const [mode, setMode] = useState<'intro' | 'active' | 'result'>(() =>
     savedResult ? 'result' : 'intro'
   );
+
+  useEffect(() => {
+    onQuizActiveChange?.(mode === 'active');
+  }, [mode, onQuizActiveChange]);
   const [currentPos, setCurrentPos] = useState<number>(0);
   const [activeIndices, setActiveIndices] = useState<number[]>(() =>
     questions.map((_, i) => i)
@@ -76,9 +149,10 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
   const [showReview, setShowReview] = useState<boolean>(false);
   const [reviewAttemptMode, setReviewAttemptMode] = useState<'best' | 'latest'>('latest');
 
-  // Sync cleanly when user switches viewed level
+  // Sync cleanly when user switches viewed level or student
   useEffect(() => {
     const resolved = resolveQuizHistory(level, questions, savedResult);
+    setPausedDraft(loadQuizPauseDraft(studentScopeKey, level, questions.length));
     setMode(savedResult ? 'result' : 'intro');
     setCurrentPos(0);
     setActiveIndices(questions.map((_, i) => i));
@@ -88,7 +162,23 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
     setLatestResult(savedResult);
     setShowReview(false);
     setReviewAttemptMode('latest');
-  }, [level, questions, savedResult]);
+  }, [level, questions, savedResult, studentScopeKey]);
+
+  // Persist active answers automatically so pausing / switching tabs never loses quiz progress
+  useEffect(() => {
+    if (mode !== 'active' || questions.length === 0) return;
+    const hasAnyAnswer = selectedAnswers.some((a) => a !== null);
+    if (!hasAnyAnswer) return;
+    const draft: QuizPauseDraft = {
+      currentPos,
+      activeIndices,
+      selectedAnswers,
+      optionOrders,
+      savedAt: new Date().toISOString(),
+    };
+    saveQuizPauseDraft(studentScopeKey, level, draft);
+    setPausedDraft(draft);
+  }, [mode, studentScopeKey, level, questions.length, currentPos, activeIndices, selectedAnswers, optionOrders]);
 
   if (questions.length === 0) return null;
 
@@ -107,10 +197,27 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
 
   const handleStartQuiz = () => {
     if (isLocked) return;
+    saveQuizPauseDraft(studentScopeKey, level, null);
+    setPausedDraft(null);
     setSelectedAnswers(Array(questions.length).fill(null));
     setOptionOrders(buildAttemptOptionPermutations(questions.length));
     setActiveIndices(questions.map((_, i) => i));
     setCurrentPos(0);
+    setQuizError(null);
+    setShowReview(false);
+    setMode('active');
+  };
+
+  const handleResumePausedQuiz = () => {
+    if (isLocked || !pausedDraft) return;
+    setActiveIndices(pausedDraft.activeIndices);
+    setSelectedAnswers(pausedDraft.selectedAnswers);
+    if (pausedDraft.optionOrders.length === questions.length) {
+      setOptionOrders(pausedDraft.optionOrders);
+    }
+    setCurrentPos(
+      Math.min(pausedDraft.currentPos, Math.max(0, pausedDraft.activeIndices.length - 1))
+    );
     setQuizError(null);
     setShowReview(false);
     setMode('active');
@@ -210,6 +317,8 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
       },
     };
 
+    saveQuizPauseDraft(studentScopeKey, level, null);
+    setPausedDraft(null);
     setLatestResult(result);
     setMode('result');
     setShowReview(false);
@@ -281,14 +390,27 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
             <span>Terkunci</span>
           </span>
         ) : mode === 'intro' ? (
-          <button
-            type="button"
-            onClick={handleStartQuiz}
-            className="h-11 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>Mulai Kuis ({questions.length} Soal)</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
+            {pausedDraft && (
+              <button
+                type="button"
+                onClick={handleResumePausedQuiz}
+                className="h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>
+                  Lanjutkan ({pausedDraft.selectedAnswers.filter((a) => a !== null).length}/{questions.length})
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleStartQuiz}
+              className="h-11 px-5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>{pausedDraft ? 'Mulai Ulang' : `Mulai Kuis (${questions.length} Soal)`}</span>
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -323,18 +445,72 @@ export const LevelQuizPanel: React.FC<LevelQuizPanelProps> = ({
         </div>
       ) : mode === 'active' ? (
         <div className="pt-4 border-t border-slate-100 dark:border-white/[0.07] space-y-5">
-          {/* Question Stepper Pills (berurutan, hanya soal aktif/salah saat remedial) */}
-          <div className="space-y-2">
+          {/* Question Stepper Pills + Penanda Kemajuan Setiap 5 Soal */}
+          <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-mono font-semibold tabular-nums text-[#1E293B] dark:text-white">
                 {isRetryWrongMode
                   ? `Perbaikan Soal Salah · Langkah ${currentPos + 1} dari ${activeIndices.length} (Soal No. ${currentIdx + 1})`
                   : `Soal ${currentPos + 1} dari ${questions.length}`}
               </span>
-              <span className="font-mono tabular-nums text-slate-500 dark:text-neutral-400">
-                Terjawab: {activeAnsweredCount}/{activeIndices.length}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono tabular-nums text-slate-500 dark:text-neutral-400">
+                  Terjawab: {activeAnsweredCount}/{activeIndices.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveQuizPauseDraft(studentScopeKey, level, {
+                      currentPos,
+                      activeIndices,
+                      selectedAnswers,
+                      optionOrders,
+                      savedAt: new Date().toISOString(),
+                    });
+                    setPausedDraft({
+                      currentPos,
+                      activeIndices,
+                      selectedAnswers,
+                      optionOrders,
+                      savedAt: new Date().toISOString(),
+                    });
+                    setMode('intro');
+                  }}
+                  className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-[11px] font-semibold text-slate-600 dark:text-neutral-300 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] cursor-pointer"
+                >
+                  Istirahat Sebentar (Simpan)
+                </button>
+              </div>
             </div>
+
+            {questions.length >= 10 && !isRetryWrongMode && (
+              <div className="grid grid-cols-3 gap-2 text-[11px]">
+                {[0, 1, 2].map((chunkIdx) => {
+                  const start = chunkIdx * 5;
+                  const end = Math.min(questions.length, start + 5);
+                  const answeredInChunk = selectedAnswers
+                    .slice(start, end)
+                    .filter((a) => a !== null).length;
+                  const isCurrentChunk = currentIdx >= start && currentIdx < end;
+                  const chunkComplete = answeredInChunk === end - start;
+                  return (
+                    <div
+                      key={chunkIdx}
+                      className={`rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-1 ${
+                        chunkComplete
+                          ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300/70 text-emerald-800 dark:text-emerald-200 font-semibold'
+                          : isCurrentChunk
+                            ? 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-300/70 text-amber-900 dark:text-[#E5B94C] font-semibold'
+                            : 'bg-slate-50 dark:bg-[#131314] border-slate-200/70 dark:border-white/[0.06] text-slate-500 dark:text-neutral-400'
+                      }`}
+                    >
+                      <span>Bagian {chunkIdx + 1} ({start + 1}–{end})</span>
+                      <span className="font-mono tabular-nums">{answeredInChunk}/{end - start}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-1.5">
               {activeIndices.map((qIdx, pos) => {

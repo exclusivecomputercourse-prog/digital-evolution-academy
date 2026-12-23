@@ -13,6 +13,7 @@ import {
   syncDocumentForRoute,
 } from './utils/appRoute';
 import { mergeQuizAttempt } from './utils/quizHistory';
+import { sanitizePracticeTextForLogs } from './utils/projectEvidence';
 
 const ApplicantsView = lazy(() =>
   import('./components/ApplicantsView').then((m) => ({
@@ -127,8 +128,10 @@ import {
   LevelQuizResult,
   NewStudentInput,
   PublicSectionKey,
+  StudentProjectEvidence,
   StudentRecord,
   StudentTaskSubmission,
+  TaskSubmissionStatus,
   ThemeMode,
   TypingSessionResult,
   UserRole,
@@ -594,22 +597,39 @@ export default function App() {
     };
   }, []);
 
-  const updateStudentAndSync = (
+  const updateStudentAndSyncAsync = (
     studentId: string,
-    updater: (student: StudentRecord) => StudentRecord
-  ) => {
+    updater: (student: StudentRecord) => StudentRecord,
+    options?: { commitAfterCloud?: boolean }
+  ): Promise<{ syncedToCloud: boolean; errorMessage?: string }> => {
     const current = studentsRef.current.find((s) => s.id === studentId);
-    if (!current) return;
+    if (!current) {
+      return Promise.resolve({
+        syncedToCloud: false,
+        errorMessage: 'Data siswa tidak ditemukan di sesi aktif.',
+      });
+    }
     const updated = updater(current);
-    studentsRef.current = studentsRef.current.map((s) =>
-      s.id === studentId ? updated : s
-    );
-    setStudents((prev) =>
-      prev.map((s) => (s.id === studentId ? updated : s))
-    );
-    void upsertStudentInCloud(updated)
+    const applyLocalState = () => {
+      studentsRef.current = studentsRef.current.map((s) =>
+        s.id === studentId ? updated : s
+      );
+      setStudents((prev) =>
+        prev.map((s) => (s.id === studentId ? updated : s))
+      );
+    };
+
+    if (!options?.commitAfterCloud) {
+      applyLocalState();
+    }
+
+    return upsertStudentInCloud(updated)
       .then(() => {
+        if (options?.commitAfterCloud) {
+          applyLocalState();
+        }
         setCloudSyncWarning(null);
+        return { syncedToCloud: true };
       })
       .catch((err) => {
         console.error('Firestore student sync error:', err);
@@ -617,10 +637,20 @@ export default function App() {
           typeof err === 'object' && err !== null && 'code' in err
             ? ` (${String((err as { code?: string }).code)})`
             : '';
-        setCloudSyncWarning(
-          `Gagal menyinkronkan data siswa ke Cloud Firestore${code}. Perubahan tersimpan lokal.`
-        );
+        const errText =
+          err instanceof Error && err.name === 'CloudPayloadTooLargeError'
+            ? err.message
+            : `Gagal menyinkronkan data siswa ke Cloud Firestore${code}. Perubahan tersimpan lokal.`;
+        setCloudSyncWarning(errText);
+        return { syncedToCloud: false, errorMessage: errText };
       });
+  };
+
+  const updateStudentAndSync = (
+    studentId: string,
+    updater: (student: StudentRecord) => StudentRecord
+  ) => {
+    void updateStudentAndSyncAsync(studentId, updater);
   };
 
   const allowNewRegistration = useMemo(() => {
@@ -1202,6 +1232,7 @@ export default function App() {
           captureDataUrl: existing?.captureDataUrl,
           driveFileUrl: existing?.driveFileUrl,
           driveFolderUrl: existing?.driveFolderUrl,
+          projectEvidence: existing?.projectEvidence,
         };
       });
 
@@ -1429,72 +1460,106 @@ export default function App() {
       captureDataUrl?: string;
       driveFileUrl?: string;
       driveFolderUrl?: string;
+      projectEvidence?: StudentProjectEvidence;
+      statusOverride?: TaskSubmissionStatus;
+      awaitCloudCommit?: boolean;
     }
-  ) => {
+  ): Promise<{ syncedToCloud: boolean; errorMessage?: string }> => {
     const now = new Date().toISOString();
     const key = `L${params.level}-S${params.stepIndex}`;
-    updateStudentAndSync(studentId, (student) => {
-      if (!student.graduated && params.level > student.level) {
-        return student;
-      }
-      const existing = student.taskSubmissions?.[key];
-      const updatedSubmissions: Record<string, StudentTaskSubmission> = {
-        ...student.taskSubmissions,
-        [key]: {
-          level: params.level,
-          stepIndex: params.stepIndex,
-          taskText: params.taskText,
-          status: 'siap_dinilai',
-          startedAt: existing?.startedAt ?? now,
-          submittedAt: now,
-          answerText:
-            params.answerText !== undefined
-              ? params.answerText
-              : existing?.answerText,
-          workUrl:
-            params.workUrl !== undefined ? params.workUrl : existing?.workUrl,
-          captureDataUrl:
-            params.captureDataUrl !== undefined
-              ? params.captureDataUrl
-              : existing?.captureDataUrl,
-          driveFileUrl:
-            params.driveFileUrl !== undefined
-              ? params.driveFileUrl
-              : existing?.driveFileUrl,
-          driveFolderUrl:
-            params.driveFolderUrl !== undefined
-              ? params.driveFolderUrl
-              : existing?.driveFolderUrl,
-        },
-      };
-      const shouldApplyScore =
-        !student.graduated && params.level === student.level;
-      const autoTaskScore = computeAutoLevelTaskScore(
-        params.level,
-        updatedSubmissions
-      );
-      const quizBonus =
-        student.quizResults?.[params.level]?.bonusPointsAwarded ?? 0;
-      const nextScore = shouldApplyScore
-        ? Math.min(100, Math.max(student.score, autoTaskScore + quizBonus))
-        : student.score;
-      return {
-        ...student,
-        lastSessionDate: getLocalDateKey(),
-        score: nextScore,
-        levelScores: shouldApplyScore
-          ? { ...student.levelScores, [params.level]: nextScore }
-          : student.levelScores,
-        liveActivity: {
-          kind: 'ready',
-          level: params.level,
-          stepIndex: params.stepIndex,
-          label: `Siap Dinilai (Tugas ${params.stepIndex + 1})`,
-          updatedAt: now,
-        },
-        taskSubmissions: updatedSubmissions,
-      };
-    });
+    return updateStudentAndSyncAsync(
+      studentId,
+      (student) => {
+        if (!student.graduated && params.level > student.level) {
+          return student;
+        }
+        const existing = student.taskSubmissions?.[key];
+        const mergedEvidence: StudentProjectEvidence | undefined =
+          params.projectEvidence
+            ? {
+                ...(existing?.projectEvidence ?? {}),
+                ...params.projectEvidence,
+                spreadsheet:
+                  params.projectEvidence.spreadsheet ??
+                  existing?.projectEvidence?.spreadsheet,
+                document:
+                  params.projectEvidence.document ??
+                  existing?.projectEvidence?.document,
+              }
+            : existing?.projectEvidence;
+
+        const resolvedStatus: TaskSubmissionStatus =
+          params.statusOverride ?? 'siap_dinilai';
+        const sanitizedAnswer =
+          params.answerText !== undefined
+            ? sanitizePracticeTextForLogs(params.answerText)
+            : existing?.answerText;
+
+        const updatedSubmissions: Record<string, StudentTaskSubmission> = {
+          ...student.taskSubmissions,
+          [key]: {
+            level: params.level,
+            stepIndex: params.stepIndex,
+            taskText: params.taskText,
+            status: resolvedStatus,
+            startedAt: existing?.startedAt ?? now,
+            submittedAt:
+              resolvedStatus === 'siap_dinilai' ? now : existing?.submittedAt,
+            answerText: sanitizedAnswer,
+            workUrl:
+              params.workUrl !== undefined
+                ? params.workUrl.trim() || undefined
+                : existing?.workUrl,
+            captureDataUrl:
+              params.captureDataUrl !== undefined
+                ? params.captureDataUrl
+                : existing?.captureDataUrl,
+            driveFileUrl:
+              params.driveFileUrl !== undefined
+                ? params.driveFileUrl.trim() || undefined
+                : existing?.driveFileUrl,
+            driveFolderUrl:
+              params.driveFolderUrl !== undefined
+                ? params.driveFolderUrl.trim() || undefined
+                : existing?.driveFolderUrl,
+            ...(mergedEvidence ? { projectEvidence: mergedEvidence } : {}),
+          },
+        };
+        const shouldApplyScore =
+          !student.graduated &&
+          params.level === student.level &&
+          resolvedStatus === 'siap_dinilai';
+        const autoTaskScore = computeAutoLevelTaskScore(
+          params.level,
+          updatedSubmissions
+        );
+        const quizBonus =
+          student.quizResults?.[params.level]?.bonusPointsAwarded ?? 0;
+        const nextScore = shouldApplyScore
+          ? Math.min(100, Math.max(student.score, autoTaskScore + quizBonus))
+          : student.score;
+        return {
+          ...student,
+          lastSessionDate: getLocalDateKey(),
+          score: nextScore,
+          levelScores: shouldApplyScore
+            ? { ...student.levelScores, [params.level]: nextScore }
+            : student.levelScores,
+          liveActivity: {
+            kind: resolvedStatus === 'siap_dinilai' ? 'ready' : 'working',
+            level: params.level,
+            stepIndex: params.stepIndex,
+            label:
+              resolvedStatus === 'siap_dinilai'
+                ? `Siap Dinilai (Tugas ${params.stepIndex + 1})`
+                : `Menunggu Sinkronisasi Bukti (Tugas ${params.stepIndex + 1})`,
+            updatedAt: now,
+          },
+          taskSubmissions: updatedSubmissions,
+        };
+      },
+      { commitAfterCloud: Boolean(params.awaitCloudCommit) }
+    );
   };
 
   const handleMarkSessionPending = (studentId: string) => {

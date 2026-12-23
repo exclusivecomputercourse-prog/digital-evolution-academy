@@ -12,6 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { ModalVisualScaleControls } from './ModalVisualScaleControls';
+import { L0P2ConceptEnrichment } from '../features/foundation/Level0InformaticsModules';
+import { useFeatureFlags } from '../config/featureFlags';
 
 type ArchitectureStage = 'input' | 'process' | 'output' | 'storage';
 
@@ -231,6 +233,7 @@ interface L0P2ArchitectureModalProps {
   completedScenarioIds: string[];
   deviceAnswers: Record<string, ArchitectureStage>;
   isAlreadySubmitted: boolean;
+  foundationHelpEnabled?: boolean;
   onScenarioSimulated: (scenarioId: string) => void;
   onAnswerDevice: (deviceId: string, stage: ArchitectureStage) => void;
   onSubmitComplete: (summaryText: string) => void;
@@ -241,11 +244,14 @@ export const L0P2ArchitectureModal: React.FC<L0P2ArchitectureModalProps> = ({
   completedScenarioIds,
   deviceAnswers,
   isAlreadySubmitted,
+  foundationHelpEnabled,
   onScenarioSimulated,
   onAnswerDevice,
   onSubmitComplete,
   onClose,
 }) => {
+  const { foundationHelp } = useFeatureFlags();
+  const showFoundationHelp = foundationHelpEnabled ?? foundationHelp;
   const [activeScenarioIdx, setActiveScenarioIdx] = useState(0);
   const [slotStagesByScenario, setSlotStagesByScenario] = useState<
     Record<string, ArchitectureStage[]>
@@ -377,6 +383,7 @@ export const L0P2ArchitectureModal: React.FC<L0P2ArchitectureModalProps> = ({
         </div>
 
         <div className="p-6 sm:p-7 space-y-7">
+          {showFoundationHelp && <L0P2ConceptEnrichment />}
           {/* Progress Strip */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">

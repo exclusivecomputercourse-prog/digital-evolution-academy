@@ -45,6 +45,8 @@ import {
 } from '../data/level1ModulesData';
 import { Level1ModuleKind } from '../types/lms';
 import { ModalVisualScaleControls } from './ModalVisualScaleControls';
+import { InformaticsBehindPracticePanel } from '../features/foundation/InformaticsBehindPracticePanel';
+import { useFeatureFlags } from '../config/featureFlags';
 
 const P5_HANDSON_TASKS = [
   {
@@ -432,6 +434,8 @@ interface Level1PracticeModalProps {
   kind: Level1ModuleKind;
   progressState: Level1TaskProgressState;
   isAlreadySubmitted: boolean;
+  foundationHelpEnabled?: boolean;
+  onRequestMentorHelp?: (note: string) => void;
   onUpdateState: (
     updater: (prev: Level1TaskProgressState) => Level1TaskProgressState
   ) => void;
@@ -443,11 +447,16 @@ export const Level1PracticeModal: React.FC<Level1PracticeModalProps> = ({
   kind,
   progressState,
   isAlreadySubmitted,
+  foundationHelpEnabled,
+  onRequestMentorHelp,
   onUpdateState,
   onSubmitComplete,
   onClose,
 }) => {
+  const { foundationHelp } = useFeatureFlags();
+  const showFoundationHelp = foundationHelpEnabled ?? foundationHelp;
   const [stepError, setStepError] = useState<string | null>(null);
+  const [mentorVerifyRequested, setMentorVerifyRequested] = useState(false);
   const onUpdateStateRef = useRef(onUpdateState);
   onUpdateStateRef.current = onUpdateState;
 
@@ -743,6 +752,16 @@ export const Level1PracticeModal: React.FC<Level1PracticeModalProps> = ({
 
       return (
         <div className="space-y-5">
+          {/* Pengantar Transisi L0 -> L1: Beda Tab vs Jendela & Bilah Fokus */}
+          <div className="rounded-2xl border border-sky-200/80 dark:border-sky-500/30 bg-sky-50/75 dark:bg-sky-950/25 p-4 space-y-2 text-xs">
+            <p className="font-bold text-[#1E293B] dark:text-white">
+              Bekal Awal Sebelum Mengatur Jendela: Tab Browser vs Jendela Terpisah
+            </p>
+            <p className="text-slate-600 dark:text-neutral-300 leading-relaxed">
+              <strong>Tab</strong> berada di dalam satu kotak browser yang sama, sedangkan <strong>Jendela (Window)</strong> adalah kotak aplikasi terpisah yang punya bilah judul di paling atas serta tombol Minus (–), Kotak (□), dan Silang (×). Jendela yang paling terakhir kamu klik adalah jendela aktif penerima ketikan keyboard; gunakan <strong>Alt+Tab</strong> untuk kembali ke portal kapan saja. Gunakan hanya jendela latihan tanpa akun pribadi.
+            </p>
+          </div>
+
           {/* Launcher Jendela Latihan ke-2 */}
           <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/80 dark:bg-[#131314] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5">
@@ -821,6 +840,33 @@ export const Level1PracticeModal: React.FC<Level1PracticeModalProps> = ({
                 );
               })}
             </div>
+
+            <div className="rounded-xl border border-amber-200/80 dark:border-[#E5B94C]/30 bg-amber-50/70 dark:bg-amber-950/20 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="space-y-0.5 text-slate-600 dark:text-neutral-300">
+                <p className="font-bold text-[#1E293B] dark:text-white">
+                  Sensor belum terdeteksi padahal kamu sudah berhasil?
+                </p>
+                <p className="text-[11px] leading-relaxed">
+                  Sensor web memakai perubahan ukuran dan fokus jendela browser; perpindahan antar aplikasi lain kadang belum terbaca atau terhitung saat membuka jendela lain. Panggil mentor untuk mengecek tampilan dua jendela langsung (sistem tidak meluluskan otomatis tanpa pemeriksaan).
+                </p>
+              </div>
+              {onRequestMentorHelp && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRequestMentorHelp(
+                      'P5 Sensor belum terdeteksi otomatis — siswa meminta pemeriksaan langsung pengaturan 2 jendela.'
+                    );
+                    setMentorVerifyRequested(true);
+                  }}
+                  className="h-8 px-3 rounded-lg border border-amber-400/70 bg-white dark:bg-[#1E1F20] text-[#B45309] dark:text-[#E5B94C] text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {mentorVerifyRequested
+                    ? 'Permintaan Cek Mentor Terkirim ✓'
+                    : 'Belum Terdeteksi? Panggil Mentor'}
+                </button>
+              )}
+            </div>
           </section>
         </div>
       );
@@ -851,6 +897,14 @@ export const Level1PracticeModal: React.FC<Level1PracticeModalProps> = ({
 
       return (
         <div className="space-y-4">
+          <div className="rounded-xl border border-sky-200/80 dark:border-sky-500/30 bg-sky-50/75 dark:bg-sky-950/25 p-3.5 space-y-1 text-xs">
+            <p className="font-bold text-[#1E293B] dark:text-white">
+              Pola Pintasan Keyboard: Tahan → Tekan → Lepas &amp; Sambungan ke File Explorer (P7)
+            </p>
+            <p className="text-[11px] text-slate-600 dark:text-neutral-300 leading-relaxed">
+              Tekan &amp; tahan tombol modifier (<strong>Shift</strong>, <strong>Ctrl</strong>, atau <strong>Windows</strong>), tekan kunci utama sekali, lalu lepaskan. Bila salin-tempel belum muncul, pastikan dulu teks sudah terblok dan kotak tujuan sudah diklik berkedip. Jika sensor <strong>Win+E / Win+D</strong> di browser tidak terdeteksi karena kebijakan keamanan PC, minta mentor melihat layar langsung.
+            </p>
+          </div>
           {/* 1. Blok Teks dengan Shift + Tanda Panah */}
           <div
             className={`rounded-2xl border p-4 space-y-3 transition-colors ${
@@ -2276,6 +2330,10 @@ export const Level1PracticeModal: React.FC<Level1PracticeModalProps> = ({
               />
             </div>
           </div>
+
+          {showFoundationHelp && (
+            <InformaticsBehindPracticePanel sessionCode={spec.code} />
+          )}
 
           {renderInteractiveWorkspace()}
 

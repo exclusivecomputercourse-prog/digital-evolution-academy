@@ -52,6 +52,38 @@ export type TaskSubmissionStatus =
   | 'pending_minggu_lalu'
   | 'lulus';
 
+export type ProjectEvidenceProofType = 'image' | 'url';
+
+export type ProjectEvidenceSlotSyncStatus =
+  | 'empty'
+  | 'local_saved'
+  | 'sync_failed'
+  | 'synced';
+
+export interface ProjectEvidenceSlot {
+  slot: 'spreadsheet' | 'document';
+  type?: ProjectEvidenceProofType;
+  workUrl?: string;
+  captureDataUrl?: string;
+  driveFileUrl?: string;
+  driveFolderUrl?: string;
+  urlHost?: string;
+  detectedService?: 'spreadsheet' | 'document' | 'drive_generic';
+  isGenericDriveLink?: boolean;
+  serviceWarning?: string;
+  syncStatus?: ProjectEvidenceSlotSyncStatus;
+  syncError?: string;
+  updatedAt?: string;
+}
+
+export interface StudentProjectEvidence {
+  spreadsheet?: ProjectEvidenceSlot;
+  document?: ProjectEvidenceSlot;
+  storageConfirmed?: boolean;
+  storageError?: string;
+  legacySingleProofLabel?: string;
+}
+
 export interface StudentTaskSubmission {
   level: number;
   stepIndex: number;
@@ -64,6 +96,7 @@ export interface StudentTaskSubmission {
   captureDataUrl?: string;
   driveFileUrl?: string;
   driveFolderUrl?: string;
+  projectEvidence?: StudentProjectEvidence;
 }
 
 export type StudentLiveActivity =

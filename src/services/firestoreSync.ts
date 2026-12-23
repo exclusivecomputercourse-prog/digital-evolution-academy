@@ -13,9 +13,15 @@ import {
   ApplicantRecord,
   ChatRoomMessage,
   LabAttentionState,
+  ProjectEvidenceSlot,
   StudentRecord,
+  StudentTaskSubmission,
 } from '../types/lms';
 import { getFirestoreDb } from './firebaseClient';
+import {
+  ProjectEvidenceSlotName,
+  validateProjectEvidenceUrl,
+} from '../utils/projectEvidence';
 
 export type RegistrationMode = 'auto' | 'open' | 'locked';
 
@@ -25,8 +31,180 @@ const CHAT_COL = 'chatMessages';
 const SETTINGS_COL = 'settings';
 const REGISTRATION_DOC_ID = 'registration';
 const ATTENTION_DOC_ID = 'attention';
-const MAX_CLOUD_STUDENT_JSON_BYTES = 850_000;
+export const MAX_CLOUD_STUDENT_JSON_BYTES = 850_000;
 const MAX_PHOTO_DATA_URL_LENGTH = 380_000;
+const utf8Encoder = new TextEncoder();
+
+export function getCloudPayloadByteLength(value: unknown): number {
+  return utf8Encoder.encode(JSON.stringify(value)).length;
+}
+
+export function isConfirmedUploadedDriveImageUrl(rawUrl?: string): boolean {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:') return false;
+  const host = parsed.hostname.toLowerCase();
+  // Uploaded image captures belong on drive.google.com; never treat Docs/Sheets editor URLs as Drive image uploads
+  if (host !== 'drive.google.com') return false;
+  const path = parsed.pathname;
+  if (/^\/file\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]{10,})/.test(path)) {
+    return true;
+  }
+  if (path === '/open') {
+    const id = parsed.searchParams.get('id');
+    return Boolean(id && /^[a-zA-Z0-9_-]{10,}$/.test(id));
+  }
+  return false;
+}
+
+function isValidConfirmedDriveFileUrl(
+  rawUrl?: string,
+  expectedSlot?: ProjectEvidenceSlotName
+): boolean {
+  if (!isConfirmedUploadedDriveImageUrl(rawUrl)) return false;
+  if (expectedSlot) {
+    return validateProjectEvidenceUrl(rawUrl!, expectedSlot).valid;
+  }
+  return true;
+}
+
+function isConfirmedSlotDriveUpload(
+  slot?: ProjectEvidenceSlot,
+  expectedSlot?: ProjectEvidenceSlotName
+): boolean {
+  if (!slot) return false;
+  const resolvedSlot = expectedSlot ?? slot.slot;
+  return Boolean(
+    slot.driveFileUrl &&
+      isValidConfirmedDriveFileUrl(slot.driveFileUrl, resolvedSlot) &&
+      slot.syncStatus === 'synced'
+  );
+}
+
+function isSlotWorkUrlValid(
+  slot: ProjectEvidenceSlot,
+  expectedSlot?: ProjectEvidenceSlotName
+): boolean {
+  const trimmed = slot.workUrl?.trim();
+  if (!trimmed) return false;
+  const resolvedSlot = expectedSlot ?? slot.slot;
+  if (resolvedSlot === 'spreadsheet' || resolvedSlot === 'document') {
+    return validateProjectEvidenceUrl(trimmed, resolvedSlot).valid;
+  }
+  return (
+    validateProjectEvidenceUrl(trimmed, 'spreadsheet').valid ||
+    validateProjectEvidenceUrl(trimmed, 'document').valid
+  );
+}
+
+function hasVerifiedSlotReplacement(
+  slot: ProjectEvidenceSlot | undefined,
+  expectedSlot: ProjectEvidenceSlotName
+): boolean {
+  if (!slot) return false;
+  if (isConfirmedSlotDriveUpload(slot, expectedSlot)) {
+    return true;
+  }
+  const trimmedUrl = slot.workUrl?.trim();
+  if (!trimmedUrl) return false;
+  const urlCheck = validateProjectEvidenceUrl(trimmedUrl, expectedSlot);
+  // Reject pruning if URL is invalid, wrong service, or generic Drive (not yet file-type verified)
+  return Boolean(urlCheck.valid && !urlCheck.isGenericDriveLink);
+}
+
+export class CloudPayloadTooLargeError extends Error {
+  readonly byteLength: number;
+  readonly maxBytes: number;
+  constructor(byteLength: number, maxBytes: number, message: string) {
+    super(message);
+    this.name = 'CloudPayloadTooLargeError';
+    this.byteLength = byteLength;
+    this.maxBytes = maxBytes;
+  }
+}
+
+export function hasProjectEvidenceSlotProof(
+  slot?: ProjectEvidenceSlot,
+  expectedSlot?: ProjectEvidenceSlotName
+): boolean {
+  if (!slot) return false;
+  const resolvedSlot = expectedSlot ?? slot.slot;
+  const hasCapture = Boolean(slot.captureDataUrl?.trim());
+  const hasWorkUrl = isSlotWorkUrlValid(slot, resolvedSlot);
+  const hasConfirmedDrive = isConfirmedSlotDriveUpload(slot, resolvedSlot);
+  return hasCapture || hasWorkUrl || hasConfirmedDrive;
+}
+
+function stripDuplicateCompatibilityFields(
+  sub: StudentTaskSubmission
+): { next: StudentTaskSubmission; changed: boolean } {
+  if (!sub.projectEvidence) {
+    return { next: sub, changed: false };
+  }
+  const spread = sub.projectEvidence.spreadsheet;
+  const docSlot = sub.projectEvidence.document;
+  let nextSub = { ...sub };
+  let changed = false;
+
+  if (
+    nextSub.captureDataUrl &&
+    (nextSub.captureDataUrl === spread?.captureDataUrl ||
+      nextSub.captureDataUrl === docSlot?.captureDataUrl)
+  ) {
+    const { captureDataUrl: _dupCap, ...rest } = nextSub;
+    nextSub = rest;
+    changed = true;
+  }
+  if (
+    nextSub.workUrl &&
+    (nextSub.workUrl === spread?.workUrl || nextSub.workUrl === docSlot?.workUrl)
+  ) {
+    const { workUrl: _dupUrl, ...rest } = nextSub;
+    nextSub = rest;
+    changed = true;
+  }
+  if (
+    nextSub.driveFileUrl &&
+    (nextSub.driveFileUrl === spread?.driveFileUrl ||
+      nextSub.driveFileUrl === docSlot?.driveFileUrl)
+  ) {
+    const { driveFileUrl: _dupDrive, ...rest } = nextSub;
+    nextSub = rest;
+    changed = true;
+  }
+  return { next: nextSub, changed };
+}
+
+export function validateDualEvidenceIntegrity(student: StudentRecord): void {
+  for (const [key, sub] of Object.entries(student.taskSubmissions ?? {})) {
+    const ev = sub.projectEvidence;
+    if (!ev) continue;
+    const requiresBoth =
+      sub.status === 'siap_dinilai' || sub.status === 'lulus' || ev.storageConfirmed === true;
+    if (requiresBoth) {
+      const spreadOk = hasProjectEvidenceSlotProof(ev.spreadsheet, 'spreadsheet');
+      const docsOk = hasProjectEvidenceSlotProof(ev.document, 'document');
+      if (!spreadOk || !docsOk) {
+        const missingName = !spreadOk && !docsOk
+          ? 'Spreadsheet dan Google Docs'
+          : !spreadOk
+            ? 'Spreadsheet'
+            : 'Google Docs';
+        throw new CloudPayloadTooLargeError(
+          getCloudPayloadByteLength(student),
+          MAX_CLOUD_STUDENT_JSON_BYTES,
+          `Bukti ${missingName} pada ${key} tidak memiliki tautan atau gambar tersimpan yang sah dan utuh.`
+        );
+      }
+    }
+  }
+}
 
 export function stripUndefinedDeep<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -66,36 +244,108 @@ export function prepareStudentForCloud(student: StudentRecord): StudentRecord {
     transferProofDataUrl: clampPhotoUrl(student.transferProofDataUrl),
   });
 
-  if (JSON.stringify(base).length <= MAX_CLOUD_STUDENT_JSON_BYTES) {
+  if (getCloudPayloadByteLength(base) <= MAX_CLOUD_STUDENT_JSON_BYTES) {
+    validateDualEvidenceIntegrity(base);
     return base;
   }
 
-  // Prune inline captureDataUrl blobs from oldest submissions (keeping Drive links & answers)
-  const entries = Object.entries(base.taskSubmissions ?? {}).sort((a, b) => {
+  // Step 1: Strip ONLY truly duplicate top-level compatibility copies first so primary slots stay intact
+  const workingSubmissions: Record<string, StudentTaskSubmission> = {
+    ...(base.taskSubmissions ?? {}),
+  };
+  let dedupChanged = false;
+  for (const [key, sub] of Object.entries(workingSubmissions)) {
+    const res = stripDuplicateCompatibilityFields(sub);
+    if (res.changed) {
+      workingSubmissions[key] = res.next;
+      dedupChanged = true;
+    }
+  }
+  if (dedupChanged) {
+    const dedupedCandidate = stripUndefinedDeep({
+      ...base,
+      taskSubmissions: workingSubmissions,
+    });
+    if (getCloudPayloadByteLength(dedupedCandidate) <= MAX_CLOUD_STUDENT_JSON_BYTES) {
+      validateDualEvidenceIntegrity(dedupedCandidate);
+      return dedupedCandidate;
+    }
+  }
+
+  // Step 2: Sort oldest submissions first, and ONLY prune inline captureDataUrl when a validated,
+  // slot-appropriate replacement (specific Sheets/Docs URL or confirmed Drive upload) exists.
+  const entries = Object.entries(workingSubmissions).sort((a, b) => {
     const ta = a[1].submittedAt ?? '';
     const tb = b[1].submittedAt ?? '';
     return ta.localeCompare(tb);
   });
 
-  const prunedSubmissions = { ...(base.taskSubmissions ?? {}) };
   for (const [key, sub] of entries) {
-    if (sub.captureDataUrl) {
-      const { captureDataUrl: _drop, ...rest } = sub;
-      prunedSubmissions[key] = rest;
+    let changed = false;
+    let nextSub = { ...sub };
+
+    // Top-level captureDataUrl on non-dual/legacy submissions: prune ONLY if a confirmed Drive
+    // upload image reference exists for the SAME capture. Arbitrary workUrl must never delete captureDataUrl.
+    if (
+      !nextSub.projectEvidence &&
+      nextSub.captureDataUrl &&
+      isConfirmedUploadedDriveImageUrl(nextSub.driveFileUrl)
+    ) {
+      const { captureDataUrl: _drop, ...rest } = nextSub;
+      nextSub = rest;
+      changed = true;
+    }
+
+    if (nextSub.projectEvidence) {
+      const nextEv = { ...nextSub.projectEvidence };
+      if (
+        nextEv.spreadsheet?.captureDataUrl &&
+        hasVerifiedSlotReplacement(nextEv.spreadsheet, 'spreadsheet')
+      ) {
+        const { captureDataUrl: _dropS, ...restS } = nextEv.spreadsheet;
+        nextEv.spreadsheet = restS;
+        changed = true;
+      }
+      if (
+        nextEv.document?.captureDataUrl &&
+        hasVerifiedSlotReplacement(nextEv.document, 'document')
+      ) {
+        const { captureDataUrl: _dropD, ...restD } = nextEv.document;
+        nextEv.document = restD;
+        changed = true;
+      }
+      nextSub = { ...nextSub, projectEvidence: nextEv };
+    }
+
+    if (changed) {
+      workingSubmissions[key] = nextSub;
       const candidate = stripUndefinedDeep({
         ...base,
-        taskSubmissions: prunedSubmissions,
+        taskSubmissions: workingSubmissions,
       });
-      if (JSON.stringify(candidate).length <= MAX_CLOUD_STUDENT_JSON_BYTES) {
+      if (getCloudPayloadByteLength(candidate) <= MAX_CLOUD_STUDENT_JSON_BYTES) {
+        validateDualEvidenceIntegrity(candidate);
         return candidate;
       }
     }
   }
 
-  return stripUndefinedDeep({
+  const finalCandidate = stripUndefinedDeep({
     ...base,
-    taskSubmissions: prunedSubmissions,
+    taskSubmissions: workingSubmissions,
   });
+  validateDualEvidenceIntegrity(finalCandidate);
+
+  const finalSize = getCloudPayloadByteLength(finalCandidate);
+  if (finalSize > MAX_CLOUD_STUDENT_JSON_BYTES) {
+    throw new CloudPayloadTooLargeError(
+      finalSize,
+      MAX_CLOUD_STUDENT_JSON_BYTES,
+      `Ukuran data siswa (${finalSize} byte) melebihi batas penyimpanan server (${MAX_CLOUD_STUDENT_JSON_BYTES} byte) tanpa tautan Google Sheets/Docs atau unggahan Drive terkonfirmasi yang sah. Perkecil gambar atau tempel tautan berkas Google yang sesuai.`
+    );
+  }
+
+  return finalCandidate;
 }
 
 async function setDocWithRetry(

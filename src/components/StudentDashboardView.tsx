@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -13,6 +13,9 @@ import {
   Sparkles,
   Terminal,
 } from 'lucide-react';
+import { useFeatureFlags } from '../config/featureFlags';
+import { CompetencyPassportCard } from '../features/competency/CompetencyPassportCard';
+import { CompetencyPassportModal } from '../features/competency/CompetencyPassportModal';
 import { BOOK_MENU_STATIC_COUNTS } from '../data/libraryData';
 import { DAILY_ENGLISH_CONVERSATIONS } from '../data/englishConversationsData';
 import {
@@ -66,7 +69,14 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
   onOpenMenu,
   onRequestMentorHelp,
 }) => {
+  const flags = useFeatureFlags();
   const [helpSentNotice, setHelpSentNotice] = useState(false);
+  const [passportOpen, setPassportOpen] = useState(false);
+  const activeAccountScope = currentStudent?.id ?? user.id ?? 'guest';
+
+  useEffect(() => {
+    setPassportOpen(false);
+  }, [activeAccountScope]);
 
   const studentName = currentStudent?.name ?? user.name;
   const studentCode = currentStudent?.studentCode ?? 'IDS-LAB';
@@ -274,6 +284,14 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
           </button>
         </div>
       </section>
+
+      {flags.competencyPassport && (
+        <CompetencyPassportCard
+          student={currentStudent}
+          fallbackName={studentName}
+          onOpenPassport={() => setPassportOpen(true)}
+        />
+      )}
 
       {/* Main Cards Grid: Pending Practice placed BEFORE Lab Practice Progress */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -540,6 +558,17 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </section>
+
+      {flags.competencyPassport && passportOpen && (
+        <CompetencyPassportModal
+          key={activeAccountScope}
+          student={currentStudent}
+          fallbackName={studentName}
+          viewerRole="student"
+          onClose={() => setPassportOpen(false)}
+          onSelectLevelPractice={() => onOpenMenu('practice')}
+        />
+      )}
     </div>
   );
 };

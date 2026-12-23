@@ -13,6 +13,8 @@ import {
   X,
 } from 'lucide-react';
 import { ModalVisualScaleControls } from './ModalVisualScaleControls';
+import { L0P4ConceptEnrichment } from '../features/foundation/Level0InformaticsModules';
+import { useFeatureFlags } from '../config/featureFlags';
 
 export type L0P4StepKey = 'presisi' | 'algoritma';
 
@@ -89,7 +91,7 @@ const ALGO_SCENARIOS: AlgoScenario[] = [
     shortTitle: 'Kasus A · Logika Jika–Maka',
     title: 'Algoritma Evaluasi Kelulusan Level 0 (Jika–Maka)',
     description:
-      'Susun 4 langkah berurutan bagaimana sistem mengecek apakah siswa lolos Level 0 (minimal skor 90% & 10 WPM), lalu jalankan.',
+      'Susun 4 langkah berurutan bagaimana sistem mengecek apakah siswa lolos simulasi P4 (aturan simulasi P4: skor 90% & 10 WPM — terpisah dari syarat kelulusan kelas asli), lalu jalankan.',
     correctOrderIds: ['alg-read', 'alg-check', 'alg-branch', 'alg-award'],
     choices: [
       {
@@ -183,6 +185,7 @@ interface L0P4AlgorithmModalProps {
   progressState: L0P4ProgressState;
   completedPreTasksCount: number;
   isAlreadySubmitted: boolean;
+  foundationHelpEnabled?: boolean;
   onAnswerPrecision: (caseId: string, optionIndex: number) => void;
   onAlgorithmExecuted: (scenarioId: string) => void;
   onSubmitComplete: (summaryText: string) => void;
@@ -193,11 +196,14 @@ export const L0P4AlgorithmModal: React.FC<L0P4AlgorithmModalProps> = ({
   progressState,
   completedPreTasksCount,
   isAlreadySubmitted,
+  foundationHelpEnabled,
   onAnswerPrecision,
   onAlgorithmExecuted,
   onSubmitComplete,
   onClose,
 }) => {
+  const { foundationHelp } = useFeatureFlags();
+  const showFoundationHelp = foundationHelpEnabled ?? foundationHelp;
   const [activeStep, setActiveStep] = useState<L0P4StepKey>('presisi');
   const [activeAlgoIdx, setActiveAlgoIdx] = useState(0);
   const [slotsByScenario, setSlotsByScenario] = useState<
@@ -316,6 +322,7 @@ export const L0P4AlgorithmModal: React.FC<L0P4AlgorithmModalProps> = ({
         </div>
 
         <div className="p-6 sm:p-7 space-y-6">
+          {showFoundationHelp && <L0P4ConceptEnrichment />}
           {/* Progress Strip & Step Switcher Tabs */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">

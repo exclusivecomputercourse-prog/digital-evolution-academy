@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { LEVEL3_MODULE_SPECS } from '../data/level3ModulesData';
 import { Level3ModuleKind } from '../types/lms';
+import { Level3LightVirtualLab } from '../features/foundation/Level3LightVirtualLab';
+import { useFeatureFlags } from '../config/featureFlags';
 
 export const KopAndEsignKit: React.FC = () => {
   const kopCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -285,6 +287,7 @@ interface Level3FormatModalProps {
   kind: Level3ModuleKind;
   canOpenMentorDashboard?: boolean;
   hasActiveHelpRequest?: boolean;
+  foundationHelpEnabled?: boolean;
   onRequestMentorHelp?: (note: string) => void;
   onOpenMentorDashboard?: () => void;
   onClose: () => void;
@@ -294,10 +297,13 @@ export const Level3FormatModal: React.FC<Level3FormatModalProps> = ({
   kind,
   canOpenMentorDashboard = false,
   hasActiveHelpRequest = false,
+  foundationHelpEnabled,
   onRequestMentorHelp,
   onOpenMentorDashboard,
   onClose,
 }) => {
+  const { foundationHelp } = useFeatureFlags();
+  const showFoundationHelp = foundationHelpEnabled ?? foundationHelp;
   const spec = LEVEL3_MODULE_SPECS[kind];
   const [copied, setCopied] = useState(false);
   const [helpNote, setHelpNote] = useState('');
@@ -370,6 +376,9 @@ export const Level3FormatModal: React.FC<Level3FormatModalProps> = ({
         </div>
 
         <div className="p-6 sm:p-7 space-y-5">
+          {/* Virtual Lab Ringan Interaktif per Materi L3 (Paket F, dikendalikan flag foundationHelp) */}
+          {showFoundationHelp && <Level3LightVirtualLab sessionCode={spec.code} />}
+
           {spec.hasKopAndEsignKit && <KopAndEsignKit />}
 
           {/* Aturan Utama */}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Award,
   Camera,
@@ -11,18 +12,40 @@ import {
   FileText,
   HelpCircle,
   ImagePlus,
+  Loader2,
+  RefreshCw,
   Send,
+  ShieldAlert,
   Table2,
+  Trash2,
   X,
 } from 'lucide-react';
 import { compressTaskCapture } from '../utils/imageUtils';
+import {
+  ProjectEvidenceSlotName,
+  ProjectUrlValidationResult,
+  validateProjectEvidenceUrl,
+} from '../utils/projectEvidence';
 import { KopAndEsignKit } from './Level3FormatModal';
+
+export type L3SlotSyncStatus = 'empty' | 'local_saved' | 'sync_failed' | 'synced';
 
 export interface L3ProjectProgressState {
   spreadCaptureDataUrl: string;
   spreadUrl: string;
+  spreadDriveFileUrl?: string;
+  spreadDriveFolderUrl?: string;
+  spreadSyncStatus?: L3SlotSyncStatus;
+  spreadSyncError?: string;
   docsCaptureDataUrl: string;
   docsUrl: string;
+  docsDriveFileUrl?: string;
+  docsDriveFolderUrl?: string;
+  docsSyncStatus?: L3SlotSyncStatus;
+  docsSyncError?: string;
+  storageError?: string;
+  cloudSyncPending?: boolean;
+  cloudSyncError?: string;
 }
 
 export const EMPTY_L3_PROJECT_STATE: L3ProjectProgressState = {
@@ -37,15 +60,26 @@ export function computeL3ProjectProgress(state?: Partial<L3ProjectProgressState>
     ...EMPTY_L3_PROJECT_STATE,
     ...(state ?? {}),
   };
-  const spreadDone =
-    s.spreadCaptureDataUrl.trim().length > 0 || s.spreadUrl.trim().length >= 8;
-  const docsDone =
-    s.docsCaptureDataUrl.trim().length > 0 || s.docsUrl.trim().length >= 8;
+  const spreadValidation: ProjectUrlValidationResult = s.spreadUrl.trim()
+    ? validateProjectEvidenceUrl(s.spreadUrl, 'spreadsheet')
+    : { valid: false };
+  const docsValidation: ProjectUrlValidationResult = s.docsUrl.trim()
+    ? validateProjectEvidenceUrl(s.docsUrl, 'document')
+    : { valid: false };
+
+  const spreadHasImage = s.spreadCaptureDataUrl.trim().length > 0;
+  const docsHasImage = s.docsCaptureDataUrl.trim().length > 0;
+  const spreadDone = spreadHasImage || spreadValidation.valid;
+  const docsDone = docsHasImage || docsValidation.valid;
   const doneCount = (spreadDone ? 1 : 0) + (docsDone ? 1 : 0);
 
   return {
     spreadDone,
     docsDone,
+    spreadHasImage,
+    docsHasImage,
+    spreadValidation,
+    docsValidation,
     doneCount,
     totalCount: 2,
     pct: Math.round((doneCount / 2) * 100),
@@ -112,20 +146,32 @@ const DOCS_LETTER_TEMPLATE = [
 
 interface CaptureUploadPanelProps {
   idPrefix: string;
+  slot: ProjectEvidenceSlotName;
   label: string;
   captureValue: string;
   linkValue: string;
   linkPlaceholder: string;
+  urlValidation: ProjectUrlValidationResult;
+  syncStatus?: L3SlotSyncStatus;
+  syncError?: string;
+  retryingSlot?: boolean;
+  onRetrySlotSync?: () => void;
   onCaptureChange: (dataUrl: string) => void;
   onLinkChange: (val: string) => void;
 }
 
 const CaptureUploadPanel: React.FC<CaptureUploadPanelProps> = ({
   idPrefix,
+  slot,
   label,
   captureValue,
   linkValue,
   linkPlaceholder,
+  urlValidation,
+  syncStatus,
+  syncError,
+  retryingSlot = false,
+  onRetrySlotSync,
   onCaptureChange,
   onLinkChange,
 }) => {
@@ -157,9 +203,41 @@ const CaptureUploadPanel: React.FC<CaptureUploadPanelProps> = ({
     if (f) await handleBlob(f);
   };
 
+  const hasLinkText = linkValue.trim().length > 0;
+  const linkBorderClass = hasLinkText
+    ? urlValidation.valid
+      ? urlValidation.isGenericDriveLink
+        ? 'border-amber-400 dark:border-amber-500/60'
+        : 'border-emerald-400 dark:border-emerald-500/60'
+      : 'border-red-400 dark:border-red-500/60'
+    : 'border-slate-200 dark:border-white/10';
+
   return (
     <div className="space-y-2.5 pt-2 border-t border-slate-200/70 dark:border-white/[0.07]">
-      <p className="text-xs font-bold text-[#1E293B] dark:text-white">{label}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-bold text-[#1E293B] dark:text-white">{label}</p>
+        {syncStatus && syncStatus !== 'empty' && (
+          <span
+            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+              syncStatus === 'synced'
+                ? 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-300/70'
+                : syncStatus === 'sync_failed'
+                  ? 'bg-red-50 dark:bg-red-950/35 text-[#B91C1C] dark:text-[#FCA5A5] border-red-300/70'
+                  : 'bg-amber-50 dark:bg-amber-950/35 text-amber-800 dark:text-amber-200 border-amber-300/70'
+            }`}
+          >
+            {syncStatus === 'synced'
+              ? 'Bukti tersimpan & tersinkron ✓'
+              : syncStatus === 'sync_failed'
+                ? 'Gagal mengunggah bukti ini'
+                : 'Tersimpan lokal (siap dikirim)'}
+          </span>
+        )}
+      </div>
+
+      <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+        Jaga privasi: potong gambar agar kotak masuk pribadi, alamat email pribadi, dan tab browser lain tidak terlihat. Jangan gunakan opsi berbagi publik terbuka di luar mentor.
+      </p>
 
       <div
         tabIndex={0}
@@ -183,27 +261,37 @@ const CaptureUploadPanel: React.FC<CaptureUploadPanelProps> = ({
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                   <Camera className="w-3.5 h-3.5 shrink-0" />
-                  <span>Bukti Capture Siap ✓</span>
+                  <span>Bukti Capture {slot === 'spreadsheet' ? 'Spreadsheet' : 'Docs'} Siap ✓</span>
                 </p>
                 <p className="text-[11px] text-slate-400">
-                  Klik kotak ini &amp; tekan Ctrl+V untuk mengganti gambar.
+                  Klik kotak ini &amp; tekan Ctrl+V untuk mengganti gambar tanpa mengubah bukti lain.
                 </p>
               </div>
             </div>
-            <label className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-white/15 text-[11px] font-medium text-slate-600 dark:text-neutral-300 inline-flex items-center gap-1 cursor-pointer shrink-0 self-start sm:self-center">
-              <ImagePlus className="w-3 h-3" />
-              <span>Ganti</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void handleBlob(f);
-                  e.currentTarget.value = '';
-                }}
-              />
-            </label>
+            <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
+              <label className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-white/15 text-[11px] font-medium text-slate-600 dark:text-neutral-300 inline-flex items-center gap-1 cursor-pointer">
+                <ImagePlus className="w-3 h-3" />
+                <span>Ganti</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleBlob(f);
+                    e.currentTarget.value = '';
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => onCaptureChange('')}
+                aria-label={`Hapus gambar ${slot}`}
+                className="h-8 px-2 rounded-lg border border-slate-200 dark:border-white/15 text-[11px] text-slate-500 hover:text-red-600 dark:text-neutral-400 dark:hover:text-red-400 inline-flex items-center cursor-pointer"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            </div>
           </div>
         ) : (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -241,13 +329,55 @@ const CaptureUploadPanel: React.FC<CaptureUploadPanelProps> = ({
         </p>
       )}
 
-      <input
-        type="text"
-        value={linkValue}
-        onChange={(e) => onLinkChange(e.target.value)}
-        placeholder={linkPlaceholder}
-        className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1C1D20] text-xs text-[#1E293B] dark:text-white focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
-      />
+      <div className="space-y-1">
+        <input
+          type="url"
+          value={linkValue}
+          onChange={(e) => onLinkChange(e.target.value)}
+          placeholder={linkPlaceholder}
+          aria-label={label}
+          className={`w-full h-9 px-3 rounded-xl border bg-white dark:bg-[#1C1D20] text-xs text-[#1E293B] dark:text-white focus:outline-none ${linkBorderClass}`}
+        />
+        {hasLinkText && urlValidation.valid && !urlValidation.isGenericDriveLink && (
+          <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+            Tautan {slot === 'spreadsheet' ? 'Google Sheets' : 'Google Docs'} tervalidasi ({urlValidation.host}) ✓
+          </p>
+        )}
+        {hasLinkText && urlValidation.valid && urlValidation.isGenericDriveLink && (
+          <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span>{urlValidation.serviceWarning}</span>
+          </p>
+        )}
+        {hasLinkText && !urlValidation.valid && urlValidation.error && (
+          <p className="text-[11px] font-medium text-[#C81E1E] dark:text-[#FCA5A5]">
+            {urlValidation.error}
+          </p>
+        )}
+      </div>
+
+      {syncStatus === 'sync_failed' && (
+        <div className="rounded-lg border border-red-300/80 dark:border-red-500/40 bg-red-50/80 dark:bg-red-950/30 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] text-[#B91C1C] dark:text-[#FCA5A5]">
+            {syncError ?? 'Unggahan bukti ini gagal. Draf dan bukti lainnya tetap tersimpan aman.'}
+          </span>
+          {onRetrySlotSync && (
+            <button
+              type="button"
+              disabled={retryingSlot}
+              onClick={onRetrySlotSync}
+              className="h-7 px-2.5 rounded-lg bg-[#C81E1E] hover:bg-[#B01818] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+            >
+              {retryingSlot ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <RefreshCw className="w-3 h-3" />
+              )}
+              <span>Kirim Ulang Bukti Ini</span>
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -262,6 +392,19 @@ interface L3ProjectModalProps {
   onUpdateState: (
     updater: (prev: L3ProjectProgressState) => L3ProjectProgressState
   ) => void;
+  onSubmitProject?: (
+    state: L3ProjectProgressState,
+    onSlowNotice?: (msg: string) => void
+  ) => Promise<{
+    ok: boolean;
+    stale?: boolean;
+    ignored?: boolean;
+    syncedToCloud?: boolean;
+    errorMessage?: string;
+  }>;
+  onRetrySlot?: (
+    slot: ProjectEvidenceSlotName
+  ) => Promise<{ ok: boolean; errorMessage?: string }>;
   onSubmitComplete: (summaryText: string, captureDataUrl?: string) => void;
   onClose: () => void;
 }
@@ -274,6 +417,8 @@ export const L3ProjectModal: React.FC<L3ProjectModalProps> = ({
   onRequestMentorHelp,
   onOpenMentorDashboard,
   onUpdateState,
+  onSubmitProject,
+  onRetrySlot,
   onSubmitComplete,
   onClose,
 }) => {
@@ -281,6 +426,12 @@ export const L3ProjectModal: React.FC<L3ProjectModalProps> = ({
   const [copiedId, setCopiedId] = useState<'s1' | 's2' | 'doc' | null>(null);
   const [helpNote, setHelpNote] = useState('');
   const [helpSentLocal, setHelpSentLocal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [retryingSlot, setRetryingSlot] = useState<ProjectEvidenceSlotName | null>(null);
+  const [submitFeedback, setSubmitFeedback] = useState<{
+    kind: 'error' | 'warn' | 'success';
+    text: string;
+  } | null>(null);
 
   const handleCopy = async (id: 's1' | 's2' | 'doc', content: string) => {
     try {
@@ -548,15 +699,45 @@ export const L3ProjectModal: React.FC<L3ProjectModalProps> = ({
 
             <CaptureUploadPanel
               idPrefix="l3-exam-sheet"
-              label="Kumpulkan Bukti Tugas 1 (Capture Hasil Sheet 2 / Print Preview A4 Landscape):"
+              slot="spreadsheet"
+              label="Kumpulkan Bukti Tugas 1 (Capture Hasil Sheet 2 / Tautan Google Sheets):"
               captureValue={progressState.spreadCaptureDataUrl}
               linkValue={progressState.spreadUrl}
-              linkPlaceholder="Atau tempel tautan Google Sheets tugas Anda (opsional jika sudah tempel capture)..."
+              linkPlaceholder="Atau tempel tautan https://docs.google.com/spreadsheets/d/... atau Google Drive..."
+              urlValidation={metrics.spreadValidation}
+              syncStatus={progressState.spreadSyncStatus}
+              syncError={progressState.spreadSyncError}
+              retryingSlot={retryingSlot === 'spreadsheet'}
+              onRetrySlotSync={
+                onRetrySlot
+                  ? async () => {
+                      setRetryingSlot('spreadsheet');
+                      const res = await onRetrySlot('spreadsheet');
+                      setRetryingSlot(null);
+                      setSubmitFeedback(
+                        res.ok
+                          ? { kind: 'success', text: 'Bukti Spreadsheet berhasil dikirim ulang ✓' }
+                          : { kind: 'error', text: res.errorMessage ?? 'Kirim ulang Spreadsheet gagal.' }
+                      );
+                    }
+                  : undefined
+              }
               onCaptureChange={(dataUrl) =>
-                onUpdateState((p) => ({ ...p, spreadCaptureDataUrl: dataUrl }))
+                onUpdateState((p) => ({
+                  ...p,
+                  spreadCaptureDataUrl: dataUrl,
+                  spreadDriveFileUrl: dataUrl ? p.spreadDriveFileUrl : undefined,
+                  spreadSyncStatus: dataUrl || p.spreadUrl.trim() ? 'local_saved' : 'empty',
+                  spreadSyncError: undefined,
+                }))
               }
               onLinkChange={(val) =>
-                onUpdateState((p) => ({ ...p, spreadUrl: val }))
+                onUpdateState((p) => ({
+                  ...p,
+                  spreadUrl: val,
+                  spreadSyncStatus: val.trim() || p.spreadCaptureDataUrl ? 'local_saved' : 'empty',
+                  spreadSyncError: undefined,
+                }))
               }
             />
           </section>
@@ -664,15 +845,45 @@ export const L3ProjectModal: React.FC<L3ProjectModalProps> = ({
 
             <CaptureUploadPanel
               idPrefix="l3-exam-docs"
-              label="Kumpulkan Bukti Tugas 2 (Capture 1 Halaman Penuh Surat + Tabel Ber-Border + E-Sign):"
+              slot="document"
+              label="Kumpulkan Bukti Tugas 2 (Capture Surat + Tabel + E-Sign / Tautan Google Docs):"
               captureValue={progressState.docsCaptureDataUrl}
               linkValue={progressState.docsUrl}
-              linkPlaceholder="Atau tempel tautan Google Docs surat Anda (opsional jika sudah tempel capture)..."
+              linkPlaceholder="Atau tempel tautan https://docs.google.com/document/d/... atau Google Drive..."
+              urlValidation={metrics.docsValidation}
+              syncStatus={progressState.docsSyncStatus}
+              syncError={progressState.docsSyncError}
+              retryingSlot={retryingSlot === 'document'}
+              onRetrySlotSync={
+                onRetrySlot
+                  ? async () => {
+                      setRetryingSlot('document');
+                      const res = await onRetrySlot('document');
+                      setRetryingSlot(null);
+                      setSubmitFeedback(
+                        res.ok
+                          ? { kind: 'success', text: 'Bukti Google Docs berhasil dikirim ulang ✓' }
+                          : { kind: 'error', text: res.errorMessage ?? 'Kirim ulang Google Docs gagal.' }
+                      );
+                    }
+                  : undefined
+              }
               onCaptureChange={(dataUrl) =>
-                onUpdateState((p) => ({ ...p, docsCaptureDataUrl: dataUrl }))
+                onUpdateState((p) => ({
+                  ...p,
+                  docsCaptureDataUrl: dataUrl,
+                  docsDriveFileUrl: dataUrl ? p.docsDriveFileUrl : undefined,
+                  docsSyncStatus: dataUrl || p.docsUrl.trim() ? 'local_saved' : 'empty',
+                  docsSyncError: undefined,
+                }))
               }
               onLinkChange={(val) =>
-                onUpdateState((p) => ({ ...p, docsUrl: val }))
+                onUpdateState((p) => ({
+                  ...p,
+                  docsUrl: val,
+                  docsSyncStatus: val.trim() || p.docsCaptureDataUrl ? 'local_saved' : 'empty',
+                  docsSyncError: undefined,
+                }))
               }
             />
           </section>
@@ -723,12 +934,34 @@ export const L3ProjectModal: React.FC<L3ProjectModalProps> = ({
             </div>
           </section>
 
+          {(progressState.storageError || progressState.cloudSyncError || submitFeedback) && (
+            <div
+              role="alert"
+              className={`rounded-xl border px-4 py-3 text-xs font-medium flex items-start gap-2.5 ${
+                submitFeedback?.kind === 'success'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-300/80 text-emerald-800 dark:text-emerald-200'
+                  : submitFeedback?.kind === 'warn' || progressState.cloudSyncPending
+                    ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-300/80 text-amber-900 dark:text-amber-200'
+                    : 'bg-red-50 dark:bg-red-950/35 border-red-300/80 text-[#B91C1C] dark:text-[#FCA5A5]'
+              }`}
+            >
+              <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                {submitFeedback?.text ??
+                  progressState.storageError ??
+                  progressState.cloudSyncError}
+              </span>
+            </div>
+          )}
+
           {/* Modal Footer */}
           <div className="pt-3 border-t border-slate-200/70 dark:border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-slate-500 dark:text-neutral-400">
               {metrics.canSubmit
-                ? 'Kedua Tugas Kelulusan Tahun Ke-1 (Spreadsheet & Docs) lengkap! Klik Kirim ke Mentor.'
-                : 'Lengkapi bukti Capture / Link pada Tugas 1 (Spreadsheet) dan Tugas 2 (Google Docs) terlebih dahulu.'}
+                ? progressState.cloudSyncPending
+                  ? 'Bukti tersimpan di browser — belum tersinkron penuh ke server. Klik perbarui untuk sinkronisasi ulang.'
+                  : 'Kedua Tugas Kelulusan Tahun Ke-1 (Spreadsheet & Docs) lengkap dan siap dikirim ke Mentor.'
+                : 'Lengkapi bukti Capture yang sah atau tautan https://docs.google.com/... pada Tugas 1 (Spreadsheet) dan Tugas 2 (Google Docs).'}
             </p>
 
             <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
@@ -741,23 +974,75 @@ export const L3ProjectModal: React.FC<L3ProjectModalProps> = ({
               </button>
               <button
                 type="button"
-                disabled={!metrics.canSubmit}
-                onClick={() =>
-                  onSubmitComplete(
-                    `Ujian Kelulusan Tahun Ke-1 tuntas (2/2: Spreadsheet 2-Sheet A4 Landscape & Google Docs Surat + Tabel Ber-Border)`,
-                    progressState.spreadCaptureDataUrl ||
-                      progressState.docsCaptureDataUrl ||
-                      undefined
-                  )
-                }
+                disabled={!metrics.canSubmit || submitting}
+                onClick={async () => {
+                  if (!metrics.canSubmit || submitting) return;
+                  if (onSubmitProject) {
+                    setSubmitting(true);
+                    setSubmitFeedback(null);
+                    try {
+                      const res = await onSubmitProject(progressState, (slowMsg) => {
+                        setSubmitFeedback({ kind: 'warn', text: slowMsg });
+                      });
+                      if (res.ignored) {
+                        return;
+                      }
+                      setSubmitting(false);
+                      if (!res.ok) {
+                        setSubmitFeedback({
+                          kind: res.stale ? 'warn' : 'error',
+                          text:
+                            res.errorMessage ??
+                            'Penyimpanan atau unggahan salah satu bukti gagal. Bukti lain tetap aman — perbaiki bukti yang gagal lalu kirim ulang.',
+                        });
+                        return;
+                      }
+                      if (res.syncedToCloud === false) {
+                        setSubmitFeedback({
+                          kind: 'warn',
+                          text:
+                            res.errorMessage ??
+                            'Kedua bukti tersimpan di browser, tetapi belum tersinkron ke server.',
+                        });
+                        return;
+                      }
+                      onClose();
+                    } catch (err) {
+                      setSubmitting(false);
+                      setSubmitFeedback({
+                        kind: 'error',
+                        text:
+                          err instanceof Error
+                            ? err.message
+                            : 'Gagal mengirim bukti ujian.',
+                      });
+                    }
+                  } else {
+                    onSubmitComplete(
+                      `Ujian Kelulusan Tahun Ke-1 tuntas (2/2: Spreadsheet 2-Sheet A4 Landscape & Google Docs Surat + Tabel Ber-Border)`,
+                      progressState.spreadCaptureDataUrl ||
+                        progressState.docsCaptureDataUrl ||
+                        undefined
+                    );
+                  }
+                }}
                 className="h-10 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 dark:disabled:bg-white/[0.08] dark:disabled:text-neutral-500 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
               >
-                <Send className="w-3.5 h-3.5" />
-                <span>
-                  {isAlreadySubmitted
-                    ? 'Perbarui & Kirim Ulang Ujian'
-                    : 'Tugas Selesai & Kirim Ujian Tahun Ke-1'}
-                </span>
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Mengirim Kedua Bukti...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-3.5 h-3.5" />
+                    <span>
+                      {isAlreadySubmitted
+                        ? 'Perbarui & Kirim Ulang Ujian'
+                        : 'Tugas Selesai & Kirim Ujian Tahun Ke-1'}
+                    </span>
+                  </>
+                )}
               </button>
             </div>
           </div>

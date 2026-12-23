@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Component, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -9,6 +9,7 @@ import {
   Copy,
   Database,
   ExternalLink,
+  FlaskConical,
   HelpCircle,
   Layers,
   Lock,
@@ -24,6 +25,38 @@ import {
   getAdvancedSessionLabSpec,
 } from '../data/advancedModulesData';
 import { PracticeTaskItem } from '../types/lms';
+import { useFeatureFlags } from '../config/featureFlags';
+import { getVirtualLabSpec } from '../features/virtualLab/virtualLabRegistry';
+import type { VirtualLabCheckEvent } from '../features/virtualLab/VirtualLabPanel';
+
+const LazyVirtualLabPanel = lazy(() =>
+  import('../features/virtualLab/VirtualLabPanel').then((m) => ({
+    default: m.VirtualLabPanel,
+  }))
+);
+
+class VirtualLabErrorBoundary extends Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-950/20 p-3 text-xs text-amber-800 dark:text-amber-200">
+          Simulasi opsional gagal dimuat. Kamu tetap dapat mengikuti panduan langkah dan mengirim bukti karya seperti biasa.
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 interface AdvancedLabModalProps {
   level: number;
@@ -33,6 +66,9 @@ interface AdvancedLabModalProps {
   task: PracticeTaskItem;
   canOpenMentorDashboard: boolean;
   hasActiveHelpRequest: boolean;
+  initialVirtualLabOpen?: boolean;
+  onReportCheckEvent?: (event: VirtualLabCheckEvent) => void;
+  onReportSuccess?: () => void;
   onRequestMentorHelp: (note?: string) => void;
   onOpenMentorDashboard: () => void;
   onClose: () => void;
@@ -46,6 +82,9 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
   task,
   canOpenMentorDashboard,
   hasActiveHelpRequest,
+  initialVirtualLabOpen = false,
+  onReportCheckEvent,
+  onReportSuccess,
   onRequestMentorHelp,
   onOpenMentorDashboard,
   onClose,
@@ -81,6 +120,36 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
     }
   });
   const [activeResourceIdx, setActiveResourceIdx] = useState<number>(0);
+  const flags = useFeatureFlags();
+  const [virtualLabOpen, setVirtualLabOpen] = useState<boolean>(
+    Boolean(initialVirtualLabOpen)
+  );
+  const virtualLabTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const virtualLabSpec = useMemo(
+    () =>
+      getVirtualLabSpec({
+        code: sessionSpec?.code,
+        level,
+        meetingNumber: task.meetingNumber,
+      }),
+    [sessionSpec?.code, level, task.meetingNumber]
+  );
+
+  useEffect(() => {
+    setVirtualLabOpen(Boolean(initialVirtualLabOpen));
+  }, [studentScopeKey, taskKey, initialVirtualLabOpen]);
+
+  const toggleVirtualLab = () => {
+    setVirtualLabOpen((prev) => {
+      const next = !prev;
+      if (!next) {
+        window.requestAnimationFrame(() => {
+          virtualLabTriggerRef.current?.focus();
+        });
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     try {
@@ -478,8 +547,8 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
             </div>
           </div>
 
-          {/* Domain-specific interactive mini workbench */}
-          {level === 4 && (
+          {/* Legacy Domain-specific interactive mini workbench (suppressed when Virtual Lab replaces it to avoid duplicate calculators) */}
+          {!flags.virtualLab && level === 4 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="rounded-xl bg-slate-50 dark:bg-[#131314] p-3 border border-slate-200/70 dark:border-white/[0.06] space-y-2">
                 <span className="text-[11px] font-bold text-[#1E293B] dark:text-white block">
@@ -535,7 +604,7 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
             </div>
           )}
 
-          {level === 5 && (
+          {!flags.virtualLab && level === 5 && (
             <div className="rounded-xl bg-slate-50 dark:bg-[#131314] p-3.5 border border-slate-200/70 dark:border-white/[0.06] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#1E293B] dark:text-white">
@@ -579,7 +648,7 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
             </div>
           )}
 
-          {level === 6 && (
+          {!flags.virtualLab && level === 6 && (
             <div className="rounded-xl bg-slate-50 dark:bg-[#131314] p-3.5 border border-slate-200/70 dark:border-white/[0.06] space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#1E293B] dark:text-white">
@@ -619,7 +688,7 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
             </div>
           )}
 
-          {level === 7 && (
+          {!flags.virtualLab && level === 7 && (
             <div className="rounded-xl bg-slate-50 dark:bg-[#131314] p-3.5 border border-slate-200/70 dark:border-white/[0.06] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#1E293B] dark:text-white">
@@ -657,7 +726,7 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
             </div>
           )}
 
-          {level === 8 && (
+          {!flags.virtualLab && level === 8 && (
             <div className="rounded-xl bg-slate-50 dark:bg-[#131314] p-3.5 border border-slate-200/70 dark:border-white/[0.06] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#1E293B] dark:text-white">
@@ -788,7 +857,7 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
             </div>
           )}
 
-          {level === 9 && (
+          {!flags.virtualLab && level === 9 && (
             <div className="rounded-xl bg-slate-50 dark:bg-[#131314] p-3.5 border border-slate-200/70 dark:border-white/[0.06] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#1E293B] dark:text-white">
@@ -881,7 +950,7 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
             </div>
           )}
 
-          {level === 10 && (
+          {!flags.virtualLab && level === 10 && (
             <div className="rounded-xl bg-slate-50 dark:bg-[#131314] p-3.5 border border-slate-200/70 dark:border-white/[0.06] space-y-2">
               <span className="text-xs font-bold text-[#1E293B] dark:text-white block">
                 Kalkulator Dampak UAT (Before vs After untuk Demo Day)
@@ -983,6 +1052,61 @@ export const AdvancedLabModal: React.FC<AdvancedLabModalProps> = ({
             </div>
           )}
         </div>
+
+        {/* Optional Stage 3: Virtual Computer Lab Trigger & Expandable Sandbox */}
+        {flags.virtualLab && virtualLabSpec && (() => {
+          const triggerLabel = !virtualLabSpec.hasCustomSimulation
+            ? 'Lihat panduan'
+            : virtualLabSpec.mode === 'interactive'
+              ? 'Butuh bantuan? Coba contoh'
+              : virtualLabSpec.mode === 'demo'
+                ? 'Butuh bantuan? Lihat demo'
+                : 'Butuh bantuan? Lihat contoh';
+          return (
+            <div className="space-y-3">
+              <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/80 dark:bg-[#131314] px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0 space-y-0.5">
+                  <span className="text-xs font-bold text-[#1E293B] dark:text-white inline-flex items-center gap-1.5">
+                    <FlaskConical className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                    <span>{triggerLabel} ({virtualLabSpec.code})</span>
+                  </span>
+                  <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                    Latihan ini tidak memengaruhi nilai — opsional sebelum bekerja di Google Workspace.
+                  </p>
+                </div>
+                <button
+                  ref={virtualLabTriggerRef}
+                  type="button"
+                  aria-expanded={virtualLabOpen}
+                  onClick={toggleVirtualLab}
+                  className="h-8 px-3.5 rounded-lg border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-xs font-semibold cursor-pointer shrink-0 transition-colors"
+                >
+                  {virtualLabOpen ? 'Tutup Bantuan' : triggerLabel}
+                </button>
+              </div>
+
+              {virtualLabOpen && (
+                <VirtualLabErrorBoundary>
+                  <Suspense
+                    fallback={
+                      <div className="rounded-xl border border-slate-200 dark:border-white/10 p-4 text-xs text-slate-500 dark:text-neutral-400">
+                        Memuat contoh Virtual Lab...
+                      </div>
+                    }
+                  >
+                    <LazyVirtualLabPanel
+                      key={`${studentScopeKey}:${virtualLabSpec.code}`}
+                      spec={virtualLabSpec}
+                      studentScopeKey={studentScopeKey}
+                      onAttemptCheck={onReportCheckEvent}
+                      onSuccess={onReportSuccess}
+                    />
+                  </Suspense>
+                </VirtualLabErrorBoundary>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Self-Verification Gate (Wajib & Tersimpan per Siswa/Sesi) */}
         <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-[#E5B94C]/30 p-4 space-y-2.5">

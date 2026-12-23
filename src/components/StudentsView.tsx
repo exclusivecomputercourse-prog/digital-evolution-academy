@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpenCheck,
   Camera,
   CheckCircle2,
   ChevronDown,
@@ -49,6 +50,12 @@ import {
   getStudentPendingTasks,
   getStudentTaskSubmissionsList,
 } from '../utils/taskStatus';
+import {
+  resolveLegacyOrDualEvidence,
+  validateProjectEvidenceUrl,
+} from '../utils/projectEvidence';
+import { useFeatureFlags } from '../config/featureFlags';
+import { CompetencyPassportModal } from '../features/competency/CompetencyPassportModal';
 
 interface StudentsViewProps {
   userRole: UserRole;
@@ -263,6 +270,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   const [reviewingStudentId, setReviewingStudentId] = useState<string | null>(
     null
   );
+  const [passportStudentId, setPassportStudentId] = useState<string | null>(
+    null
+  );
+  const flags = useFeatureFlags();
   const [previewKey, setPreviewKey] = useState<string | null>(null);
   const [lastVerified, setLastVerified] = useState<{
     studentId: string;
@@ -1172,6 +1183,16 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                {flags.competencyPassport && userRole === 'mentor' && (
+                  <button
+                    type="button"
+                    onClick={() => setPassportStudentId(reviewingStudent.id)}
+                    className="h-9 px-3 rounded-xl border border-[#C81E1E]/40 dark:border-[#E5B94C]/45 bg-[#C81E1E]/10 dark:bg-[#E5B94C]/10 hover:bg-[#C81E1E]/20 dark:hover:bg-[#E5B94C]/20 text-[#B91C1C] dark:text-[#E5B94C] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <BookOpenCheck className="w-3.5 h-3.5" />
+                    <span>Paspor Kompetensi</span>
+                  </button>
+                )}
                 {onVerifyAllReadyTasks &&
                   reviewingSubmissions.some(
                     (s) => s.status === 'siap_dinilai' || s.status === 'pending_minggu_lalu'
@@ -1253,6 +1274,11 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       ? toGoogleEmbedPreviewUrl(sub.workUrl)
                       : null;
                     const isPreviewOpen = previewKey === subKey;
+                    const evidenceResolution = resolveLegacyOrDualEvidence(sub);
+                    const isLocalUnsynced =
+                      sub.projectEvidence?.storageConfirmed === false ||
+                      sub.projectEvidence?.spreadsheet?.syncStatus === 'sync_failed' ||
+                      sub.projectEvidence?.document?.syncStatus === 'sync_failed';
 
                     const subStatusBadge =
                       sub.status === 'lulus'
@@ -1260,25 +1286,30 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                             label: 'Passed (≥90%)',
                             cls: 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30',
                           }
-                        : sub.status === 'pending_minggu_lalu'
+                        : isLocalUnsynced
                           ? {
-                              label: 'Pending Last Week',
+                              label: 'Belum Tersinkron (Cek Bukti)',
                               cls: 'bg-amber-100 dark:bg-amber-950/50 text-[#B45309] dark:text-[#FCD34D] border-amber-300/80 dark:border-amber-500/40',
                             }
-                          : sub.status === 'siap_dinilai'
+                          : sub.status === 'pending_minggu_lalu'
                             ? {
-                                label: 'Ready for Review',
-                                cls: 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30',
+                                label: 'Pending Last Week',
+                                cls: 'bg-amber-100 dark:bg-amber-950/50 text-[#B45309] dark:text-[#FCD34D] border-amber-300/80 dark:border-amber-500/40',
                               }
-                            : sub.status === 'sedang_dikerjakan'
+                            : sub.status === 'siap_dinilai'
                               ? {
-                                  label: 'In Progress',
-                                  cls: 'bg-amber-50 dark:bg-amber-950/35 text-[#B45309] dark:text-[#E5B94C] border-amber-200/80 dark:border-[#E5B94C]/30',
+                                  label: 'Ready for Review',
+                                  cls: 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30',
                                 }
-                              : {
-                                  label: 'Not Started',
-                                  cls: 'bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-neutral-400 border-slate-200/80 dark:border-white/10',
-                                };
+                              : sub.status === 'sedang_dikerjakan'
+                                ? {
+                                    label: 'In Progress',
+                                    cls: 'bg-amber-50 dark:bg-amber-950/35 text-[#B45309] dark:text-[#E5B94C] border-amber-200/80 dark:border-[#E5B94C]/30',
+                                  }
+                                : {
+                                    label: 'Not Started',
+                                    cls: 'bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-neutral-400 border-slate-200/80 dark:border-white/10',
+                                  };
 
                     return (
                       <div
@@ -1290,9 +1321,14 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                             <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums">
                               <span className="font-bold text-[#C81E1E] dark:text-[#E5B94C]">
                                 {sub.stepIndex >= 4
-                                  ? `Level ${sub.level} · Advanced Project`
+                                  ? `Level ${sub.level} · Project / Exam`
                                   : `Level ${sub.level} · Task ${sub.stepIndex + 1}`}
                               </span>
+                              {evidenceResolution.mode === 'legacy_single' && (
+                                <span className="px-2 py-0.5 rounded-md bg-slate-200/80 dark:bg-white/10 text-[10px] font-sans font-semibold text-slate-700 dark:text-neutral-200">
+                                  {evidenceResolution.legacyLabel}
+                                </span>
+                              )}
                               {sub.startedAt && (
                                 <span className="text-slate-400 dark:text-neutral-500">
                                   Started {formatActivityClock(sub.startedAt)}
@@ -1336,8 +1372,147 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                           </div>
                         </div>
 
+                        {/* Dual Evidence Inspector (Level 3 Spreadsheet + Google Docs) */}
+                        {evidenceResolution.mode === 'dual' && evidenceResolution.evidence && (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            {(
+                              [
+                                {
+                                  slotKey: 'spreadsheet' as const,
+                                  title: 'Bukti 1 · Google Spreadsheet',
+                                  slotData: evidenceResolution.evidence.spreadsheet,
+                                },
+                                {
+                                  slotKey: 'document' as const,
+                                  title: 'Bukti 2 · Google Docs',
+                                  slotData: evidenceResolution.evidence.document,
+                                },
+                              ] as const
+                            ).map(({ slotKey, title, slotData }) => {
+                              const slotPreviewKey = `${subKey}-${slotKey}`;
+                              const slotUrlCheck = slotData?.workUrl
+                                ? validateProjectEvidenceUrl(slotData.workUrl, slotKey)
+                                : undefined;
+                              const slotEmbedUrl = slotData?.workUrl
+                                ? toGoogleEmbedPreviewUrl(slotData.workUrl)
+                                : null;
+                              const isSlotPreviewOpen = previewKey === slotPreviewKey;
+                              return (
+                                <div
+                                  key={slotKey}
+                                  className="rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-3.5 space-y-2.5"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-xs font-bold text-[#1E293B] dark:text-white">
+                                      {title}
+                                    </p>
+                                    <span
+                                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                                        slotData?.syncStatus === 'sync_failed'
+                                          ? 'bg-red-50 dark:bg-red-950/35 text-[#B91C1C] dark:text-[#FCA5A5] border-red-300/70'
+                                          : slotData?.type
+                                            ? 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-300/70'
+                                            : 'bg-slate-100 dark:bg-white/10 text-slate-500 border-slate-200'
+                                      }`}
+                                    >
+                                      {slotData?.syncStatus === 'synced'
+                                        ? 'Tersinkron ✓'
+                                        : slotData?.syncStatus === 'sync_failed'
+                                          ? 'Gagal Sinkron'
+                                          : slotData?.type
+                                            ? 'Tersimpan ✓'
+                                            : 'Kosong'}
+                                    </span>
+                                  </div>
+
+                                  {slotData?.isGenericDriveLink && (
+                                    <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-300/70 rounded-lg px-2.5 py-1.5">
+                                      {slotData.serviceWarning ??
+                                        'Tautan Drive umum — cek jenis file sebelum memberi nilai.'}
+                                    </p>
+                                  )}
+
+                                  {slotData?.captureDataUrl && (
+                                    <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#131314]">
+                                      <img
+                                        src={slotData.captureDataUrl}
+                                        alt={`${title} oleh ${reviewingStudent.name}`}
+                                        className="w-full max-h-56 object-contain mx-auto"
+                                      />
+                                    </div>
+                                  )}
+
+                                  {slotData?.driveFileUrl && (
+                                    <a
+                                      href={slotData.driveFileUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="h-7 px-2.5 rounded-lg bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-[11px] font-semibold inline-flex items-center gap-1"
+                                    >
+                                      <span>Open Capture in Drive</span>
+                                      <ExternalLink className="w-3 h-3" />
+                                    </a>
+                                  )}
+
+                                  {slotData?.workUrl && (
+                                    <div className="space-y-2">
+                                      <p className="text-[11px] font-mono text-slate-600 dark:text-neutral-300 break-all">
+                                        {slotData.workUrl}
+                                      </p>
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        {slotEmbedUrl && slotUrlCheck?.valid && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setPreviewKey(
+                                                isSlotPreviewOpen ? null : slotPreviewKey
+                                              )
+                                            }
+                                            className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-white/15 text-[11px] font-semibold text-[#1E293B] dark:text-neutral-200 inline-flex items-center gap-1 cursor-pointer"
+                                          >
+                                            <Eye className="w-3 h-3" />
+                                            <span>
+                                              {isSlotPreviewOpen ? 'Close Preview' : 'Preview'}
+                                            </span>
+                                          </button>
+                                        )}
+                                        <a
+                                          href={slotData.workUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="h-7 px-2.5 rounded-lg bg-[#C81E1E] hover:bg-[#B01818] dark:bg-[#E5B94C] dark:hover:bg-[#D4A73A] text-white dark:text-[#131314] text-[11px] font-semibold inline-flex items-center gap-1"
+                                        >
+                                          <span>Open Work</span>
+                                          <ExternalLink className="w-3 h-3" />
+                                        </a>
+                                      </div>
+                                      {isSlotPreviewOpen && slotEmbedUrl && (
+                                        <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-white/10">
+                                          <iframe
+                                            src={slotEmbedUrl}
+                                            title={`${title} preview`}
+                                            className="w-full h-56"
+                                          />
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {!slotData?.captureDataUrl &&
+                                    !slotData?.workUrl &&
+                                    !slotData?.driveFileUrl && (
+                                      <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                                        Belum ada berkas/tautan tersimpan pada slot ini.
+                                      </p>
+                                    )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
                         {/* Capture Screenshot Bukti Tugas (Paste / Drive Exclusive) */}
-                        {sub.captureDataUrl && (
+                        {evidenceResolution.mode !== 'dual' && sub.captureDataUrl && (
                           <div className="rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-3.5 space-y-3">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                               <p className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400 inline-flex items-center gap-1.5">
@@ -1395,7 +1570,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                         )}
 
                         {/* Submitted Work URL + Direct Open & Drive Preview */}
-                        {sub.workUrl && (
+                        {evidenceResolution.mode !== 'dual' && sub.workUrl && (
                           <div className="rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/[0.08] p-3.5 space-y-3">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                               <div className="min-w-0 space-y-0.5">
@@ -1528,6 +1703,22 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
           </div>
         </div>
       )}
+
+      {flags.competencyPassport &&
+        userRole === 'mentor' &&
+        passportStudentId && (() => {
+          const passportTarget =
+            students.find((s) => s.id === passportStudentId) ?? null;
+          if (!passportTarget) return null;
+          return (
+            <CompetencyPassportModal
+              key={passportTarget.id}
+              student={passportTarget}
+              viewerRole="mentor"
+              onClose={() => setPassportStudentId(null)}
+            />
+          );
+        })()}
     </div>
   );
 };

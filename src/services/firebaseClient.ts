@@ -1,15 +1,17 @@
 import { FirebaseApp, getApps, initializeApp } from 'firebase/app';
 import { Firestore, getFirestore } from 'firebase/firestore';
 
+const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+
 export const firebaseWebConfig = {
   apiKey:
-    (import.meta.env.VITE_FIREBASE_API_KEY as string | undefined) ||
+    metaEnv.VITE_FIREBASE_API_KEY ||
     'AIzaSyDUpqANRYwR9eQEAiQ28wQZ9oUKceAt1tA',
   authDomain:
-    (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined) ||
+    metaEnv.VITE_FIREBASE_AUTH_DOMAIN ||
     'dea-aliif.firebaseapp.com',
   projectId:
-    (import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined) ||
+    metaEnv.VITE_FIREBASE_PROJECT_ID ||
     'dea-aliif',
   storageBucket: 'dea-aliif.firebasestorage.app',
   messagingSenderId: '532356845923',

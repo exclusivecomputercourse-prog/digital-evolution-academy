@@ -113,6 +113,7 @@ export function markUnpassedTasksAsPending(
         captureDataUrl: existing?.captureDataUrl,
         driveFileUrl: existing?.driveFileUrl,
         driveFolderUrl: existing?.driveFolderUrl,
+        projectEvidence: existing?.projectEvidence,
       };
       nextSubmissions[key] = updatedTask;
       pendingCount += 1;

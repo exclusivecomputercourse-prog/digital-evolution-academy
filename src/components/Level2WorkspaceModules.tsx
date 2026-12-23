@@ -381,8 +381,8 @@ const SimSectionHeader: React.FC<{
 }> = ({ title, simDoneCount }) => (
   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/80 dark:bg-[#131314] px-3.5 py-2.5">
     <div className="flex items-center gap-2">
-      <span className="px-2 py-0.5 rounded-md bg-slate-200/80 dark:bg-white/[0.08] text-[10px] font-bold uppercase tracking-wider text-slate-700 dark:text-neutral-200">
-        Tugas 1 · Simulasi
+      <span className="px-2 py-0.5 rounded-md bg-sky-100 dark:bg-sky-950/60 text-[10px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300">
+        Tahap 1 · Simulasi Latihan (Web)
       </span>
       <span className="text-xs font-bold text-[#1E293B] dark:text-white">
         {title}
@@ -648,15 +648,15 @@ const GuidedPracticeCard: React.FC<GuidedCardProps> = ({
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-[#E5B94C]/15 text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-[#E5B94C]">
-            Tugas 2 · Praktik Terbimbing
+          <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/50 text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+            Tahap 2 · Praktik Nyata di Akun Google Kamu
           </span>
           <span className="text-xs font-bold text-[#1E293B] dark:text-white">
             {title}
           </span>
         </div>
         <p className="text-[11px] text-slate-600 dark:text-neutral-400 leading-relaxed">
-          {description}
+          {description} (Gunakan folder latihan di Google Workspace milikmu sendiri; bagikan hanya ke penerima yang ditentukan, potong tab pribadi saat screenshot, dan selalu Sign Out setelah selesai di PC lab.)
         </p>
       </div>
       <span

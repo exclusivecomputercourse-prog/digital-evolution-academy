@@ -86,7 +86,11 @@ interface AdvancedProjectModalProps {
     updater: (prev: AdvancedProjectProgressState) => AdvancedProjectProgressState
   ) => void;
   onRetrySaveDraft?: () => void;
-  onSubmitComplete: (summaryText: string, captureDataUrl?: string) => void;
+  onSubmitComplete: (
+    summaryText: string,
+    captureDataUrl?: string,
+    workUrl?: string
+  ) => void;
   onClose: () => void;
 }
 
@@ -271,7 +275,8 @@ export const AdvancedProjectModal: React.FC<AdvancedProjectModalProps> = ({
 
     onSubmitComplete(
       summaryLines.join('\n'),
-      progressState.captureDataUrl.trim() || undefined
+      progressState.captureDataUrl.trim() || undefined,
+      progressState.workUrl.trim()
     );
   };
 

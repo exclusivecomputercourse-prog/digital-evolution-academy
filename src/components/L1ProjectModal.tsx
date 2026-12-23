@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { ModalVisualScaleControls } from './ModalVisualScaleControls';
+import { REFLECTION_GUIDING_QUESTIONS } from '../features/foundation/types';
 
 export type L1ProjectTabKey = 'arsip' | 'cetak' | 'refleksi';
 
@@ -476,7 +477,7 @@ export const L1ProjectModal: React.FC<L1ProjectModalProps> = ({
                     htmlFor="l1-project-reflection"
                     className="block text-xs font-bold text-[#1E293B] dark:text-white"
                   >
-                    Tuliskan Kesimpulan / Refleksi Belajar Anda di Level 1:
+                    Ceritakan pengalamanmu &amp; Kesimpulan Belajar di Level 1:
                   </label>
                   <span
                     className={`text-[11px] font-mono font-semibold ${
@@ -489,6 +490,15 @@ export const L1ProjectModal: React.FC<L1ProjectModalProps> = ({
                   >
                     {metrics.wordCount} / {MIN_L1_REFLECTION_WORDS} kata minimal
                   </span>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-white/80 dark:bg-[#1E1F20]/80 p-3 space-y-1 text-[11px] text-slate-600 dark:text-neutral-300">
+                  <p className="font-bold text-[#1E293B] dark:text-white">
+                    Pertanyaan pemandu (opsional, untuk membantumu bercerita):
+                  </p>
+                  {REFLECTION_GUIDING_QUESTIONS.map((q) => (
+                    <p key={q}>{q}</p>
+                  ))}
                 </div>
 
                 <textarea

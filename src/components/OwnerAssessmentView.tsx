@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
+  BookOpenCheck,
   Building2,
   CheckCircle2,
   ChevronRight,
@@ -33,6 +34,8 @@ import {
   getStudentLevelTaskSummary,
   getStudentTaskSubmissionsList,
 } from '../utils/taskStatus';
+import { useFeatureFlags } from '../config/featureFlags';
+import { CompetencyPassportModal } from '../features/competency/CompetencyPassportModal';
 
 interface OwnerAssessmentViewProps {
   students: StudentRecord[];
@@ -84,6 +87,10 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(
     null
   );
+  const [passportStudentId, setPassportStudentId] = useState<string | null>(
+    null
+  );
+  const flags = useFeatureFlags();
   const [scoreDrafts, setScoreDrafts] = useState<Record<string, string>>({});
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
@@ -878,6 +885,16 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                     <span>Help Resolved ✓</span>
                   </button>
                 )}
+                {flags.competencyPassport && (
+                  <button
+                    type="button"
+                    onClick={() => setPassportStudentId(selectedItem.student.id)}
+                    className="h-8 px-3 rounded-lg border border-[#C81E1E]/40 dark:border-[#E5B94C]/45 bg-[#C81E1E]/10 dark:bg-[#E5B94C]/10 hover:bg-[#C81E1E]/20 dark:hover:bg-[#E5B94C]/20 text-xs font-semibold text-[#B91C1C] dark:text-[#E5B94C] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <BookOpenCheck className="w-3.5 h-3.5" />
+                    <span>Paspor Kompetensi</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onViewPublicReport(selectedItem.student.id)}
@@ -1135,6 +1152,21 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
           </div>
         </div>
       )}
+
+      {flags.competencyPassport &&
+        passportStudentId && (() => {
+          const passportTarget =
+            students.find((s) => s.id === passportStudentId) ?? null;
+          if (!passportTarget) return null;
+          return (
+            <CompetencyPassportModal
+              key={passportTarget.id}
+              student={passportTarget}
+              viewerRole="mentor"
+              onClose={() => setPassportStudentId(null)}
+            />
+          );
+        })()}
     </div>
   );
 };

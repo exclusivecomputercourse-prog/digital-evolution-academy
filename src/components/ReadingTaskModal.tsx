@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   BookOpen,
   Check,
@@ -11,6 +11,8 @@ import {
 import { ReadingMaterialSpec } from '../types/lms';
 import { ModalVisualScaleControls } from './ModalVisualScaleControls';
 import { ReadingParagraphIllustration } from './ReadingParagraphIllustration';
+import { L0P1ConceptEnrichment } from '../features/foundation/Level0InformaticsModules';
+import { useFeatureFlags } from '../config/featureFlags';
 
 interface ReadingTaskModalProps {
   material: ReadingMaterialSpec;
@@ -18,6 +20,9 @@ interface ReadingTaskModalProps {
   quickCheckSelected: number | null;
   typingTarget: string;
   isAlreadySubmitted: boolean;
+  studentScopeKey?: string;
+  foundationHelpEnabled?: boolean;
+  onOpenBeginnerIntro?: () => void;
   onToggleParagraph: (paragraphId: string) => void;
   onSelectQuickCheck: (optionIndex: number) => void;
   onChangeTypingTarget: (value: string) => void;
@@ -27,19 +32,56 @@ interface ReadingTaskModalProps {
 
 const TYPING_TARGET_PRESETS = ['20 WPM', '30 WPM', '40 WPM', '50 WPM'];
 
+function loadSavedPairIndex(scope: string): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = window.localStorage.getItem(`ids_lab_p1_pair_v1:${scope}`);
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 0 && n <= 3 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export const ReadingTaskModal: React.FC<ReadingTaskModalProps> = ({
   material,
   checkedIds,
   quickCheckSelected,
   typingTarget,
   isAlreadySubmitted,
+  studentScopeKey = 'guest',
+  foundationHelpEnabled,
+  onOpenBeginnerIntro,
   onToggleParagraph,
   onSelectQuickCheck,
   onChangeTypingTarget,
   onSubmitComplete,
   onClose,
 }) => {
+  const { foundationHelp } = useFeatureFlags();
+  const showFoundationHelp = foundationHelpEnabled ?? foundationHelp;
+  const [activePairIdx, setActivePairIdx] = useState<number>(() =>
+    loadSavedPairIndex(studentScopeKey)
+  );
+  const [showAllParagraphs, setShowAllParagraphs] = useState(false);
+
   const totalParagraphs = material.paragraphs.length;
+  const totalPairs = Math.max(1, Math.ceil(totalParagraphs / 2));
+  const clampedPairIdx = Math.min(activePairIdx, totalPairs - 1);
+  const visibleParagraphs = showAllParagraphs
+    ? material.paragraphs
+    : material.paragraphs.slice(clampedPairIdx * 2, clampedPairIdx * 2 + 2);
+
+  const selectPair = (nextIdx: number) => {
+    const clean = Math.max(0, Math.min(totalPairs - 1, nextIdx));
+    setActivePairIdx(clean);
+    setShowAllParagraphs(false);
+    try {
+      window.localStorage.setItem(`ids_lab_p1_pair_v1:${studentScopeKey}`, String(clean));
+    } catch {
+      // Ignore storage quota errors cleanly
+    }
+  };
   const checkedCount = material.paragraphs.filter((p) =>
     checkedIds.includes(p.id)
   ).length;
@@ -380,9 +422,50 @@ export const ReadingTaskModal: React.FC<ReadingTaskModalProps> = ({
             </div>
           </div>
 
-          {/* Interactive Reading Paragraphs with Checkboxes & Per-Paragraph Visuals */}
+          {/* Interactive Reading Paragraphs with Checkboxes & Per-Paragraph Visuals (4 Pairs + Expand All) */}
+          {showFoundationHelp && (
+            <L0P1ConceptEnrichment onOpenBeginnerIntro={onOpenBeginnerIntro} />
+          )}
+
+          {totalParagraphs > 2 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#131314] px-3.5 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {Array.from({ length: totalPairs }).map((_, pIdx) => {
+                  const pairItems = material.paragraphs.slice(pIdx * 2, pIdx * 2 + 2);
+                  const pairDone = pairItems.every((p) => checkedIds.includes(p.id));
+                  const isCurrent = !showAllParagraphs && clampedPairIdx === pIdx;
+                  return (
+                    <button
+                      key={pIdx}
+                      type="button"
+                      onClick={() => selectPair(pIdx)}
+                      className={`h-8 px-3 rounded-lg font-semibold border cursor-pointer transition-colors ${
+                        isCurrent
+                          ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] border-transparent'
+                          : pairDone
+                            ? 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-300/70'
+                            : 'bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-white/10'
+                      }`}
+                    >
+                      Bagian {pIdx + 1} dari {totalPairs} {pairDone ? '✓' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAllParagraphs((s) => !s)}
+                className="h-8 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-[11px] font-semibold text-slate-700 dark:text-neutral-200 cursor-pointer"
+              >
+                {showAllParagraphs
+                  ? `Tampilkan Per Bagian (2 dari ${totalParagraphs})`
+                  : `Tampilkan Semua (${totalParagraphs}) Sekaligus`}
+              </button>
+            </div>
+          )}
+
           <div className="space-y-3">
-            {material.paragraphs.map((para) => {
+            {visibleParagraphs.map((para) => {
               const isChecked = checkedIds.includes(para.id);
               return (
                 <button
@@ -439,6 +522,30 @@ export const ReadingTaskModal: React.FC<ReadingTaskModalProps> = ({
               );
             })}
           </div>
+
+          {!showAllParagraphs && totalPairs > 1 && (
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                disabled={clampedPairIdx === 0}
+                onClick={() => selectPair(clampedPairIdx - 1)}
+                className="h-9 px-3.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-xs font-semibold text-slate-700 dark:text-neutral-200 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              >
+                ← Bagian Sebelumnya
+              </button>
+              <span className="text-[11px] font-mono text-slate-500 dark:text-neutral-400">
+                Bagian {clampedPairIdx + 1} dari {totalPairs}
+              </span>
+              <button
+                type="button"
+                disabled={clampedPairIdx >= totalPairs - 1}
+                onClick={() => selectPair(clampedPairIdx + 1)}
+                className="h-9 px-3.5 rounded-xl bg-slate-900 dark:bg-white/[0.14] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              >
+                Bagian Berikutnya →
+              </button>
+            </div>
+          )}
 
           {/* Bonus Comprehension Check (1-click Quick Check) */}
           {quickCheck && (

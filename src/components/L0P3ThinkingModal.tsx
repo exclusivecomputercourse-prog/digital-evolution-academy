@@ -12,6 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { ModalVisualScaleControls } from './ModalVisualScaleControls';
+import { L0P3ConceptEnrichment } from '../features/foundation/Level0InformaticsModules';
+import { useFeatureFlags } from '../config/featureFlags';
 
 export type L0P3StepKey = 'dekomposisi' | 'pola' | 'abstraksi';
 
@@ -265,6 +267,7 @@ interface LineSegment {
 interface L0P3ThinkingModalProps {
   progressState: L0P3ProgressState;
   isAlreadySubmitted: boolean;
+  foundationHelpEnabled?: boolean;
   onConnectDecomp: (slotKey: string, optionId: string | null) => void;
   onResetDecomp: () => void;
   onAnswerPattern: (challengeId: string, optionIdx: number) => void;
@@ -276,6 +279,7 @@ interface L0P3ThinkingModalProps {
 export const L0P3ThinkingModal: React.FC<L0P3ThinkingModalProps> = ({
   progressState,
   isAlreadySubmitted,
+  foundationHelpEnabled,
   onConnectDecomp,
   onResetDecomp,
   onAnswerPattern,
@@ -283,6 +287,8 @@ export const L0P3ThinkingModal: React.FC<L0P3ThinkingModalProps> = ({
   onSubmitComplete,
   onClose,
 }) => {
+  const { foundationHelp } = useFeatureFlags();
+  const showFoundationHelp = foundationHelpEnabled ?? foundationHelp;
   const [activeStep, setActiveStep] = useState<L0P3StepKey>('dekomposisi');
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
   const [dragState, setDragState] = useState<{
@@ -525,6 +531,7 @@ export const L0P3ThinkingModal: React.FC<L0P3ThinkingModalProps> = ({
         </div>
 
         <div className="p-6 sm:p-7 space-y-6">
+          {showFoundationHelp && <L0P3ConceptEnrichment />}
           {/* Progress + Isolated Step Tabs */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
