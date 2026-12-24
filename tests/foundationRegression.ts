@@ -231,6 +231,17 @@ import {
   simulateP45CashLedger,
   simulateP46StockLedger,
 } from '../src/features/foundation/Level3LightVirtualLab';
+import {
+  JANUARY_2027_VALIDITY_LABEL,
+  evaluateStudentSubscription,
+  resolveOwnerSubscriptionSummary,
+} from '../src/utils/subscription';
+import {
+  computeLevelDurationRankings,
+  formatDurationCompact,
+} from '../src/utils/taskDurationRank';
+import { OwnerSubscriptionView } from '../src/components/OwnerSubscriptionView';
+import { OwnerRankLevelView } from '../src/components/OwnerRankLevelView';
 
 const EXPECTED_L0_L3_COUNTS: Record<number, number> = { 0: 4, 1: 10, 2: 15, 3: 14 };
 
@@ -1388,6 +1399,135 @@ function testAuditFoundationHelpFlagMatrix() {
   assert.ok(!l0P4Off.includes('Panduan Logika P4'));
 }
 
+function testOwnerSubscriptionAndRankLevel() {
+  const nowMs = Date.parse('2026-12-24T12:00:00.000Z');
+  const baseStuPaid: StudentRecord = {
+    ...makeSyntheticStudent({}),
+    id: 'sub-paid-1',
+    name: 'Paid Student',
+    level: 2,
+    parentName: 'Parent Paid',
+    parentPhoneNumber: '08123456789',
+    transferProofDataUrl: 'data:image/jpeg;base64,PROOF123',
+    learningMode: 'online',
+    monthlyFee: 50000,
+  };
+  const paidRow = resolveOwnerSubscriptionSummary(baseStuPaid, nowMs);
+  assert.equal(paidRow.isPaid, true);
+  assert.equal(paidRow.paymentStatusLabel, 'Paid');
+  assert.equal(paidRow.validityLabel, JANUARY_2027_VALIDITY_LABEL);
+  assert.equal(paidRow.pendingPaymentLabel, 'None');
+  assert.equal(evaluateStudentSubscription(baseStuPaid, nowMs).kind, 'active');
+
+  const stuUnpaid: StudentRecord = {
+    ...makeSyntheticStudent({}),
+    id: 'sub-unpaid-1',
+    name: 'Unpaid Student',
+    level: 1,
+    parentName: 'Parent Unpaid',
+    parentPhoneNumber: '08987654321',
+    learningMode: 'offline',
+    monthlyFee: 100000,
+  };
+  const unpaidRow = resolveOwnerSubscriptionSummary(stuUnpaid, nowMs);
+  assert.equal(unpaidRow.isPaid, false);
+  assert.equal(unpaidRow.paymentStatusLabel, 'Unpaid');
+  assert.equal(unpaidRow.validityLabel, 'Not Active');
+  assert.equal(unpaidRow.pendingPaymentAmount, 100000);
+
+  const stuDeactivated: StudentRecord = {
+    ...baseStuPaid,
+    id: 'sub-deact-1',
+    name: 'Deactivated Student',
+    subscriptionDeactivated: true,
+    subscriptionDeactivatedAt: '2026-12-24T12:00:00.000Z',
+  };
+  const deactRow = resolveOwnerSubscriptionSummary(stuDeactivated, nowMs);
+  assert.equal(deactRow.isDeactivated, true);
+  assert.equal(deactRow.isPaid, false);
+  assert.equal(deactRow.validityLabel, 'Deactivated');
+  assert.equal(deactRow.paymentStatusLabel, 'Unpaid');
+  assert.equal(evaluateStudentSubscription(stuDeactivated, nowMs).kind, 'expired');
+
+  const subHtml = renderToStaticMarkup(
+    React.createElement(OwnerSubscriptionView, {
+      students: [baseStuPaid, stuUnpaid, stuDeactivated],
+      applicants: [],
+      onDeactivateSubscription: () => { },
+      onActivateSubscription: () => { },
+    })
+  );
+  assert.ok(subHtml.includes('Student Name'));
+  assert.ok(subHtml.includes('Parent Name'));
+  assert.ok(subHtml.includes('Parent Phone'));
+  assert.ok(subHtml.includes('Subscription Validity'));
+  assert.ok(subHtml.includes('Pending Payment'));
+  assert.ok(subHtml.includes('01-31 January 2027'));
+  assert.ok(subHtml.includes('Paid'));
+  assert.ok(subHtml.includes('Unpaid'));
+  assert.ok(subHtml.includes('Deactivate'));
+  assert.ok(subHtml.includes('Deactivated'));
+
+  // Rank Level: fastest average completion time sorted at the top
+  const fastStudent: StudentRecord = {
+    ...makeSyntheticStudent({
+      'L1-S0': {
+        level: 1,
+        stepIndex: 0,
+        taskText: 'L1-P5',
+        status: 'lulus',
+        startedAt: '2026-12-24T10:00:00.000Z',
+        submittedAt: '2026-12-24T10:01:30.000Z', // 90s
+      },
+      'L1-S1': {
+        level: 1,
+        stepIndex: 1,
+        taskText: 'L1-P6',
+        status: 'lulus',
+        startedAt: '2026-12-24T10:05:00.000Z',
+        submittedAt: '2026-12-24T10:06:30.000Z', // 90s -> avg 90s
+      },
+    }),
+    id: 'rank-fast',
+    name: 'Fast Student',
+    level: 1,
+  };
+  const slowStudent: StudentRecord = {
+    ...makeSyntheticStudent({
+      'L1-S0': {
+        level: 1,
+        stepIndex: 0,
+        taskText: 'L1-P5',
+        status: 'lulus',
+        startedAt: '2026-12-24T10:00:00.000Z',
+        submittedAt: '2026-12-24T10:05:00.000Z', // 300s
+      },
+    }),
+    id: 'rank-slow',
+    name: 'Slow Student',
+    level: 1,
+  };
+  const { rankings } = computeLevelDurationRankings([slowStudent, fastStudent], 1);
+  assert.equal(rankings[0].student.id, 'rank-fast');
+  assert.equal(rankings[0].rank, 1);
+  assert.equal(rankings[0].averageDurationMs, 90_000);
+  assert.equal(formatDurationCompact(rankings[0].averageDurationMs), '1m 30s');
+  assert.equal(rankings[1].student.id, 'rank-slow');
+  assert.equal(rankings[1].rank, 2);
+  assert.equal(rankings[1].averageDurationMs, 300_000);
+
+  const rankHtml = renderToStaticMarkup(
+    React.createElement(OwnerRankLevelView, {
+      students: [slowStudent, fastStudent],
+    })
+  );
+  assert.ok(rankHtml.includes('Rank Level'));
+  assert.ok(rankHtml.includes('Level 0'));
+  assert.ok(rankHtml.includes('Level 10'));
+  assert.ok(rankHtml.includes('Fast Student'));
+  assert.ok(rankHtml.includes('1m 30s'));
+}
+
 async function runAllFoundationTests() {
   testPaketA();
   testPaketB();
@@ -1399,6 +1539,7 @@ async function runAllFoundationTests() {
   await testAuditA1CoordinatorLatenciesAndFailures();
   testAuditA2PrepareStudentForCloud();
   testAuditFoundationHelpFlagMatrix();
+  testOwnerSubscriptionAndRankLevel();
   console.log('ALL FOUNDATION TESTS PASSED (Paket A–F, Audit A1/A2, P44 XLOOKUP & Flag Matrix verified)');
 }
 

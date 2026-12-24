@@ -62,6 +62,16 @@ const OwnerOverviewView = lazy(() =>
     default: m.OwnerOverviewView,
   }))
 );
+const OwnerRankLevelView = lazy(() =>
+  import('./components/OwnerRankLevelView').then((m) => ({
+    default: m.OwnerRankLevelView,
+  }))
+);
+const OwnerSubscriptionView = lazy(() =>
+  import('./components/OwnerSubscriptionView').then((m) => ({
+    default: m.OwnerSubscriptionView,
+  }))
+);
 const PublicPortalView = lazy(() =>
   import('./components/PublicPortalView').then((m) => ({
     default: m.PublicPortalView,
@@ -147,6 +157,8 @@ import {
 import {
   addDaysIso,
   evaluateStudentSubscription,
+  JANUARY_2027_EXPIRES_ISO,
+  JANUARY_2027_START_ISO,
   SUBSCRIPTION_DAYS,
 } from './utils/subscription';
 import {
@@ -941,15 +953,23 @@ export default function App() {
 
     const startMeta = getLevelMeta(input.initialLevel);
     const createdAtIso = new Date().toISOString();
+    const hasTransferProof = Boolean(input.transferProofDataUrl?.trim());
     const shouldStartSub =
       input.learningMode === 'online' ||
+      hasTransferProof ||
       Boolean(input.subscriptionStartDate) ||
       Boolean(input.subscriptionExpiresAt);
     const resolvedSubStart = shouldStartSub
-      ? input.subscriptionStartDate || input.transferUploadedAt || createdAtIso
+      ? input.subscriptionStartDate ||
+        (hasTransferProof
+          ? JANUARY_2027_START_ISO
+          : input.transferUploadedAt || createdAtIso)
       : undefined;
     const resolvedSubExpires = resolvedSubStart
-      ? input.subscriptionExpiresAt || addDaysIso(resolvedSubStart, SUBSCRIPTION_DAYS)
+      ? input.subscriptionExpiresAt ||
+        (hasTransferProof
+          ? JANUARY_2027_EXPIRES_ISO
+          : addDaysIso(resolvedSubStart, SUBSCRIPTION_DAYS))
       : undefined;
 
     const newRecord: StudentRecord = {
@@ -1162,6 +1182,10 @@ export default function App() {
       ...s,
       transferProofDataUrl: proofDataUrl,
       transferUploadedAt: nowIso,
+      subscriptionStartDate: JANUARY_2027_START_ISO,
+      subscriptionExpiresAt: JANUARY_2027_EXPIRES_ISO,
+      subscriptionDeactivated: false,
+      subscriptionDeactivatedAt: undefined,
     }));
   };
 
@@ -1172,6 +1196,27 @@ export default function App() {
       ...s,
       subscriptionStartDate: nowIso,
       subscriptionExpiresAt: expiresIso,
+      subscriptionDeactivated: false,
+      subscriptionDeactivatedAt: undefined,
+    }));
+  };
+
+  const handleActivateJan2027Subscription = (studentId: string) => {
+    updateStudentAndSync(studentId, (s) => ({
+      ...s,
+      subscriptionStartDate: JANUARY_2027_START_ISO,
+      subscriptionExpiresAt: JANUARY_2027_EXPIRES_ISO,
+      subscriptionDeactivated: false,
+      subscriptionDeactivatedAt: undefined,
+    }));
+  };
+
+  const handleDeactivateStudentSubscription = (studentId: string) => {
+    const nowIso = new Date().toISOString();
+    updateStudentAndSync(studentId, (s) => ({
+      ...s,
+      subscriptionDeactivated: true,
+      subscriptionDeactivatedAt: nowIso,
     }));
   };
 
@@ -2255,6 +2300,20 @@ export default function App() {
                     onResolveMentorHelp={handleResolveMentorHelp}
                     onViewPublicReport={handleViewParentsReport}
                   />
+                )}
+
+                {activeLabMenu === 'subscription' && (
+                  <OwnerSubscriptionView
+                    students={students}
+                    applicants={applicants}
+                    onDeactivateSubscription={handleDeactivateStudentSubscription}
+                    onActivateSubscription={handleActivateJan2027Subscription}
+                    onOpenRegistrations={() => setActiveLabMenu('applicants')}
+                  />
+                )}
+
+                {activeLabMenu === 'rank-level' && (
+                  <OwnerRankLevelView students={students} />
                 )}
 
                 {user.role === 'student' &&

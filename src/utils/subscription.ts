@@ -2,6 +2,9 @@ import { StudentRecord } from '../types/lms';
 
 export const SUBSCRIPTION_DAYS = 30;
 export const SUBSCRIPTION_REMINDER_DAYS = 5;
+export const JANUARY_2027_START_ISO = '2027-01-01T00:00:00.000Z';
+export const JANUARY_2027_EXPIRES_ISO = '2027-01-31T23:59:59.999Z';
+export const JANUARY_2027_VALIDITY_LABEL = '01-31 January 2027';
 
 export const SUBSCRIPTION_BANK_INFO = {
   recipient: 'Muslih Solihin',
@@ -25,6 +28,23 @@ export interface StudentSubscriptionState {
   monthlyFee: number;
 }
 
+export interface OwnerSubscriptionRowSummary {
+  studentId: string;
+  studentName: string;
+  level: number;
+  parentName: string;
+  parentPhone: string;
+  hasTransferProof: boolean;
+  transferProofDataUrl?: string;
+  isDeactivated: boolean;
+  isPaid: boolean;
+  isActivePeriod: boolean;
+  validityLabel: string;
+  pendingPaymentAmount: number;
+  pendingPaymentLabel: string;
+  paymentStatusLabel: 'Paid' | 'Unpaid';
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function addDaysIso(startIso: string, days = SUBSCRIPTION_DAYS): string {
@@ -44,18 +64,31 @@ export function formatSubscriptionDateId(iso?: string): string {
   }).format(d);
 }
 
+export function formatSubscriptionDateEn(iso?: string): string {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '-';
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  }).format(d);
+}
+
 /**
- * Evaluates 30-day monthly subscription lifecycle.
- * Start date defaults to transfer upload date (or explicit subscriptionStartDate / registration date).
+ * Evaluates subscription lifecycle including manual owner deactivation
+ * and automatic 01-31 January 2027 activation when transfer proof is present.
  */
 export function evaluateStudentSubscription(
   student: Pick<
     StudentRecord,
     | 'learningMode'
     | 'monthlyFee'
+    | 'transferProofDataUrl'
     | 'transferUploadedAt'
     | 'subscriptionStartDate'
     | 'subscriptionExpiresAt'
+    | 'subscriptionDeactivated'
     | 'createdAt'
   > | null | undefined,
   nowMs = Date.now()
@@ -70,13 +103,27 @@ export function evaluateStudentSubscription(
     };
   }
 
-  const isEnforced =
-    student.learningMode === 'online' ||
-    Boolean(student.subscriptionStartDate) ||
-    Boolean(student.subscriptionExpiresAt);
-
   const monthlyFee =
     student.monthlyFee ?? (student.learningMode === 'online' ? 50000 : 100000);
+
+  if (student.subscriptionDeactivated) {
+    return {
+      kind: 'expired',
+      isEnforced: true,
+      startDateIso: student.subscriptionStartDate,
+      expiresAtIso: student.subscriptionExpiresAt,
+      remainingDays: 0,
+      remainingMs: 0,
+      monthlyFee,
+    };
+  }
+
+  const hasTransferProof = Boolean(student.transferProofDataUrl?.trim());
+  const isEnforced =
+    student.learningMode === 'online' ||
+    hasTransferProof ||
+    Boolean(student.subscriptionStartDate) ||
+    Boolean(student.subscriptionExpiresAt);
 
   if (!isEnforced) {
     return {
@@ -88,12 +135,14 @@ export function evaluateStudentSubscription(
     };
   }
 
-  const startDateIso =
-    student.subscriptionStartDate ||
-    student.transferUploadedAt ||
-    student.createdAt;
-  const expiresAtIso =
-    student.subscriptionExpiresAt || addDaysIso(startDateIso, SUBSCRIPTION_DAYS);
+  const startDateIso = hasTransferProof
+    ? student.subscriptionStartDate || JANUARY_2027_START_ISO
+    : student.subscriptionStartDate ||
+      student.transferUploadedAt ||
+      student.createdAt;
+  const expiresAtIso = hasTransferProof
+    ? student.subscriptionExpiresAt || JANUARY_2027_EXPIRES_ISO
+    : student.subscriptionExpiresAt || addDaysIso(startDateIso, SUBSCRIPTION_DAYS);
 
   const expiresMs = Date.parse(expiresAtIso);
   const remainingMs = Number.isNaN(expiresMs) ? 0 : expiresMs - nowMs;
@@ -131,5 +180,64 @@ export function evaluateStudentSubscription(
     remainingDays,
     remainingMs,
     monthlyFee,
+  };
+}
+
+/**
+ * Produces normalized Owner Subscription table row summary for each student.
+ * Incoming transfer proof activates 01-31 January 2027 (unless deactivated by owner).
+ */
+export function resolveOwnerSubscriptionSummary(
+  student: StudentRecord,
+  nowMs = Date.now()
+): OwnerSubscriptionRowSummary {
+  const hasTransferProof = Boolean(student.transferProofDataUrl?.trim());
+  const isDeactivated = Boolean(student.subscriptionDeactivated);
+  const monthlyFee =
+    student.monthlyFee ?? (student.learningMode === 'online' ? 50000 : 100000);
+  const state = evaluateStudentSubscription(student, nowMs);
+
+  const hasExplicitValidPeriod =
+    Boolean(student.subscriptionStartDate && student.subscriptionExpiresAt) &&
+    state.kind !== 'expired';
+  const isActivePeriod = !isDeactivated && (hasTransferProof || hasExplicitValidPeriod);
+  const isPaid = !isDeactivated && (hasTransferProof || hasExplicitValidPeriod);
+
+  let validityLabel = 'Not Active';
+  if (isDeactivated) {
+    validityLabel = 'Deactivated';
+  } else if (hasTransferProof) {
+    validityLabel = JANUARY_2027_VALIDITY_LABEL;
+  } else if (hasExplicitValidPeriod) {
+    const startKey = student.subscriptionStartDate?.slice(0, 10);
+    const expKey = student.subscriptionExpiresAt?.slice(0, 10);
+    validityLabel =
+      startKey === '2027-01-01' && expKey === '2027-01-31'
+        ? JANUARY_2027_VALIDITY_LABEL
+        : `${formatSubscriptionDateEn(student.subscriptionStartDate)} - ${formatSubscriptionDateEn(student.subscriptionExpiresAt)}`;
+  }
+
+  const pendingPaymentAmount = isPaid ? 0 : monthlyFee;
+  const pendingPaymentLabel = isDeactivated
+    ? `Rp ${monthlyFee.toLocaleString('en-US')}`
+    : isPaid
+      ? 'None'
+      : `Rp ${monthlyFee.toLocaleString('en-US')}`;
+
+  return {
+    studentId: student.id,
+    studentName: student.name,
+    level: student.level,
+    parentName: student.parentName?.trim() || '-',
+    parentPhone: student.parentPhoneNumber?.trim() || '-',
+    hasTransferProof,
+    transferProofDataUrl: student.transferProofDataUrl,
+    isDeactivated,
+    isPaid,
+    isActivePeriod,
+    validityLabel,
+    pendingPaymentAmount,
+    pendingPaymentLabel,
+    paymentStatusLabel: isPaid ? 'Paid' : 'Unpaid',
   };
 }

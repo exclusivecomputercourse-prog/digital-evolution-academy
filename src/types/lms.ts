@@ -16,6 +16,8 @@ export type LabMenu =
   | 'owner-dashboard'
   | 'student-dashboard'
   | 'student-assessment'
+  | 'subscription'
+  | 'rank-level'
   | 'practice'
   | 'games'
   | 'library'
@@ -519,6 +521,8 @@ export interface StudentRecord {
   transferUploadedAt?: string;
   subscriptionStartDate?: string;
   subscriptionExpiresAt?: string;
+  subscriptionDeactivated?: boolean;
+  subscriptionDeactivatedAt?: string;
   agreedToTerms?: boolean;
   agreedMonthlyFee?: boolean;
   createdAt: string;
@@ -559,6 +563,8 @@ export interface ApplicantRecord {
   transferUploadedAt?: string;
   subscriptionStartDate?: string;
   subscriptionExpiresAt?: string;
+  subscriptionDeactivated?: boolean;
+  subscriptionDeactivatedAt?: string;
   agreedToTerms?: boolean;
   agreedMonthlyFee?: boolean;
   isWaitlist?: boolean;
@@ -587,6 +593,8 @@ export interface NewStudentInput {
   transferUploadedAt?: string;
   subscriptionStartDate?: string;
   subscriptionExpiresAt?: string;
+  subscriptionDeactivated?: boolean;
+  subscriptionDeactivatedAt?: string;
   agreedToTerms?: boolean;
   agreedMonthlyFee?: boolean;
   isWaitlist?: boolean;
