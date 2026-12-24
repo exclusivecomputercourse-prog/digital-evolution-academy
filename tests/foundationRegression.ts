@@ -254,6 +254,7 @@ import {
   applicantToSeatOccupant,
   buildInitialSeatMap,
   computeDraftChanges,
+  studentToApplicantRecord,
 } from '../src/utils/seatPlanner';
 import { findBlockedApplicantName } from '../src/utils/registrationGuards';
 
@@ -1647,6 +1648,16 @@ function testOwnerSubscriptionAndRankLevel() {
   assert.equal(changes.studentMoves[0].pcNumber, 4);
   assert.equal(changes.applicantPlacements.length, 1);
   assert.equal(changes.applicantPlacements[0].pcNumber, 9);
+  assert.equal(changes.studentUnseats.length, 0);
+
+  // Unseat a permanently saved student -> studentUnseats detects ID & converts back to ApplicantRecord cleanly
+  delete seatMap[2][1];
+  const unseatChanges = computeDraftChanges(seatMap, [b1Stu, b2Stu]);
+  assert.deepEqual(unseatChanges.studentUnseats, ['seat-b2-p1']);
+  const restoredApplicant = studentToApplicantRecord(b2Stu);
+  assert.equal(restoredApplicant.name, 'Rafa Batch 2');
+  assert.equal(restoredApplicant.studentCode, b2Stu.studentCode);
+  assert.equal(restoredApplicant.verificationStatus, 'verified');
 
   const seatHtml = renderToStaticMarkup(
     React.createElement(OwnerSeatPlannerView, {

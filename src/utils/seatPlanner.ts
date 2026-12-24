@@ -29,6 +29,7 @@ export interface BatchSeatDraftCommit {
     pcNumber: number;
     initialLevel: number;
   }>;
+  studentUnseats: string[];
 }
 
 export type SeatMapByBatch = Record<number, Record<number, SeatOccupant | undefined>>;
@@ -77,13 +78,76 @@ export function applicantToSeatOccupant(app: ApplicantRecord): SeatOccupant {
   };
 }
 
+export function studentToSeatOccupant(stu: StudentRecord): SeatOccupant {
+  return {
+    kind: 'student',
+    id: stu.id,
+    name: stu.name,
+    code: stu.studentCode,
+    photoDataUrl: stu.photoDataUrl,
+    schoolOrigin: stu.schoolOrigin,
+    levelLabel: `Level ${stu.level}`,
+    learningMode: stu.learningMode,
+    sourceBatch: stu.batch,
+    sourcePc: stu.pcNumber,
+  };
+}
+
+export function studentToApplicantRecord(student: StudentRecord): ApplicantRecord {
+  return {
+    id: `app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    studentCode: student.studentCode,
+    name: student.name,
+    birthPlace: student.birthPlace,
+    birthDate: student.birthDate,
+    ...(student.parentName ? { parentName: student.parentName } : {}),
+    ...(student.parentPhoneNumber
+      ? { parentPhoneNumber: student.parentPhoneNumber }
+      : {}),
+    schoolOrigin: student.schoolOrigin,
+    gradeClass: student.gradeClass,
+    address: student.address,
+    ...(student.structuredAddress
+      ? { structuredAddress: student.structuredAddress }
+      : {}),
+    email: student.email,
+    phoneNumber: student.phoneNumber,
+    ...(student.photoDataUrl ? { photoDataUrl: student.photoDataUrl } : {}),
+    ...(student.learningMode ? { learningMode: student.learningMode } : {}),
+    ...(student.monthlyFee ? { monthlyFee: student.monthlyFee } : {}),
+    ...(student.transferProofDataUrl
+      ? { transferProofDataUrl: student.transferProofDataUrl }
+      : {}),
+    ...(student.transferUploadedAt
+      ? { transferUploadedAt: student.transferUploadedAt }
+      : {}),
+    ...(student.subscriptionStartDate
+      ? { subscriptionStartDate: student.subscriptionStartDate }
+      : {}),
+    ...(student.subscriptionExpiresAt
+      ? { subscriptionExpiresAt: student.subscriptionExpiresAt }
+      : {}),
+    ...(student.agreedToTerms !== undefined
+      ? { agreedToTerms: student.agreedToTerms }
+      : {}),
+    ...(student.agreedMonthlyFee !== undefined
+      ? { agreedMonthlyFee: student.agreedMonthlyFee }
+      : {}),
+    submittedAt: student.createdAt || new Date().toISOString(),
+    verificationStatus: 'verified',
+    verifiedAt: new Date().toISOString(),
+  };
+}
+
 export function computeDraftChanges(
   seatMap: SeatMapByBatch,
   students: StudentRecord[]
 ): BatchSeatDraftCommit {
   const studentMoves: BatchSeatDraftCommit['studentMoves'] = [];
   const applicantPlacements: BatchSeatDraftCommit['applicantPlacements'] = [];
+  const studentUnseats: string[] = [];
   const originalById = new Map(students.map((s) => [s.id, s]));
+  const seatedStudentIds = new Set<string>();
 
   for (let b = 1; b <= 9; b++) {
     const batchNum = b as BatchNumber;
@@ -92,6 +156,7 @@ export function computeDraftChanges(
       if (!occ) continue;
       const pcNumber = Number(pcStr);
       if (occ.kind === 'student') {
+        seatedStudentIds.add(occ.id);
         const orig = originalById.get(occ.id);
         if (orig && (orig.batch !== batchNum || orig.pcNumber !== pcNumber)) {
           studentMoves.push({
@@ -111,7 +176,13 @@ export function computeDraftChanges(
     }
   }
 
-  return { studentMoves, applicantPlacements };
+  for (const stu of students) {
+    if (stu.batch >= 1 && stu.batch <= 9 && !seatedStudentIds.has(stu.id)) {
+      studentUnseats.push(stu.id);
+    }
+  }
+
+  return { studentMoves, applicantPlacements, studentUnseats };
 }
 
 export function computeAgeFromBirthDate(birthDate?: string): number | null {

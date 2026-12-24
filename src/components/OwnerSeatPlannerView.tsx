@@ -22,6 +22,7 @@ import {
   listAssignedApplicantIds,
   SeatMapByBatch,
   SeatOccupant,
+  studentToSeatOccupant,
 } from '../utils/seatPlanner';
 
 interface OwnerSeatPlannerViewProps {
@@ -34,6 +35,7 @@ const FLOORPLAN_BATCHES: BatchNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 type DragPayload =
   | { source: 'pool'; applicantId: string }
+  | { source: 'unseated-student'; studentId: string }
   | { source: 'seat'; batch: BatchNumber; pc: number };
 
 export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
@@ -50,6 +52,7 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
     null
   );
   const [hoverPc, setHoverPc] = useState<number | null>(null);
+  const [hoverPool, setHoverPool] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const draftChanges = useMemo(
@@ -58,7 +61,8 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
   );
   const hasUnsavedChanges =
     draftChanges.studentMoves.length > 0 ||
-    draftChanges.applicantPlacements.length > 0;
+    draftChanges.applicantPlacements.length > 0 ||
+    draftChanges.studentUnseats.length > 0;
 
   // Keep floorplan synchronized with Firestore when there are no unsaved local drafts
   useEffect(() => {
@@ -97,6 +101,20 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
       );
     });
   }, [applicants, applicantQuery]);
+
+  const unseatedStudentsList = useMemo(() => {
+    const unseatedSet = new Set(draftChanges.studentUnseats);
+    const q = applicantQuery.trim().toLowerCase();
+    return students.filter((stu) => {
+      if (!unseatedSet.has(stu.id)) return false;
+      if (!q) return true;
+      return (
+        stu.name.toLowerCase().includes(q) ||
+        (stu.studentCode ?? '').toLowerCase().includes(q) ||
+        stu.schoolOrigin.toLowerCase().includes(q)
+      );
+    });
+  }, [students, draftChanges.studentUnseats, applicantQuery]);
 
   const unplacedApplicants = useMemo(
     () => applicants.filter((app) => !assignedApplicantIds.has(app.id)),
@@ -152,6 +170,27 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
         return next;
       }
 
+      if (payload.source === 'unseated-student') {
+        const stu = students.find((s) => s.id === payload.studentId);
+        if (!stu) return prev;
+        const occupant = studentToSeatOccupant(stu);
+        const existingTarget = next[selectedBatch][targetPc];
+        if (existingTarget?.kind === 'student') {
+          const freePc = LAB_FLOORPLAN_PCS.find(
+            (pc) => pc !== targetPc && !next[selectedBatch][pc]
+          );
+          if (!freePc) {
+            setStatusNotice(
+              `Batch ${selectedBatch} has no free seat to move ${existingTarget.name}. Drag ${existingTarget.name} first or pick another batch.`
+            );
+            return prev;
+          }
+          next[selectedBatch][freePc] = existingTarget;
+        }
+        next[selectedBatch][targetPc] = occupant;
+        return next;
+      }
+
       // Source is an existing seat (same batch or cross-batch): move or swap cleanly!
       const sourceOcc = next[payload.batch]?.[payload.pc];
       if (!sourceOcc) return prev;
@@ -172,14 +211,26 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
     setHoverPc(null);
   };
 
-  const handleRemoveDraftApplicant = (pc: number) => {
+  const handleUnseatOccupant = (pc: number, batchNum: BatchNumber = selectedBatch) => {
     setSeatMap((prev) => {
-      const target = prev[selectedBatch]?.[pc];
-      if (!target || target.kind !== 'applicant') return prev;
-      const nextBatch = { ...(prev[selectedBatch] ?? {}) };
+      const target = prev[batchNum]?.[pc];
+      if (!target) return prev;
+      const nextBatch = { ...(prev[batchNum] ?? {}) };
       delete nextBatch[pc];
-      return { ...prev, [selectedBatch]: nextBatch };
+      return { ...prev, [batchNum]: nextBatch };
     });
+    setSelectedDragItem(null);
+  };
+
+  const handleDropToPool = (payload: DragPayload) => {
+    if (payload.source === 'seat') {
+      handleUnseatOccupant(payload.pc, payload.batch);
+      setStatusNotice(
+        'Removed from seat and returned to New Applicants (click Save Permanently to apply).'
+      );
+    }
+    setSelectedDragItem(null);
+    setHoverPool(false);
   };
 
   const handleAutoFillBatch = () => {
@@ -217,7 +268,7 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
     onCommitSeatPlan(draftChanges);
     setSelectedDragItem(null);
     setStatusNotice(
-      `Saved permanently: ${draftChanges.applicantPlacements.length} new placement(s) and ${draftChanges.studentMoves.length} seat update(s).`
+      `Saved permanently: ${draftChanges.applicantPlacements.length} new placement(s), ${draftChanges.studentMoves.length} seat update(s), ${draftChanges.studentUnseats.length} returned to New Applicants.`
     );
   };
 
@@ -329,16 +380,16 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
                 Moved
               </span>
             )}
-            {isDraftNew && (
+            {occupant && (
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  handleRemoveDraftApplicant(pc);
+                  handleUnseatOccupant(pc);
                 }}
-                title="Remove from seat back to Applicant List"
+                title="Remove from seat & return to New Applicants"
                 aria-label={`Remove ${occupant.name} from PC ${pc}`}
-                className="w-5 h-5 rounded-md bg-white/80 dark:bg-black/30 hover:bg-rose-500 hover:text-white text-slate-500 inline-flex items-center justify-center cursor-pointer"
+                className="w-5 h-5 rounded-md bg-white/85 dark:bg-black/40 hover:bg-rose-500 hover:text-white text-slate-600 dark:text-slate-300 inline-flex items-center justify-center cursor-pointer"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -401,7 +452,8 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
           {hasUnsavedChanges && (
             <span className="px-3 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/50 border border-amber-300/70 dark:border-amber-500/35 text-xs font-bold text-amber-800 dark:text-amber-300">
               Unsaved: {draftChanges.applicantPlacements.length} new ·{' '}
-              {draftChanges.studentMoves.length} moved
+              {draftChanges.studentMoves.length} moved ·{' '}
+              {draftChanges.studentUnseats.length} unseated
             </span>
           )}
           <button
@@ -512,13 +564,43 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
 
       {/* Main Split Workspace: Registered Applicants Pool + Room Floorplan */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        {/* Left: Registered Applicants Waiting to be Seated */}
-        <aside className="xl:col-span-4 bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200 dark:border-white/10 p-4 space-y-3.5">
+        {/* Left: Registered Applicants Waiting to be Seated (Also drop zone to unseat students) */}
+        <aside
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            if (!hoverPool) setHoverPool(true);
+          }}
+          onDragLeave={() => {
+            if (hoverPool) setHoverPool(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setHoverPool(false);
+            try {
+              const raw = e.dataTransfer.getData('application/json');
+              if (raw) {
+                handleDropToPool(JSON.parse(raw) as DragPayload);
+                return;
+              }
+            } catch {
+              // ignore
+            }
+            if (selectedDragItem) {
+              handleDropToPool(selectedDragItem);
+            }
+          }}
+          className={`xl:col-span-4 bg-white dark:bg-[#1E1F20] rounded-2xl border p-4 space-y-3.5 transition-all ${
+            hoverPool
+              ? 'border-amber-400 ring-2 ring-amber-400/40'
+              : 'border-slate-200 dark:border-white/10'
+          }`}
+        >
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <UserPlus className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C]" />
               <span>
-                New Applicants ({applicants.length})
+                New Applicants ({applicants.length + unseatedStudentsList.length})
               </span>
             </h2>
             {placedSeatByApplicantId.size > 0 && (
@@ -540,12 +622,85 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
           </div>
 
           <div className="space-y-2 max-h-[540px] overflow-y-auto pr-1">
-            {filteredApplicants.length === 0 ? (
+            {filteredApplicants.length === 0 && unseatedStudentsList.length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-400 dark:text-neutral-500 border border-dashed border-slate-200 dark:border-white/10 rounded-xl">
                 No new applicants waiting in Registrations.
               </div>
             ) : (
-              filteredApplicants.map((app) => {
+              <>
+                {unseatedStudentsList.map((stu) => {
+                  const isSelected =
+                    selectedDragItem?.source === 'unseated-student' &&
+                    selectedDragItem.studentId === stu.id;
+                  const age = computeAgeFromBirthDate(stu.birthDate);
+                  return (
+                    <div
+                      key={`unseated-${stu.id}`}
+                      draggable
+                      onDragStart={(e) => {
+                        const payload: DragPayload = {
+                          source: 'unseated-student',
+                          studentId: stu.id,
+                        };
+                        e.dataTransfer.setData(
+                          'application/json',
+                          JSON.stringify(payload)
+                        );
+                        e.dataTransfer.effectAllowed = 'move';
+                        setSelectedDragItem(payload);
+                      }}
+                      onClick={() =>
+                        setSelectedDragItem(
+                          isSelected
+                            ? null
+                            : { source: 'unseated-student', studentId: stu.id }
+                        )
+                      }
+                      className={`p-3 rounded-xl border flex items-center gap-3 transition-all cursor-grab active:cursor-grabbing ${
+                        isSelected
+                          ? 'border-[#C81E1E] dark:border-[#E5B94C] bg-amber-50 dark:bg-amber-500/15 ring-2 ring-[#C81E1E]/25 dark:ring-[#E5B94C]/35'
+                          : 'border-amber-400 dark:border-amber-500/60 bg-amber-50/70 dark:bg-amber-950/30'
+                      }`}
+                    >
+                      <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
+                      {stu.photoDataUrl ? (
+                        <img
+                          src={stu.photoDataUrl}
+                          alt={stu.name}
+                          className="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-white/15 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-9 h-9 rounded-lg bg-[#0E2240] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                          {stu.name.slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {stu.name}
+                          </p>
+                          {age !== null && (
+                            <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/50 text-[10px] font-mono font-bold text-amber-800 dark:text-amber-300 shrink-0">
+                              Age {age}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
+                          {stu.schoolOrigin}
+                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-mono text-amber-600 dark:text-[#E5B94C]">
+                            {stu.studentCode}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-amber-600 text-white text-[9px] font-bold">
+                            Returning to New Applicants (Draft)
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {filteredApplicants.map((app) => {
                 const isSelected =
                   selectedDragItem?.source === 'pool' &&
                   selectedDragItem.applicantId === app.id;
@@ -623,7 +778,8 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
                     </div>
                   </div>
                 );
-              })
+              })}
+              </>
             )}
           </div>
         </aside>

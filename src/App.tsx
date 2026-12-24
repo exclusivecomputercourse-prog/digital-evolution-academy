@@ -170,7 +170,10 @@ import {
   JANUARY_2027_START_ISO,
   SUBSCRIPTION_DAYS,
 } from './utils/subscription';
-import { BatchSeatDraftCommit } from './utils/seatPlanner';
+import {
+  BatchSeatDraftCommit,
+  studentToApplicantRecord,
+} from './utils/seatPlanner';
 import {
   advanceScreenTimeTick,
   clearScreenTimeLockByMentor,
@@ -1214,6 +1217,20 @@ export default function App() {
         pcNumber: place.pcNumber,
         initialLevel: place.initialLevel,
       });
+    }
+    // Any seated student removed/unseated via Seat Planner is returned to New Applicants (not permanently lost!)
+    for (const unseatedId of commit.studentUnseats) {
+      const targetStudent = studentsRef.current.find((s) => s.id === unseatedId);
+      if (!targetStudent) continue;
+      const restoredApplicant = studentToApplicantRecord(targetStudent);
+      applicantsRef.current = [restoredApplicant, ...applicantsRef.current];
+      setApplicants((prev) => [restoredApplicant, ...prev]);
+      void upsertApplicantInCloud(restoredApplicant).catch(() => {
+        setCloudSyncWarning(
+          'Gagal mengembalikan siswa ke daftar Pendaftar Baru di Cloud Firestore.'
+        );
+      });
+      handleDeleteStudent(targetStudent.id);
     }
   };
 

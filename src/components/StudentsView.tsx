@@ -1056,7 +1056,15 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 
                             <button
                               type="button"
-                              onClick={() => onDeleteStudent(student.id)}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `Delete ${student.name} permanently? (To move this student back to New Applicants without deleting, use Seat Planner instead.)`
+                                  )
+                                ) {
+                                  onDeleteStudent(student.id);
+                                }
+                              }}
                               aria-label={`Delete ${student.name}`}
                               title="Delete student"
                               className="w-9 h-9 rounded-xl border border-slate-200/80 dark:border-white/[0.08] text-slate-400 hover:text-[#C81E1E] dark:hover:text-[#EF5350] hover:bg-red-50/70 dark:hover:bg-red-950/25 flex items-center justify-center transition-colors cursor-pointer"
