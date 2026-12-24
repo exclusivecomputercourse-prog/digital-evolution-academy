@@ -139,9 +139,71 @@ export function studentToApplicantRecord(student: StudentRecord): ApplicantRecor
   };
 }
 
+export function reconcileSeatMapWithData(
+  prevMap: SeatMapByBatch,
+  students: StudentRecord[],
+  applicants: ApplicantRecord[],
+  explicitUnseatedIds: ReadonlySet<string> = new Set()
+): SeatMapByBatch {
+  const next: SeatMapByBatch = {};
+  for (let b = 1; b <= 9; b++) {
+    next[b] = {};
+  }
+
+  const applicantById = new Map(applicants.map((a) => [a.id, a]));
+  const studentById = new Map(students.map((s) => [s.id, s]));
+  const alreadySeatedStudents = new Set<string>();
+
+  // 1. Preserve valid draft entries & moved students still active in props
+  for (let b = 1; b <= 9; b++) {
+    const seats = prevMap[b] ?? {};
+    for (const [pcStr, occ] of Object.entries(seats)) {
+      if (!occ) continue;
+      const pc = Number(pcStr);
+      if (occ.kind === 'student') {
+        const liveStudent = studentById.get(occ.id);
+        if (liveStudent && !explicitUnseatedIds.has(occ.id)) {
+          next[b][pc] = {
+            ...studentToSeatOccupant(liveStudent),
+          };
+          alreadySeatedStudents.add(occ.id);
+        }
+      } else {
+        const liveApp = applicantById.get(occ.id);
+        if (liveApp) {
+          next[b][pc] = applicantToSeatOccupant(liveApp);
+        }
+      }
+    }
+  }
+
+  // 2. Place any newly added/enrolled students whose ID is not yet in seatMap (and not explicitly unseated)
+  for (const stu of students) {
+    if (
+      stu.batch >= 1 &&
+      stu.batch <= 9 &&
+      !alreadySeatedStudents.has(stu.id) &&
+      !explicitUnseatedIds.has(stu.id)
+    ) {
+      let targetPc = stu.pcNumber;
+      if (next[stu.batch][targetPc]) {
+        const free = LAB_FLOORPLAN_PCS.find((pc) => !next[stu.batch][pc]);
+        if (free) targetPc = free;
+      }
+      if (!next[stu.batch][targetPc]) {
+        next[stu.batch][targetPc] = studentToSeatOccupant(stu);
+        alreadySeatedStudents.add(stu.id);
+      }
+    }
+  }
+
+  return next;
+}
+
 export function computeDraftChanges(
   seatMap: SeatMapByBatch,
-  students: StudentRecord[]
+  students: StudentRecord[],
+  explicitUnseatedIds?: ReadonlySet<string>
 ): BatchSeatDraftCommit {
   const studentMoves: BatchSeatDraftCommit['studentMoves'] = [];
   const applicantPlacements: BatchSeatDraftCommit['applicantPlacements'] = [];
@@ -176,9 +238,18 @@ export function computeDraftChanges(
     }
   }
 
-  for (const stu of students) {
-    if (stu.batch >= 1 && stu.batch <= 9 && !seatedStudentIds.has(stu.id)) {
-      studentUnseats.push(stu.id);
+  if (explicitUnseatedIds) {
+    for (const unseatedId of explicitUnseatedIds) {
+      const stu = originalById.get(unseatedId);
+      if (stu && stu.batch >= 1 && stu.batch <= 9 && !seatedStudentIds.has(unseatedId)) {
+        studentUnseats.push(unseatedId);
+      }
+    }
+  } else {
+    for (const stu of students) {
+      if (stu.batch >= 1 && stu.batch <= 9 && !seatedStudentIds.has(stu.id)) {
+        studentUnseats.push(stu.id);
+      }
     }
   }
 

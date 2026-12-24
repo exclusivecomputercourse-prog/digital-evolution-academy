@@ -254,6 +254,7 @@ import {
   applicantToSeatOccupant,
   buildInitialSeatMap,
   computeDraftChanges,
+  reconcileSeatMapWithData,
   studentToApplicantRecord,
 } from '../src/utils/seatPlanner';
 import { findBlockedApplicantName } from '../src/utils/registrationGuards';
@@ -1658,6 +1659,27 @@ function testOwnerSubscriptionAndRankLevel() {
   assert.equal(restoredApplicant.name, 'Rafa Batch 2');
   assert.equal(restoredApplicant.studentCode, b2Stu.studentCode);
   assert.equal(restoredApplicant.verificationStatus, 'verified');
+
+  // Reconcile after permanent Save: promoted applicant becomes Student on PC 9 without lingering DRAFT or false Unseat
+  const promotedStudent: StudentRecord = {
+    ...makeSyntheticStudent({}),
+    id: 'seat-b1-p9-new',
+    studentCode: 'IDS-2027-099',
+    name: 'New Applicant 9',
+    batch: 1,
+    pcNumber: 9,
+  };
+  const reconciled = reconcileSeatMapWithData(
+    seatMap,
+    [b1Stu, b2Stu, promotedStudent],
+    [],
+    new Set()
+  );
+  assert.equal(reconciled[1][9]?.kind, 'student');
+  assert.equal(reconciled[1][9]?.id, 'seat-b1-p9-new');
+  const postSaveDiff = computeDraftChanges(reconciled, [b1Stu, b2Stu, promotedStudent], new Set());
+  assert.equal(postSaveDiff.applicantPlacements.length, 0);
+  assert.equal(postSaveDiff.studentUnseats.length, 0);
 
   const seatHtml = renderToStaticMarkup(
     React.createElement(OwnerSeatPlannerView, {

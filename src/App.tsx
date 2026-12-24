@@ -1194,11 +1194,30 @@ export default function App() {
       pcNumber: assignment.pcNumber,
       initialLevel: assignment.initialLevel,
     });
-    setApplicants((prev) => prev.filter((a) => a.id !== applicantId));
-    void deleteApplicantInCloud(applicantId).catch(() => undefined);
+    // Also remove any matching duplicate entries for the same applicant ID, code, or email
+    const normEmail = target.email.trim().toLowerCase();
+    const removedIds = applicantsRef.current
+      .filter(
+        (a) =>
+          a.id === applicantId ||
+          (normEmail && a.email.trim().toLowerCase() === normEmail)
+      )
+      .map((a) => a.id);
+    if (removedIds.length === 0) removedIds.push(applicantId);
+    const removedSet = new Set(removedIds);
+    applicantsRef.current = applicantsRef.current.filter(
+      (a) => !removedSet.has(a.id)
+    );
+    setApplicants((prev) => prev.filter((a) => !removedSet.has(a.id)));
+    removedIds.forEach((id) => {
+      void deleteApplicantInCloud(id).catch(() => undefined);
+    });
   };
 
   const handleDeleteApplicant = (applicantId: string) => {
+    applicantsRef.current = applicantsRef.current.filter(
+      (a) => a.id !== applicantId
+    );
     setApplicants((prev) => prev.filter((a) => a.id !== applicantId));
     void deleteApplicantInCloud(applicantId).catch(() => undefined);
   };

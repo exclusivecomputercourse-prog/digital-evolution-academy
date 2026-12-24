@@ -20,6 +20,7 @@ import {
   computeDraftChanges,
   LAB_FLOORPLAN_PCS,
   listAssignedApplicantIds,
+  reconcileSeatMapWithData,
   SeatMapByBatch,
   SeatOccupant,
   studentToSeatOccupant,
@@ -47,6 +48,9 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
   const [seatMap, setSeatMap] = useState<SeatMapByBatch>(() =>
     buildInitialSeatMap(students)
   );
+  const [explicitUnseatedIds, setExplicitUnseatedIds] = useState<Set<string>>(
+    () => new Set()
+  );
   const [applicantQuery, setApplicantQuery] = useState('');
   const [selectedDragItem, setSelectedDragItem] = useState<DragPayload | null>(
     null
@@ -56,20 +60,20 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const draftChanges = useMemo(
-    () => computeDraftChanges(seatMap, students),
-    [seatMap, students]
+    () => computeDraftChanges(seatMap, students, explicitUnseatedIds),
+    [seatMap, students, explicitUnseatedIds]
   );
   const hasUnsavedChanges =
     draftChanges.studentMoves.length > 0 ||
     draftChanges.applicantPlacements.length > 0 ||
     draftChanges.studentUnseats.length > 0;
 
-  // Keep floorplan synchronized with Firestore when there are no unsaved local drafts
+  // Keep floorplan synchronized with Firestore: promote newly assigned students, clear committed drafts
   useEffect(() => {
-    if (!hasUnsavedChanges) {
-      setSeatMap(buildInitialSeatMap(students));
-    }
-  }, [students, hasUnsavedChanges]);
+    setSeatMap((prev) =>
+      reconcileSeatMapWithData(prev, students, applicants, explicitUnseatedIds)
+    );
+  }, [students, applicants, explicitUnseatedIds]);
 
   const assignedApplicantIds = useMemo(
     () => listAssignedApplicantIds(seatMap),
@@ -173,6 +177,11 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
       if (payload.source === 'unseated-student') {
         const stu = students.find((s) => s.id === payload.studentId);
         if (!stu) return prev;
+        setExplicitUnseatedIds((prevSet) => {
+          const nextSet = new Set(prevSet);
+          nextSet.delete(stu.id);
+          return nextSet;
+        });
         const occupant = studentToSeatOccupant(stu);
         const existingTarget = next[selectedBatch][targetPc];
         if (existingTarget?.kind === 'student') {
@@ -212,9 +221,18 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
   };
 
   const handleUnseatOccupant = (pc: number, batchNum: BatchNumber = selectedBatch) => {
+    const target = seatMap[batchNum]?.[pc];
+    if (!target) return;
+    if (target.kind === 'student') {
+      setExplicitUnseatedIds((prev) => {
+        const next = new Set(prev);
+        next.add(target.id);
+        return next;
+      });
+    }
     setSeatMap((prev) => {
-      const target = prev[batchNum]?.[pc];
-      if (!target) return prev;
+      const curr = prev[batchNum]?.[pc];
+      if (!curr) return prev;
       const nextBatch = { ...(prev[batchNum] ?? {}) };
       delete nextBatch[pc];
       return { ...prev, [batchNum]: nextBatch };
@@ -258,6 +276,7 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
   };
 
   const handleResetDraft = () => {
+    setExplicitUnseatedIds(new Set());
     setSeatMap(buildInitialSeatMap(students));
     setSelectedDragItem(null);
     setStatusNotice('Draft changes cleared. Restored to saved seating.');
@@ -265,11 +284,11 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
 
   const handleSavePermanently = () => {
     if (!hasUnsavedChanges) return;
+    const summaryMsg = `Saved permanently: ${draftChanges.applicantPlacements.length} new placement(s), ${draftChanges.studentMoves.length} seat update(s), ${draftChanges.studentUnseats.length} returned to New Applicants.`;
+    setExplicitUnseatedIds(new Set());
     onCommitSeatPlan(draftChanges);
     setSelectedDragItem(null);
-    setStatusNotice(
-      `Saved permanently: ${draftChanges.applicantPlacements.length} new placement(s), ${draftChanges.studentMoves.length} seat update(s), ${draftChanges.studentUnseats.length} returned to New Applicants.`
-    );
+    setStatusNotice(summaryMsg);
   };
 
   const renderSeatTile = (
