@@ -14,6 +14,10 @@ import {
 } from './utils/appRoute';
 import { mergeQuizAttempt } from './utils/quizHistory';
 import { sanitizePracticeTextForLogs } from './utils/projectEvidence';
+import {
+  BlockedApplicantRegistrationError,
+  findBlockedApplicantName,
+} from './utils/registrationGuards';
 
 const ApplicantsView = lazy(() =>
   import('./components/ApplicantsView').then((m) => ({
@@ -1063,6 +1067,14 @@ export default function App() {
   const handleSubmitApplicant = async (
     input: NewStudentInput
   ): Promise<ApplicantRecord> => {
+    const blockedCheck = findBlockedApplicantName(
+      input.name,
+      studentsRef.current
+    );
+    if (blockedCheck.blocked) {
+      throw new BlockedApplicantRegistrationError(blockedCheck.reason);
+    }
+
     const resolvedCode =
       input.studentCode?.trim() || (await resolveNextStudentCodeFromCloud());
     const { isFull: isWaitlist } = getRegistrationQuotaStats(

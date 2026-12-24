@@ -27,6 +27,7 @@ import { PassfotoPicker } from './PassfotoPicker';
 import { normalizePhoneNumber } from '../utils/phone';
 import { compressTransferProof } from '../utils/imageUtils';
 import { addDaysIso, SUBSCRIPTION_DAYS } from '../utils/subscription';
+import { findBlockedApplicantName } from '../utils/registrationGuards';
 
 const ONBOARDING_BATCHES: BatchNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -203,6 +204,14 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
       setFormError('Nama lengkap wajib diisi.');
       return;
     }
+    const blockedNameCheck = findBlockedApplicantName(name, students);
+    if (hideBatchAndPc && blockedNameCheck.blocked) {
+      setFormError(
+        blockedNameCheck.reason ??
+          'Nama siswa ini diblokir untuk pendaftaran baru.'
+      );
+      return;
+    }
     if (!birthPlace.trim() || !birthDate) {
       setFormError('Tempat dan tanggal lahir wajib diisi.');
       return;
@@ -327,6 +336,12 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
         pcNumber,
         initialLevel: 0,
       });
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : 'Pendaftaran tidak dapat diproses. Periksa kembali data Anda.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -634,10 +649,23 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
               required
               autoFocus
               value={name}
-              onChange={(e) => setName(e.target.value.toUpperCase())}
+              onChange={(e) => {
+                setName(e.target.value.toUpperCase());
+                if (formError) setFormError(null);
+              }}
               placeholder="CONTOH: RAFA PRATAMA"
               className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm uppercase text-[#1E293B] dark:text-[#E3E3E3] placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
             />
+            {hideBatchAndPc &&
+              name.trim().length > 0 &&
+              findBlockedApplicantName(name, students).blocked && (
+                <p
+                  role="alert"
+                  className="mt-1.5 text-xs font-semibold text-[#B91C1C] dark:text-[#FCA5A5]"
+                >
+                  {findBlockedApplicantName(name, students).reason}
+                </p>
+              )}
           </div>
 
           {/* Tempat & Tanggal Lahir */}

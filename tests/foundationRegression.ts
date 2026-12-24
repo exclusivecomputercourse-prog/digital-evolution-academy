@@ -248,6 +248,7 @@ import {
   buildInitialSeatMap,
   computeDraftChanges,
 } from '../src/utils/seatPlanner';
+import { findBlockedApplicantName } from '../src/utils/registrationGuards';
 
 const EXPECTED_L0_L3_COUNTS: Record<number, number> = { 0: 4, 1: 10, 2: 15, 3: 14 };
 
@@ -1669,6 +1670,16 @@ function testOwnerSubscriptionAndRankLevel() {
   for (let pc = 1; pc <= 9; pc++) {
     assert.ok(seatHtml.includes(`PC ${pc}`), `Missing PC ${pc} on floorplan`);
   }
+
+  // Registration block: Ginnanafsi / Ginannafsi and Fitri cannot re-register as new applicants
+  assert.equal(findBlockedApplicantName('Ginnanafsi').blocked, true);
+  assert.equal(findBlockedApplicantName('GINANNAFSI').blocked, true);
+  assert.equal(findBlockedApplicantName('ginanafsi').blocked, true);
+  assert.equal(findBlockedApplicantName('Fitri').blocked, true);
+  assert.equal(findBlockedApplicantName('FITRI').blocked, true);
+  assert.equal(findBlockedApplicantName('Fitri A.').blocked, true);
+  assert.equal(findBlockedApplicantName('Fitriani').blocked, false);
+  assert.equal(findBlockedApplicantName('Rafa Pratama').blocked, false);
 }
 
 async function runAllFoundationTests() {
