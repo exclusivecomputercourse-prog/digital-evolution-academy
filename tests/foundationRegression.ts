@@ -217,7 +217,14 @@ import { L0P3ThinkingModal } from '../src/components/L0P3ThinkingModal';
 import { L0P4AlgorithmModal } from '../src/components/L0P4AlgorithmModal';
 import { Level3FormatModal } from '../src/components/Level3FormatModal';
 import { LEVEL_QUIZZES, QUIZ_PASSING_SCORE } from '../src/data/quizData';
-import { CURRICULUM_LEVELS, MAX_LEVEL, PASSING_SCORE_THRESHOLD } from '../src/data/mockData';
+import {
+  CURRICULUM_LEVELS,
+  MAX_LAB_PC,
+  MAX_LEVEL,
+  ONLINE_BATCH_NUMBER,
+  PASSING_SCORE_THRESHOLD,
+  SUNDAY_SCHEDULE,
+} from '../src/data/mockData';
 import { isTypingScoredLevel } from '../src/data/typingData';
 import {
   Level3LightVirtualLab,
@@ -1680,6 +1687,14 @@ function testOwnerSubscriptionAndRankLevel() {
   assert.equal(findBlockedApplicantName('Fitri A.').blocked, true);
   assert.equal(findBlockedApplicantName('Fitriani').blocked, false);
   assert.equal(findBlockedApplicantName('Rafa Pratama').blocked, false);
+
+  // Web lab workstation count standardized to 9 PCs (PC-01 .. PC-09)
+  assert.equal(MAX_LAB_PC, 9);
+  for (const slot of SUNDAY_SCHEDULE) {
+    if (!slot.batches.includes(ONLINE_BATCH_NUMBER)) {
+      assert.equal(slot.maxPc, 9, `Slot ${slot.id} must have 9 PC capacity`);
+    }
+  }
 }
 
 async function runAllFoundationTests() {
