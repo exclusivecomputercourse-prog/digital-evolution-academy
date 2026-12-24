@@ -526,6 +526,8 @@ export interface StudentRecord {
   subscriptionExpiresAt?: string;
   subscriptionDeactivated?: boolean;
   subscriptionDeactivatedAt?: string;
+  subscriptionGraduated?: boolean;
+  subscriptionGraduatedAt?: string;
   agreedToTerms?: boolean;
   agreedMonthlyFee?: boolean;
   createdAt: string;
@@ -569,6 +571,8 @@ export interface ApplicantRecord {
   subscriptionExpiresAt?: string;
   subscriptionDeactivated?: boolean;
   subscriptionDeactivatedAt?: string;
+  subscriptionGraduated?: boolean;
+  subscriptionGraduatedAt?: string;
   agreedToTerms?: boolean;
   agreedMonthlyFee?: boolean;
   isWaitlist?: boolean;
@@ -600,6 +604,8 @@ export interface NewStudentInput {
   subscriptionExpiresAt?: string;
   subscriptionDeactivated?: boolean;
   subscriptionDeactivatedAt?: string;
+  subscriptionGraduated?: boolean;
+  subscriptionGraduatedAt?: string;
   agreedToTerms?: boolean;
   agreedMonthlyFee?: boolean;
   isWaitlist?: boolean;

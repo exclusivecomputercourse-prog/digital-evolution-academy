@@ -1220,6 +1220,17 @@ export default function App() {
     }));
   };
 
+  const handleGraduateStudentSubscription = (studentId: string) => {
+    const nowIso = new Date().toISOString();
+    updateStudentAndSync(studentId, (s) => ({
+      ...s,
+      subscriptionGraduated: true,
+      subscriptionGraduatedAt: nowIso,
+      subscriptionDeactivated: false,
+      subscriptionDeactivatedAt: undefined,
+    }));
+  };
+
   const handleChangeStudentSubscriptionType = (
     studentId: string,
     nextType: 'regular' | 'free' | 'voucher'
@@ -2326,6 +2337,7 @@ export default function App() {
                     applicants={applicants}
                     onDeactivateSubscription={handleDeactivateStudentSubscription}
                     onActivateSubscription={handleActivateJan2027Subscription}
+                    onGraduateSubscription={handleGraduateStudentSubscription}
                     onChangeSubscriptionType={handleChangeStudentSubscriptionType}
                     onOpenRegistrations={() => setActiveLabMenu('applicants')}
                   />

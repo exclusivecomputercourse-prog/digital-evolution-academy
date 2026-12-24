@@ -1492,12 +1492,28 @@ function testOwnerSubscriptionAndRankLevel() {
   assert.equal(voucherRow.validityLabel, JANUARY_2027_VALIDITY_LABEL);
   assert.equal(voucherRow.isPaid, true);
 
+  const stuGraduated: StudentRecord = {
+    ...makeSyntheticStudent({}),
+    id: 'sub-graduated-1',
+    name: 'Graduated Student',
+    batch: 5,
+    subscriptionGraduated: true,
+    subscriptionGraduatedAt: '2026-12-24T13:00:00.000Z',
+  };
+  const gradRow = resolveOwnerSubscriptionSummary(stuGraduated, nowMs);
+  assert.equal(gradRow.isGraduated, true);
+  assert.equal(gradRow.validityLabel, 'Graduated');
+  assert.equal(gradRow.pendingPaymentLabel, 'None (Graduated)');
+  assert.equal(gradRow.isPaid, true);
+  assert.equal(evaluateStudentSubscription(stuGraduated, nowMs).kind, 'exempt');
+
   const subHtml = renderToStaticMarkup(
     React.createElement(OwnerSubscriptionView, {
-      students: [baseStuPaid, stuUnpaid, stuDeactivated, stuBatch1Free, stuVoucher],
+      students: [baseStuPaid, stuUnpaid, stuDeactivated, stuBatch1Free, stuVoucher, stuGraduated],
       applicants: [],
       onDeactivateSubscription: () => { },
       onActivateSubscription: () => { },
+      onGraduateSubscription: () => { },
       onChangeSubscriptionType: () => { },
     })
   );
@@ -1516,6 +1532,7 @@ function testOwnerSubscriptionAndRankLevel() {
   assert.ok(subHtml.includes('Unpaid'));
   assert.ok(subHtml.includes('Deactivate'));
   assert.ok(subHtml.includes('Deactivated'));
+  assert.ok(subHtml.includes('Graduated'));
 
   // Rank Level: fastest average completion time sorted at the top
   const fastStudent: StudentRecord = {

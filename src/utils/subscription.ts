@@ -41,6 +41,7 @@ export interface OwnerSubscriptionRowSummary {
   hasTransferProof: boolean;
   transferProofDataUrl?: string;
   isDeactivated: boolean;
+  isGraduated: boolean;
   isPaid: boolean;
   isActivePeriod: boolean;
   validityLabel: string;
@@ -120,6 +121,8 @@ export function evaluateStudentSubscription(
     | 'subscriptionStartDate'
     | 'subscriptionExpiresAt'
     | 'subscriptionDeactivated'
+    | 'graduated'
+    | 'subscriptionGraduated'
     | 'createdAt'
   > | null | undefined,
   nowMs = Date.now()
@@ -135,8 +138,9 @@ export function evaluateStudentSubscription(
   }
 
   const subType = resolveStudentSubscriptionType(student);
+  const isGraduated = Boolean(student.graduated || student.subscriptionGraduated);
   const monthlyFee =
-    subType === 'free'
+    subType === 'free' || isGraduated
       ? 0
       : student.monthlyFee ?? (student.learningMode === 'online' ? 50000 : 100000);
 
@@ -152,7 +156,7 @@ export function evaluateStudentSubscription(
     };
   }
 
-  if (subType === 'free') {
+  if (subType === 'free' || isGraduated) {
     return {
       kind: 'exempt',
       isEnforced: false,
@@ -243,8 +247,9 @@ export function resolveOwnerSubscriptionSummary(
   const subscriptionTypeLabel = formatSubscriptionTypeLabel(subscriptionType);
   const hasTransferProof = Boolean(student.transferProofDataUrl?.trim());
   const isDeactivated = Boolean(student.subscriptionDeactivated);
+  const isGraduated = Boolean(student.graduated || student.subscriptionGraduated);
   const monthlyFee =
-    subscriptionType === 'free'
+    subscriptionType === 'free' || isGraduated
       ? 0
       : student.monthlyFee ?? (student.learningMode === 'online' ? 50000 : 100000);
   const state = evaluateStudentSubscription(student, nowMs);
@@ -260,7 +265,9 @@ export function resolveOwnerSubscriptionSummary(
     subscriptionType === 'regular' &&
     (hasTransferProof || hasExplicitValidPeriod);
 
-  const isActivePeriod = isFreeActive || isVoucherActive || isRegularActive;
+  const isActivePeriod = isGraduated
+    ? !isDeactivated
+    : isFreeActive || isVoucherActive || isRegularActive;
   const isPaid = isActivePeriod;
 
   const idCardValidUntil = formatValidUntilId(student.createdAt);
@@ -268,6 +275,8 @@ export function resolveOwnerSubscriptionSummary(
   let validityLabel = 'Not Active';
   if (isDeactivated) {
     validityLabel = 'Deactivated';
+  } else if (isGraduated) {
+    validityLabel = 'Graduated';
   } else if (subscriptionType === 'free') {
     validityLabel = `Valid Until ${idCardValidUntil}`;
   } else if (subscriptionType === 'voucher') {
@@ -293,8 +302,11 @@ export function resolveOwnerSubscriptionSummary(
   }
 
   const pendingPaymentAmount = isPaid ? 0 : monthlyFee;
-  const pendingPaymentLabel =
-    subscriptionType === 'free'
+  const pendingPaymentLabel = isGraduated
+    ? isDeactivated
+      ? 'Deactivated'
+      : 'None (Graduated)'
+    : subscriptionType === 'free'
       ? isDeactivated
         ? 'Deactivated'
         : 'None (Free Subs)'
@@ -314,6 +326,7 @@ export function resolveOwnerSubscriptionSummary(
     hasTransferProof,
     transferProofDataUrl: student.transferProofDataUrl,
     isDeactivated,
+    isGraduated,
     isPaid,
     isActivePeriod,
     validityLabel,

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   CreditCard,
   Eye,
+  GraduationCap,
   RotateCcw,
   Search,
   ShieldAlert,
@@ -20,11 +21,12 @@ interface OwnerSubscriptionViewProps {
   applicants?: ApplicantRecord[];
   onDeactivateSubscription: (studentId: string) => void;
   onActivateSubscription: (studentId: string) => void;
+  onGraduateSubscription: (studentId: string) => void;
   onChangeSubscriptionType: (studentId: string, nextType: SubscriptionType) => void;
   onOpenRegistrations?: () => void;
 }
 
-type SubscriptionFilter = 'all' | 'paid' | 'unpaid' | 'deactivated';
+type SubscriptionFilter = 'all' | 'paid' | 'unpaid' | 'deactivated' | 'graduated';
 type TypeFilter = 'all' | SubscriptionType;
 
 export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
@@ -32,6 +34,7 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
   applicants = [],
   onDeactivateSubscription,
   onActivateSubscription,
+  onGraduateSubscription,
   onChangeSubscriptionType,
   onOpenRegistrations,
 }) => {
@@ -59,12 +62,14 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
     let paid = 0;
     let unpaid = 0;
     let deactivated = 0;
+    let graduated = 0;
     for (const r of rows) {
       if (r.isPaid) paid += 1;
       else unpaid += 1;
       if (r.isDeactivated) deactivated += 1;
+      if (r.isGraduated) graduated += 1;
     }
-    return { total: rows.length, paid, unpaid, deactivated };
+    return { total: rows.length, paid, unpaid, deactivated, graduated };
   }, [rows]);
 
   const applicantsWithProof = useMemo(
@@ -78,6 +83,7 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
       if (filterMode === 'paid' && !row.isPaid) return false;
       if (filterMode === 'unpaid' && (row.isPaid || row.isDeactivated)) return false;
       if (filterMode === 'deactivated' && !row.isDeactivated) return false;
+      if (filterMode === 'graduated' && !row.isGraduated) return false;
       if (typeFilter !== 'all' && row.subscriptionType !== typeFilter) return false;
       if (!q) return true;
       return (
@@ -131,6 +137,12 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
               {counts.deactivated}
             </strong>
           </div>
+          <div className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/10 text-xs">
+            <span className="text-slate-500 dark:text-neutral-400">Graduated: </span>
+            <strong className="font-mono text-blue-600 dark:text-blue-400">
+              {counts.graduated}
+            </strong>
+          </div>
         </div>
       </div>
 
@@ -177,6 +189,7 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
               { id: 'paid', label: `Paid (${counts.paid})` },
               { id: 'unpaid', label: `Unpaid (${counts.unpaid - counts.deactivated})` },
               { id: 'deactivated', label: `Deactivated (${counts.deactivated})` },
+              { id: 'graduated', label: `Graduated (${counts.graduated})` },
             ] as { id: SubscriptionFilter; label: string }[]
           ).map((tab) => (
             <button
@@ -298,6 +311,11 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
                           <Ban className="w-3 h-3" />
                           <span>Deactivated</span>
                         </span>
+                      ) : row.isGraduated ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200/70 dark:border-blue-500/30 text-[11px] font-bold text-blue-700 dark:text-blue-300">
+                          <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                          <span>Graduated</span>
+                        </span>
                       ) : row.isActivePeriod ? (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-500/30 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -367,16 +385,53 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
                             <RotateCcw className="w-3 h-3" />
                             <span>Activate</span>
                           </button>
+                          {!row.isGraduated && (
+                            <button
+                              type="button"
+                              onClick={() => onGraduateSubscription(row.studentId)}
+                              title="Mark student as Graduated"
+                              className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-blue-300/80 dark:border-blue-500/35 bg-blue-50 dark:bg-blue-950/35 text-[11px] font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950/60 transition-colors cursor-pointer"
+                            >
+                              <GraduationCap className="w-3.5 h-3.5" />
+                              <span>Graduated</span>
+                            </button>
+                          )}
+                        </div>
+                      ) : row.isGraduated ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200/70 dark:border-blue-500/30 text-[11px] font-bold text-blue-700 dark:text-blue-300">
+                            <GraduationCap className="w-3.5 h-3.5" />
+                            <span>Graduated</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onDeactivateSubscription(row.studentId)}
+                            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-rose-300/80 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/35 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
+                          >
+                            <Ban className="w-3 h-3" />
+                            <span>Deactivate</span>
+                          </button>
                         </div>
                       ) : row.isActivePeriod ? (
-                        <button
-                          type="button"
-                          onClick={() => onDeactivateSubscription(row.studentId)}
-                          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-rose-300/80 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/35 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
-                        >
-                          <Ban className="w-3.5 h-3.5" />
-                          <span>Deactivate</span>
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onDeactivateSubscription(row.studentId)}
+                            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-rose-300/80 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/35 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
+                          >
+                            <Ban className="w-3.5 h-3.5" />
+                            <span>Deactivate</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onGraduateSubscription(row.studentId)}
+                            title="Mark student as Graduated"
+                            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-blue-300/80 dark:border-blue-500/40 bg-blue-50 dark:bg-blue-950/35 text-[11px] font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950/60 transition-colors cursor-pointer"
+                          >
+                            <GraduationCap className="w-3.5 h-3.5" />
+                            <span>Graduated</span>
+                          </button>
+                        </div>
                       ) : (
                         <div className="inline-flex items-center gap-1.5">
                           <button
@@ -395,6 +450,15 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
                           >
                             <Ban className="w-3 h-3" />
                             <span>Deactivate</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onGraduateSubscription(row.studentId)}
+                            title="Mark student as Graduated"
+                            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-blue-300/80 dark:border-blue-500/40 bg-blue-50 dark:bg-blue-950/35 text-[11px] font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950/60 transition-colors cursor-pointer"
+                          >
+                            <GraduationCap className="w-3.5 h-3.5" />
+                            <span>Graduated</span>
                           </button>
                         </div>
                       )}
