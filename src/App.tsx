@@ -67,6 +67,11 @@ const OwnerRankLevelView = lazy(() =>
     default: m.OwnerRankLevelView,
   }))
 );
+const OwnerSeatPlannerView = lazy(() =>
+  import('./components/OwnerSeatPlannerView').then((m) => ({
+    default: m.OwnerSeatPlannerView,
+  }))
+);
 const OwnerSubscriptionView = lazy(() =>
   import('./components/OwnerSubscriptionView').then((m) => ({
     default: m.OwnerSubscriptionView,
@@ -161,6 +166,7 @@ import {
   JANUARY_2027_START_ISO,
   SUBSCRIPTION_DAYS,
 } from './utils/subscription';
+import { BatchSeatDraftCommit } from './utils/seatPlanner';
 import {
   advanceScreenTimeTick,
   clearScreenTimeLockByMentor,
@@ -1180,6 +1186,23 @@ export default function App() {
   const handleDeleteApplicant = (applicantId: string) => {
     setApplicants((prev) => prev.filter((a) => a.id !== applicantId));
     void deleteApplicantInCloud(applicantId).catch(() => undefined);
+  };
+
+  const handleCommitSeatPlan = (commit: BatchSeatDraftCommit) => {
+    for (const move of commit.studentMoves) {
+      updateStudentAndSync(move.studentId, (s) => ({
+        ...s,
+        batch: move.batch,
+        pcNumber: move.pcNumber,
+      }));
+    }
+    for (const place of commit.applicantPlacements) {
+      handleAssignApplicantToBatch(place.applicantId, {
+        batch: place.batch,
+        pcNumber: place.pcNumber,
+        initialLevel: place.initialLevel,
+      });
+    }
   };
 
   const handleUpdateStudentPhoto = (
@@ -2358,6 +2381,14 @@ export default function App() {
 
                 {activeLabMenu === 'rank-level' && (
                   <OwnerRankLevelView students={students} />
+                )}
+
+                {activeLabMenu === 'seat-planner' && (
+                  <OwnerSeatPlannerView
+                    students={students}
+                    applicants={applicants}
+                    onCommitSeatPlan={handleCommitSeatPlan}
+                  />
                 )}
 
                 {user.role === 'student' &&

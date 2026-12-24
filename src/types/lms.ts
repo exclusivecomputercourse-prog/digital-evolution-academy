@@ -18,6 +18,7 @@ export type LabMenu =
   | 'student-assessment'
   | 'subscription'
   | 'rank-level'
+  | 'seat-planner'
   | 'practice'
   | 'games'
   | 'library'

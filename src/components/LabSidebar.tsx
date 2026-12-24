@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Armchair,
   ArrowLeftRight,
   Award,
   BookOpen,
@@ -96,6 +97,12 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
           id: 'applicants',
           label: 'Registrations',
           icon: UserPlus,
+          badge: pendingApplicantsCount > 0 ? pendingApplicantsCount : undefined,
+        },
+        {
+          id: 'seat-planner',
+          label: 'Seat Planner',
+          icon: Armchair,
           badge: pendingApplicantsCount > 0 ? pendingApplicantsCount : undefined,
         },
         {

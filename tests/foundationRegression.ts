@@ -242,6 +242,12 @@ import {
 } from '../src/utils/taskDurationRank';
 import { OwnerSubscriptionView } from '../src/components/OwnerSubscriptionView';
 import { OwnerRankLevelView } from '../src/components/OwnerRankLevelView';
+import { OwnerSeatPlannerView } from '../src/components/OwnerSeatPlannerView';
+import {
+  applicantToSeatOccupant,
+  buildInitialSeatMap,
+  computeDraftChanges,
+} from '../src/utils/seatPlanner';
 
 const EXPECTED_L0_L3_COUNTS: Record<number, number> = { 0: 4, 1: 10, 2: 15, 3: 14 };
 
@@ -1592,6 +1598,75 @@ function testOwnerSubscriptionAndRankLevel() {
   assert.ok(rankHtml.includes('Level 10'));
   assert.ok(rankHtml.includes('Fast Student'));
   assert.ok(rankHtml.includes('1m 30s'));
+
+  // Seat Planner: Batch 1-2 pre-placed seats, draft repositioning, and floorplan PC 1-9 rendering
+  const b1Stu: StudentRecord = {
+    ...makeSyntheticStudent({}),
+    id: 'seat-b1-p1',
+    name: 'Aliif Batch 1',
+    batch: 1,
+    pcNumber: 5,
+  };
+  const b2Stu: StudentRecord = {
+    ...makeSyntheticStudent({}),
+    id: 'seat-b2-p1',
+    name: 'Rafa Batch 2',
+    batch: 2,
+    pcNumber: 1,
+  };
+  const seatMap = buildInitialSeatMap([b1Stu, b2Stu]);
+  assert.equal(seatMap[1][5]?.id, 'seat-b1-p1');
+  assert.equal(seatMap[2][1]?.id, 'seat-b2-p1');
+
+  // Move Aliif from PC 5 -> PC 4 and seat an applicant into PC 9 as draft
+  seatMap[1][4] = seatMap[1][5];
+  delete seatMap[1][5];
+  seatMap[1][9] = applicantToSeatOccupant({
+    id: 'app-seat-new',
+    studentCode: 'IDS-2027-099',
+    name: 'New Applicant 9',
+    birthPlace: 'SUKABUMI',
+    birthDate: '2012-05-01',
+    schoolOrigin: 'SMPN 1',
+    gradeClass: '8A',
+    address: 'Sukabumi',
+    email: 'applicant9@gmail.com',
+    phoneNumber: '08123450000',
+    submittedAt: '2026-12-24T13:00:00.000Z',
+  });
+  const changes = computeDraftChanges(seatMap, [b1Stu, b2Stu]);
+  assert.equal(changes.studentMoves.length, 1);
+  assert.equal(changes.studentMoves[0].pcNumber, 4);
+  assert.equal(changes.applicantPlacements.length, 1);
+  assert.equal(changes.applicantPlacements[0].pcNumber, 9);
+
+  const seatHtml = renderToStaticMarkup(
+    React.createElement(OwnerSeatPlannerView, {
+      students: [b1Stu, b2Stu],
+      applicants: [
+        {
+          id: 'app-seat-new',
+          studentCode: 'IDS-2027-099',
+          name: 'New Applicant 9',
+          birthPlace: 'SUKABUMI',
+          birthDate: '2012-05-01',
+          schoolOrigin: 'SMPN 1',
+          gradeClass: '8A',
+          address: 'Sukabumi',
+          email: 'applicant9@gmail.com',
+          phoneNumber: '08123450000',
+          submittedAt: '2026-12-24T13:00:00.000Z',
+        },
+      ],
+      onCommitSeatPlan: () => { },
+    })
+  );
+  assert.ok(seatHtml.includes('Seat Planner'));
+  assert.ok(seatHtml.includes('Aliif Batch 1'));
+  assert.ok(seatHtml.includes('New Applicant 9'));
+  for (let pc = 1; pc <= 9; pc++) {
+    assert.ok(seatHtml.includes(`PC ${pc}`), `Missing PC ${pc} on floorplan`);
+  }
 }
 
 async function runAllFoundationTests() {
