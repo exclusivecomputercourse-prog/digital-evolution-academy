@@ -1664,6 +1664,8 @@ function testOwnerSubscriptionAndRankLevel() {
   assert.ok(seatHtml.includes('Seat Planner'));
   assert.ok(seatHtml.includes('Aliif Batch 1'));
   assert.ok(seatHtml.includes('New Applicant 9'));
+  assert.ok(seatHtml.includes('Age '));
+  assert.ok(!seatHtml.includes('Drag &amp; Drop / Tap to Swap'));
   for (let pc = 1; pc <= 9; pc++) {
     assert.ok(seatHtml.includes(`PC ${pc}`), `Missing PC ${pc} on floorplan`);
   }

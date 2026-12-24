@@ -114,6 +114,38 @@ export function computeDraftChanges(
   return { studentMoves, applicantPlacements };
 }
 
+export function computeAgeFromBirthDate(birthDate?: string): number | null {
+  if (!birthDate) return null;
+  const trimmed = birthDate.trim();
+  let year: number;
+  let month: number;
+  let day: number;
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const dmyMatch = trimmed.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (isoMatch) {
+    year = Number(isoMatch[1]);
+    month = Number(isoMatch[2]);
+    day = Number(isoMatch[3]);
+  } else if (dmyMatch) {
+    day = Number(dmyMatch[1]);
+    month = Number(dmyMatch[2]);
+    year = Number(dmyMatch[3]);
+  } else {
+    const parsed = new Date(trimmed);
+    if (Number.isNaN(parsed.getTime())) return null;
+    year = parsed.getFullYear();
+    month = parsed.getMonth() + 1;
+    day = parsed.getDate();
+  }
+  const now = new Date();
+  let age = now.getFullYear() - year;
+  const mDiff = now.getMonth() + 1 - month;
+  if (mDiff < 0 || (mDiff === 0 && now.getDate() < day)) {
+    age -= 1;
+  }
+  return age >= 0 && age <= 120 ? age : null;
+}
+
 export function listAssignedApplicantIds(seatMap: SeatMapByBatch): Set<string> {
   const ids = new Set<string>();
   for (let b = 1; b <= 9; b++) {

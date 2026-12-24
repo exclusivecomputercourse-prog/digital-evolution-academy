@@ -16,6 +16,7 @@ import {
   applicantToSeatOccupant,
   BatchSeatDraftCommit,
   buildInitialSeatMap,
+  computeAgeFromBirthDate,
   computeDraftChanges,
   LAB_FLOORPLAN_PCS,
   listAssignedApplicantIds,
@@ -517,6 +518,7 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
                 const isSelected =
                   selectedDragItem?.source === 'pool' &&
                   selectedDragItem.applicantId === app.id;
+                const age = computeAgeFromBirthDate(app.birthDate);
                 return (
                   <div
                     key={app.id}
@@ -559,9 +561,16 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                        {app.name}
-                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {app.name}
+                        </p>
+                        {age !== null && (
+                          <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/50 text-[10px] font-mono font-bold text-amber-800 dark:text-amber-300 shrink-0">
+                            Age {age}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
                         {app.schoolOrigin}
                       </p>
@@ -587,7 +596,6 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
           <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border-2 border-slate-300 dark:border-white/20 p-4 sm:p-6 space-y-4 shadow-xs">
             <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-neutral-500">
               <span>Main Lab Area (PC 4 – PC 9)</span>
-              <span>Drag &amp; Drop / Tap to Swap</span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-stretch">
