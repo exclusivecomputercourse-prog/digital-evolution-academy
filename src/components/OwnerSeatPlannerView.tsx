@@ -72,10 +72,23 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
     [seatMap]
   );
 
-  const unplacedApplicants = useMemo(() => {
+  const placedSeatByApplicantId = useMemo(() => {
+    const map = new Map<string, { batch: BatchNumber; pc: number }>();
+    for (let b = 1; b <= 9; b++) {
+      const batchNum = b as BatchNumber;
+      const seats = seatMap[b] ?? {};
+      for (const [pcStr, occ] of Object.entries(seats)) {
+        if (occ?.kind === 'applicant') {
+          map.set(occ.id, { batch: batchNum, pc: Number(pcStr) });
+        }
+      }
+    }
+    return map;
+  }, [seatMap]);
+
+  const filteredApplicants = useMemo(() => {
     const q = applicantQuery.trim().toLowerCase();
     return applicants.filter((app) => {
-      if (assignedApplicantIds.has(app.id)) return false;
       if (!q) return true;
       return (
         app.name.toLowerCase().includes(q) ||
@@ -83,7 +96,12 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
         app.schoolOrigin.toLowerCase().includes(q)
       );
     });
-  }, [applicants, assignedApplicantIds, applicantQuery]);
+  }, [applicants, applicantQuery]);
+
+  const unplacedApplicants = useMemo(
+    () => applicants.filter((app) => !assignedApplicantIds.has(app.id)),
+    [applicants, assignedApplicantIds]
+  );
 
   const batchOccupancy = useMemo(() => {
     return FLOORPLAN_BATCHES.map((b) => {
@@ -106,6 +124,14 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
       if (payload.source === 'pool') {
         const app = applicants.find((a) => a.id === payload.applicantId);
         if (!app) return prev;
+        // Remove previous draft placement if this applicant was already seated elsewhere
+        for (let b = 1; b <= 9; b++) {
+          for (const [pcStr, occ] of Object.entries(next[b] ?? {})) {
+            if (occ?.kind === 'applicant' && occ.id === app.id) {
+              delete next[b][Number(pcStr)];
+            }
+          }
+        }
         const occupant = applicantToSeatOccupant(app);
         const existingTarget = next[selectedBatch][targetPc];
 
@@ -491,8 +517,15 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <UserPlus className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C]" />
-              <span>New Applicants ({unplacedApplicants.length})</span>
+              <span>
+                New Applicants ({applicants.length})
+              </span>
             </h2>
+            {placedSeatByApplicantId.size > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                {placedSeatByApplicantId.size} seated
+              </span>
+            )}
           </div>
 
           <div className="relative">
@@ -507,17 +540,16 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
           </div>
 
           <div className="space-y-2 max-h-[540px] overflow-y-auto pr-1">
-            {unplacedApplicants.length === 0 ? (
+            {filteredApplicants.length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-400 dark:text-neutral-500 border border-dashed border-slate-200 dark:border-white/10 rounded-xl">
-                {applicants.length === 0
-                  ? 'No new applicants waiting in Registrations.'
-                  : 'All waiting applicants have been placed into draft seats.'}
+                No new applicants waiting in Registrations.
               </div>
             ) : (
-              unplacedApplicants.map((app) => {
+              filteredApplicants.map((app) => {
                 const isSelected =
                   selectedDragItem?.source === 'pool' &&
                   selectedDragItem.applicantId === app.id;
+                const placedSeat = placedSeatByApplicantId.get(app.id);
                 const age = computeAgeFromBirthDate(app.birthDate);
                 return (
                   <div
@@ -545,7 +577,9 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
                     className={`p-3 rounded-xl border flex items-center gap-3 transition-all cursor-grab active:cursor-grabbing ${
                       isSelected
                         ? 'border-[#C81E1E] dark:border-[#E5B94C] bg-amber-50 dark:bg-amber-500/15 ring-2 ring-[#C81E1E]/25 dark:ring-[#E5B94C]/35'
-                        : 'border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-[#131314] hover:border-amber-400'
+                        : placedSeat
+                          ? 'border-emerald-400 dark:border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40'
+                          : 'border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-[#131314] hover:border-amber-400'
                     }`}
                   >
                     <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
@@ -574,11 +608,18 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
                       <p className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
                         {app.schoolOrigin}
                       </p>
-                      {app.studentCode && (
-                        <p className="text-[10px] font-mono text-amber-600 dark:text-[#E5B94C]">
-                          {app.studentCode}
-                        </p>
-                      )}
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        {app.studentCode && (
+                          <span className="text-[10px] font-mono text-amber-600 dark:text-[#E5B94C]">
+                            {app.studentCode}
+                          </span>
+                        )}
+                        {placedSeat && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-bold">
+                            Seated · Batch {placedSeat.batch} · PC {placedSeat.pc}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
