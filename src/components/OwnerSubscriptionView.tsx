@@ -9,7 +9,7 @@ import {
   ShieldAlert,
   X,
 } from 'lucide-react';
-import { ApplicantRecord, StudentRecord } from '../types/lms';
+import { ApplicantRecord, StudentRecord, SubscriptionType } from '../types/lms';
 import {
   JANUARY_2027_VALIDITY_LABEL,
   resolveOwnerSubscriptionSummary,
@@ -20,20 +20,24 @@ interface OwnerSubscriptionViewProps {
   applicants?: ApplicantRecord[];
   onDeactivateSubscription: (studentId: string) => void;
   onActivateSubscription: (studentId: string) => void;
+  onChangeSubscriptionType: (studentId: string, nextType: SubscriptionType) => void;
   onOpenRegistrations?: () => void;
 }
 
 type SubscriptionFilter = 'all' | 'paid' | 'unpaid' | 'deactivated';
+type TypeFilter = 'all' | SubscriptionType;
 
 export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
   students,
   applicants = [],
   onDeactivateSubscription,
   onActivateSubscription,
+  onChangeSubscriptionType,
   onOpenRegistrations,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<SubscriptionFilter>('all');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [previewProof, setPreviewProof] = useState<{
     studentName: string;
     url: string;
@@ -74,15 +78,17 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
       if (filterMode === 'paid' && !row.isPaid) return false;
       if (filterMode === 'unpaid' && (row.isPaid || row.isDeactivated)) return false;
       if (filterMode === 'deactivated' && !row.isDeactivated) return false;
+      if (typeFilter !== 'all' && row.subscriptionType !== typeFilter) return false;
       if (!q) return true;
       return (
         row.studentName.toLowerCase().includes(q) ||
         row.parentName.toLowerCase().includes(q) ||
         row.parentPhone.toLowerCase().includes(q) ||
+        row.subscriptionTypeLabel.toLowerCase().includes(q) ||
         `level ${row.level}`.includes(q)
       );
     });
-  }, [rows, filterMode, searchQuery]);
+  }, [rows, filterMode, typeFilter, searchQuery]);
 
   return (
     <div className="space-y-5">
@@ -97,7 +103,7 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
             <span>Subscription</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-neutral-400 mt-1">
-            Valid student subscriptions automatically activate{' '}
+            Batch 1–2 default to <strong>Free Subs</strong> (ID Card validity); Regular, Free &amp; Voucher subscriptions activate{' '}
             <strong className="text-emerald-700 dark:text-emerald-300">
               {JANUARY_2027_VALIDITY_LABEL}
             </strong>{' '}
@@ -186,6 +192,28 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
               {tab.label}
             </button>
           ))}
+          <span className="hidden sm:inline-block w-px h-5 bg-slate-200 dark:bg-white/10 mx-1" />
+          {(
+            [
+              { id: 'all', label: 'All Types' },
+              { id: 'regular', label: 'Regular' },
+              { id: 'free', label: 'Free' },
+              { id: 'voucher', label: 'Voucher' },
+            ] as { id: TypeFilter; label: string }[]
+          ).map((tp) => (
+            <button
+              key={tp.id}
+              type="button"
+              onClick={() => setTypeFilter(tp.id)}
+              className={`h-8 px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                typeFilter === tp.id
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                  : 'bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-neutral-300 hover:bg-slate-200 dark:hover:bg-white/10'
+              }`}
+            >
+              {tp.label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -199,6 +227,7 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
                 <th className="py-3 px-3">Level</th>
                 <th className="py-3 px-3">Parent Name</th>
                 <th className="py-3 px-3">Parent Phone</th>
+                <th className="py-3 px-3">Sub Type</th>
                 <th className="py-3 px-3">Subscription Validity</th>
                 <th className="py-3 px-3">Pending Payment</th>
                 <th className="py-3 px-3">Status</th>
@@ -209,7 +238,7 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
               {filteredRows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={9}
                     className="py-10 text-center text-slate-400 dark:text-neutral-500"
                   >
                     No subscription records match your current filter.
@@ -237,6 +266,30 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
 
                     <td className="py-3.5 px-3 font-mono text-[11px] text-slate-600 dark:text-neutral-300 whitespace-nowrap tabular-nums">
                       {row.parentPhone}
+                    </td>
+
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      <select
+                        aria-label={`Subscription type for ${row.studentName}`}
+                        value={row.subscriptionType}
+                        onChange={(e) =>
+                          onChangeSubscriptionType(
+                            row.studentId,
+                            e.target.value as SubscriptionType
+                          )
+                        }
+                        className={`h-7 px-2 rounded-lg border text-[11px] font-bold cursor-pointer focus:outline-none ${
+                          row.subscriptionType === 'free'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300/80 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                            : row.subscriptionType === 'voucher'
+                              ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-300/80 dark:border-purple-500/35 text-purple-700 dark:text-purple-300'
+                              : 'bg-slate-100 dark:bg-white/[0.07] border-slate-300/80 dark:border-white/15 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        <option value="regular">Regular</option>
+                        <option value="free">Free</option>
+                        <option value="voucher">Voucher</option>
+                      </select>
                     </td>
 
                     <td className="py-3.5 px-3 whitespace-nowrap">

@@ -467,6 +467,8 @@ export interface LevelQuizResult {
 
 export type LearningMode = 'online' | 'offline';
 
+export type SubscriptionType = 'regular' | 'free' | 'voucher';
+
 export interface StudentGameProgress {
   highestLevelCompleted: number; // 0..100
   totalSolved: number;
@@ -516,6 +518,7 @@ export interface StudentRecord {
   gameProgress?: StudentGameProgress;
   accessPin?: string; // 6-digit personal dashboard PIN created by student
   learningMode?: LearningMode;
+  subscriptionType?: SubscriptionType;
   monthlyFee?: number;
   transferProofDataUrl?: string;
   transferUploadedAt?: string;
@@ -558,6 +561,7 @@ export interface ApplicantRecord {
   phoneNumber: string;
   photoDataUrl?: string;
   learningMode?: LearningMode;
+  subscriptionType?: SubscriptionType;
   monthlyFee?: number;
   transferProofDataUrl?: string;
   transferUploadedAt?: string;
@@ -588,6 +592,7 @@ export interface NewStudentInput {
   phoneNumber: string;
   photoDataUrl?: string;
   learningMode?: LearningMode;
+  subscriptionType?: SubscriptionType;
   monthlyFee?: number;
   transferProofDataUrl?: string;
   transferUploadedAt?: string;

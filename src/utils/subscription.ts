@@ -1,4 +1,5 @@
-import { StudentRecord } from '../types/lms';
+import { StudentRecord, SubscriptionType } from '../types/lms';
+import { formatValidUntilId } from './ktsGenerator';
 
 export const SUBSCRIPTION_DAYS = 30;
 export const SUBSCRIPTION_REMINDER_DAYS = 5;
@@ -31,9 +32,12 @@ export interface StudentSubscriptionState {
 export interface OwnerSubscriptionRowSummary {
   studentId: string;
   studentName: string;
+  batch: StudentRecord['batch'];
   level: number;
   parentName: string;
   parentPhone: string;
+  subscriptionType: SubscriptionType;
+  subscriptionTypeLabel: 'Regular' | 'Free' | 'Voucher';
   hasTransferProof: boolean;
   transferProofDataUrl?: string;
   isDeactivated: boolean;
@@ -46,6 +50,30 @@ export interface OwnerSubscriptionRowSummary {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function resolveStudentSubscriptionType(
+  student: Pick<StudentRecord, 'batch' | 'subscriptionType'> | null | undefined
+): SubscriptionType {
+  if (
+    student?.subscriptionType === 'regular' ||
+    student?.subscriptionType === 'free' ||
+    student?.subscriptionType === 'voucher'
+  ) {
+    return student.subscriptionType;
+  }
+  if (student?.batch === 1 || student?.batch === 2) {
+    return 'free';
+  }
+  return 'regular';
+}
+
+export function formatSubscriptionTypeLabel(
+  type: SubscriptionType
+): 'Regular' | 'Free' | 'Voucher' {
+  if (type === 'free') return 'Free';
+  if (type === 'voucher') return 'Voucher';
+  return 'Regular';
+}
 
 export function addDaysIso(startIso: string, days = SUBSCRIPTION_DAYS): string {
   const parsed = Date.parse(startIso);
@@ -76,13 +104,16 @@ export function formatSubscriptionDateEn(iso?: string): string {
 }
 
 /**
- * Evaluates subscription lifecycle including manual owner deactivation
- * and automatic 01-31 January 2027 activation when transfer proof is present.
+ * Evaluates subscription lifecycle including manual owner deactivation,
+ * Free Subs (Batch 1-2 default), Voucher, and automatic 01-31 January 2027 activation
+ * when transfer proof is present.
  */
 export function evaluateStudentSubscription(
   student: Pick<
     StudentRecord,
+    | 'batch'
     | 'learningMode'
+    | 'subscriptionType'
     | 'monthlyFee'
     | 'transferProofDataUrl'
     | 'transferUploadedAt'
@@ -103,8 +134,11 @@ export function evaluateStudentSubscription(
     };
   }
 
+  const subType = resolveStudentSubscriptionType(student);
   const monthlyFee =
-    student.monthlyFee ?? (student.learningMode === 'online' ? 50000 : 100000);
+    subType === 'free'
+      ? 0
+      : student.monthlyFee ?? (student.learningMode === 'online' ? 50000 : 100000);
 
   if (student.subscriptionDeactivated) {
     return {
@@ -118,10 +152,21 @@ export function evaluateStudentSubscription(
     };
   }
 
+  if (subType === 'free') {
+    return {
+      kind: 'exempt',
+      isEnforced: false,
+      remainingDays: SUBSCRIPTION_DAYS,
+      remainingMs: SUBSCRIPTION_DAYS * DAY_MS,
+      monthlyFee: 0,
+    };
+  }
+
   const hasTransferProof = Boolean(student.transferProofDataUrl?.trim());
   const isEnforced =
     student.learningMode === 'online' ||
     hasTransferProof ||
+    subType === 'voucher' ||
     Boolean(student.subscriptionStartDate) ||
     Boolean(student.subscriptionExpiresAt);
 
@@ -135,14 +180,16 @@ export function evaluateStudentSubscription(
     };
   }
 
-  const startDateIso = hasTransferProof
-    ? student.subscriptionStartDate || JANUARY_2027_START_ISO
-    : student.subscriptionStartDate ||
-      student.transferUploadedAt ||
-      student.createdAt;
-  const expiresAtIso = hasTransferProof
-    ? student.subscriptionExpiresAt || JANUARY_2027_EXPIRES_ISO
-    : student.subscriptionExpiresAt || addDaysIso(startDateIso, SUBSCRIPTION_DAYS);
+  const startDateIso =
+    hasTransferProof || subType === 'voucher'
+      ? student.subscriptionStartDate || JANUARY_2027_START_ISO
+      : student.subscriptionStartDate ||
+        student.transferUploadedAt ||
+        student.createdAt;
+  const expiresAtIso =
+    hasTransferProof || subType === 'voucher'
+      ? student.subscriptionExpiresAt || JANUARY_2027_EXPIRES_ISO
+      : student.subscriptionExpiresAt || addDaysIso(startDateIso, SUBSCRIPTION_DAYS);
 
   const expiresMs = Date.parse(expiresAtIso);
   const remainingMs = Number.isNaN(expiresMs) ? 0 : expiresMs - nowMs;
@@ -185,27 +232,55 @@ export function evaluateStudentSubscription(
 
 /**
  * Produces normalized Owner Subscription table row summary for each student.
- * Incoming transfer proof activates 01-31 January 2027 (unless deactivated by owner).
+ * - Batch 1-2 default to Free Subs with validity matching the ID Card Valid Until date.
+ * - Incoming transfer proof or active Voucher activates 01-31 January 2027 (unless deactivated).
  */
 export function resolveOwnerSubscriptionSummary(
   student: StudentRecord,
   nowMs = Date.now()
 ): OwnerSubscriptionRowSummary {
+  const subscriptionType = resolveStudentSubscriptionType(student);
+  const subscriptionTypeLabel = formatSubscriptionTypeLabel(subscriptionType);
   const hasTransferProof = Boolean(student.transferProofDataUrl?.trim());
   const isDeactivated = Boolean(student.subscriptionDeactivated);
   const monthlyFee =
-    student.monthlyFee ?? (student.learningMode === 'online' ? 50000 : 100000);
+    subscriptionType === 'free'
+      ? 0
+      : student.monthlyFee ?? (student.learningMode === 'online' ? 50000 : 100000);
   const state = evaluateStudentSubscription(student, nowMs);
 
   const hasExplicitValidPeriod =
     Boolean(student.subscriptionStartDate && student.subscriptionExpiresAt) &&
     state.kind !== 'expired';
-  const isActivePeriod = !isDeactivated && (hasTransferProof || hasExplicitValidPeriod);
-  const isPaid = !isDeactivated && (hasTransferProof || hasExplicitValidPeriod);
+
+  const isFreeActive = !isDeactivated && subscriptionType === 'free';
+  const isVoucherActive = !isDeactivated && subscriptionType === 'voucher';
+  const isRegularActive =
+    !isDeactivated &&
+    subscriptionType === 'regular' &&
+    (hasTransferProof || hasExplicitValidPeriod);
+
+  const isActivePeriod = isFreeActive || isVoucherActive || isRegularActive;
+  const isPaid = isActivePeriod;
+
+  const idCardValidUntil = formatValidUntilId(student.createdAt);
 
   let validityLabel = 'Not Active';
   if (isDeactivated) {
     validityLabel = 'Deactivated';
+  } else if (subscriptionType === 'free') {
+    validityLabel = `Valid Until ${idCardValidUntil}`;
+  } else if (subscriptionType === 'voucher') {
+    if (student.subscriptionStartDate && student.subscriptionExpiresAt) {
+      const startKey = student.subscriptionStartDate.slice(0, 10);
+      const expKey = student.subscriptionExpiresAt.slice(0, 10);
+      validityLabel =
+        startKey === '2027-01-01' && expKey === '2027-01-31'
+          ? JANUARY_2027_VALIDITY_LABEL
+          : `${formatSubscriptionDateEn(student.subscriptionStartDate)} - ${formatSubscriptionDateEn(student.subscriptionExpiresAt)}`;
+    } else {
+      validityLabel = JANUARY_2027_VALIDITY_LABEL;
+    }
   } else if (hasTransferProof) {
     validityLabel = JANUARY_2027_VALIDITY_LABEL;
   } else if (hasExplicitValidPeriod) {
@@ -218,18 +293,24 @@ export function resolveOwnerSubscriptionSummary(
   }
 
   const pendingPaymentAmount = isPaid ? 0 : monthlyFee;
-  const pendingPaymentLabel = isDeactivated
-    ? `Rp ${monthlyFee.toLocaleString('en-US')}`
-    : isPaid
-      ? 'None'
-      : `Rp ${monthlyFee.toLocaleString('en-US')}`;
+  const pendingPaymentLabel =
+    subscriptionType === 'free'
+      ? isDeactivated
+        ? 'Deactivated'
+        : 'None (Free Subs)'
+      : isPaid
+        ? 'None'
+        : `Rp ${monthlyFee.toLocaleString('en-US')}`;
 
   return {
     studentId: student.id,
     studentName: student.name,
+    batch: student.batch,
     level: student.level,
     parentName: student.parentName?.trim() || '-',
     parentPhone: student.parentPhoneNumber?.trim() || '-',
+    subscriptionType,
+    subscriptionTypeLabel,
     hasTransferProof,
     transferProofDataUrl: student.transferProofDataUrl,
     isDeactivated,

@@ -1449,17 +1449,66 @@ function testOwnerSubscriptionAndRankLevel() {
   assert.equal(deactRow.paymentStatusLabel, 'Unpaid');
   assert.equal(evaluateStudentSubscription(stuDeactivated, nowMs).kind, 'expired');
 
+  const stuBatch1Free: StudentRecord = {
+    ...makeSyntheticStudent({}),
+    id: 'sub-free-b1',
+    name: 'Batch 1 Free Student',
+    batch: 1,
+    level: 2,
+    parentName: 'Parent B1',
+    parentPhoneNumber: '08111111111',
+    createdAt: '2026-06-10T00:00:00.000Z',
+  };
+  const b1Row = resolveOwnerSubscriptionSummary(stuBatch1Free, nowMs);
+  assert.equal(b1Row.subscriptionType, 'free');
+  assert.equal(b1Row.subscriptionTypeLabel, 'Free');
+  assert.equal(b1Row.validityLabel, 'Valid Until 31 December 2029');
+  assert.equal(b1Row.isPaid, true);
+  assert.equal(b1Row.pendingPaymentLabel, 'None (Free Subs)');
+  assert.equal(evaluateStudentSubscription(stuBatch1Free, nowMs).kind, 'exempt');
+
+  const stuBatch2Free: StudentRecord = {
+    ...stuBatch1Free,
+    id: 'sub-free-b2',
+    name: 'Batch 2 Free Student',
+    batch: 2,
+  };
+  const b2Row = resolveOwnerSubscriptionSummary(stuBatch2Free, nowMs);
+  assert.equal(b2Row.subscriptionType, 'free');
+  assert.equal(b2Row.validityLabel, 'Valid Until 31 December 2029');
+
+  const stuVoucher: StudentRecord = {
+    ...makeSyntheticStudent({}),
+    id: 'sub-voucher-1',
+    name: 'Voucher Student',
+    batch: 4,
+    subscriptionType: 'voucher',
+    parentName: 'Parent Voucher',
+    parentPhoneNumber: '08222222222',
+  };
+  const voucherRow = resolveOwnerSubscriptionSummary(stuVoucher, nowMs);
+  assert.equal(voucherRow.subscriptionType, 'voucher');
+  assert.equal(voucherRow.subscriptionTypeLabel, 'Voucher');
+  assert.equal(voucherRow.validityLabel, JANUARY_2027_VALIDITY_LABEL);
+  assert.equal(voucherRow.isPaid, true);
+
   const subHtml = renderToStaticMarkup(
     React.createElement(OwnerSubscriptionView, {
-      students: [baseStuPaid, stuUnpaid, stuDeactivated],
+      students: [baseStuPaid, stuUnpaid, stuDeactivated, stuBatch1Free, stuVoucher],
       applicants: [],
       onDeactivateSubscription: () => { },
       onActivateSubscription: () => { },
+      onChangeSubscriptionType: () => { },
     })
   );
   assert.ok(subHtml.includes('Student Name'));
   assert.ok(subHtml.includes('Parent Name'));
   assert.ok(subHtml.includes('Parent Phone'));
+  assert.ok(subHtml.includes('Sub Type'));
+  assert.ok(subHtml.includes('Regular'));
+  assert.ok(subHtml.includes('Free'));
+  assert.ok(subHtml.includes('Voucher'));
+  assert.ok(subHtml.includes('Valid Until 31 December 2029'));
   assert.ok(subHtml.includes('Subscription Validity'));
   assert.ok(subHtml.includes('Pending Payment'));
   assert.ok(subHtml.includes('01-31 January 2027'));

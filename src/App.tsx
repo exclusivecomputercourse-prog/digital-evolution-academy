@@ -1220,6 +1220,24 @@ export default function App() {
     }));
   };
 
+  const handleChangeStudentSubscriptionType = (
+    studentId: string,
+    nextType: 'regular' | 'free' | 'voucher'
+  ) => {
+    updateStudentAndSync(studentId, (s) => ({
+      ...s,
+      subscriptionType: nextType,
+      ...(nextType === 'voucher' && (!s.subscriptionStartDate || !s.subscriptionExpiresAt)
+        ? {
+            subscriptionStartDate: JANUARY_2027_START_ISO,
+            subscriptionExpiresAt: JANUARY_2027_EXPIRES_ISO,
+          }
+        : {}),
+      subscriptionDeactivated: false,
+      subscriptionDeactivatedAt: undefined,
+    }));
+  };
+
   const handleDeleteStudent = (studentId: string) => {
     setStudents((prev) => {
       const next = prev.filter((s) => s.id !== studentId);
@@ -2308,6 +2326,7 @@ export default function App() {
                     applicants={applicants}
                     onDeactivateSubscription={handleDeactivateStudentSubscription}
                     onActivateSubscription={handleActivateJan2027Subscription}
+                    onChangeSubscriptionType={handleChangeStudentSubscriptionType}
                     onOpenRegistrations={() => setActiveLabMenu('applicants')}
                   />
                 )}
