@@ -1,10 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Award,
   Building2,
   Check,
   CheckCircle2,
   Copy,
+  Crown,
   Globe,
   Image as ImageIcon,
   LogOut,
@@ -37,6 +39,15 @@ const PAYMENT_ACCOUNT_INFO = {
 const LEARNING_MODE_FEES: Record<LearningMode, number> = {
   online: 50000,
   offline: 100000,
+  voucher: 400000,
+  vip: 250000,
+};
+
+const LEARNING_MODE_LABELS: Record<LearningMode, string> = {
+  online: 'Online · Rp 50.000/bulan',
+  offline: 'Offline · Rp 100.000/bulan',
+  voucher: 'Voucher (Hadiah Siswa Berprestasi) · Rp 400.000/2 bulan',
+  vip: 'VIP (Pendampingan Intensif Siswa Kelas XII) · Rp 250.000/bulan',
 };
 
 interface StudentOnboardingViewProps {
@@ -183,7 +194,7 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
 
     if (hideBatchAndPc && !learningMode) {
       setFormError(
-        'Silakan pilih program pendaftaran (Online atau Offline) terlebih dahulu.'
+        'Silakan pilih program pendaftaran (Online, Offline, Voucher, atau VIP) terlebih dahulu.'
       );
       return;
     }
@@ -284,21 +295,27 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
         photoDataUrl,
         ...(hideBatchAndPc && learningMode
           ? (() => {
-              const transferUploadedAt = transferProofDataUrl
+              const isVoucher = learningMode === 'voucher';
+              const transferUploadedAt =
+                !isVoucher && transferProofDataUrl
+                  ? new Date().toISOString()
+                  : undefined;
+              const subscriptionStartDate = isVoucher
                 ? new Date().toISOString()
-                : undefined;
-              const subscriptionStartDate =
-                transferUploadedAt && learningMode === 'online'
+                : transferUploadedAt && learningMode === 'online'
                   ? transferUploadedAt
                   : undefined;
               const subscriptionExpiresAt = subscriptionStartDate
-                ? addDaysIso(subscriptionStartDate, SUBSCRIPTION_DAYS)
+                ? addDaysIso(
+                    subscriptionStartDate,
+                    isVoucher ? 60 : SUBSCRIPTION_DAYS
+                  )
                 : undefined;
               return {
                 learningMode,
+                ...(isVoucher ? { subscriptionType: 'voucher' as const } : {}),
                 monthlyFee: LEARNING_MODE_FEES[learningMode],
-                transferProofDataUrl,
-                transferUploadedAt,
+                ...(isVoucher ? {} : { transferProofDataUrl, transferUploadedAt }),
                 subscriptionStartDate,
                 subscriptionExpiresAt,
                 agreedToTerms,
@@ -381,7 +398,7 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                 <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
               </p>
               <p className="text-xs text-slate-500 dark:text-neutral-400">
-                Tentukan mode belajar yang diinginkan (Online atau Offline) sebelum mengisi biodata.
+                Tentukan program belajar yang diinginkan (Online, Offline, Voucher, atau VIP) sebelum mengisi biodata.
               </p>
             </div>
 
@@ -390,7 +407,7 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                 embedded ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
               }`}
               role="radiogroup"
-              aria-label="Pilih Program Online atau Offline"
+              aria-label="Pilih Program Pendaftaran"
             >
               <button
                 type="button"
@@ -457,17 +474,108 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                   >
                     <Building2 className="w-4 h-4" />
                   </div>
-                  <div className="space-y-0.5 min-w-0">
-                    <p className="text-sm font-bold text-[#1E293B] dark:text-white">
-                      Biaya Bulanan Offline
-                    </p>
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="text-sm font-bold text-[#1E293B] dark:text-white">
+                        Biaya Bulanan Offline
+                      </p>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300/60 dark:border-emerald-500/30">
+                        50% off discount
+                      </span>
+                    </div>
                     <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
                       Tatap muka &amp; bimbingan mentor di IDS Lab
                     </p>
                   </div>
                 </div>
                 <span className="font-mono text-xs sm:text-sm font-bold text-[#C81E1E] dark:text-[#E5B94C] whitespace-nowrap shrink-0 text-right">
+                  <span className="block text-[11px] font-semibold line-through text-slate-400 dark:text-neutral-500">
+                    Rp 200.000
+                  </span>
                   Rp 100.000
+                  <span className="block text-[10px] font-normal text-slate-400 dark:text-neutral-500">
+                    / bulan
+                  </span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="radio"
+                aria-checked={learningMode === 'voucher'}
+                onClick={() => {
+                  setLearningMode('voucher');
+                  handleClearTransferProof();
+                  if (formError) setFormError(null);
+                }}
+                className={`w-full text-left rounded-2xl border p-4 transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                  learningMode === 'voucher'
+                    ? 'bg-white dark:bg-[#1E1F20] border-[#C81E1E] dark:border-[#E5B94C] ring-2 ring-[#C81E1E]/15 dark:ring-[#E5B94C]/20'
+                    : 'bg-white/80 dark:bg-[#1E1F20]/60 border-slate-200/80 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/25'
+                }`}
+              >
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      learningMode === 'voucher'
+                        ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314]'
+                        : 'bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-neutral-300'
+                    }`}
+                  >
+                    <Award className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="text-sm font-bold text-[#1E293B] dark:text-white">
+                      Voucher (Hadiah Siswa Berprestasi)
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
+                      Khusus penerima hadiah voucher berprestasi · tanpa upload bukti transfer
+                    </p>
+                  </div>
+                </div>
+                <span className="font-mono text-xs sm:text-sm font-bold text-[#C81E1E] dark:text-[#E5B94C] whitespace-nowrap shrink-0 text-right">
+                  Rp 400.000
+                  <span className="block text-[10px] font-normal text-slate-400 dark:text-neutral-500">
+                    / 2 bulan
+                  </span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="radio"
+                aria-checked={learningMode === 'vip'}
+                onClick={() => {
+                  setLearningMode('vip');
+                  if (formError) setFormError(null);
+                }}
+                className={`w-full text-left rounded-2xl border p-4 transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                  learningMode === 'vip'
+                    ? 'bg-white dark:bg-[#1E1F20] border-[#C81E1E] dark:border-[#E5B94C] ring-2 ring-[#C81E1E]/15 dark:ring-[#E5B94C]/20'
+                    : 'bg-white/80 dark:bg-[#1E1F20]/60 border-slate-200/80 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/25'
+                }`}
+              >
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      learningMode === 'vip'
+                        ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314]'
+                        : 'bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-neutral-300'
+                    }`}
+                  >
+                    <Crown className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="text-sm font-bold text-[#1E293B] dark:text-white">
+                      VIP (Pendampingan Intensif Siswa Kelas XII)
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
+                      Pendampingan intensif terfokus untuk siswa kelas XII
+                    </p>
+                  </div>
+                </div>
+                <span className="font-mono text-xs sm:text-sm font-bold text-[#C81E1E] dark:text-[#E5B94C] whitespace-nowrap shrink-0 text-right">
+                  Rp 250.000
                   <span className="block text-[10px] font-normal text-slate-400 dark:text-neutral-500">
                     / bulan
                   </span>
@@ -481,18 +589,30 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                   <p className="text-xs font-bold uppercase tracking-wider text-[#C81E1E] dark:text-[#E5B94C]">
                     {learningMode === 'online'
                       ? 'Program Belajar Online'
-                      : 'Program Belajar Offline'}
+                      : learningMode === 'offline'
+                        ? 'Program Belajar Offline (50% Off Discount)'
+                        : learningMode === 'voucher'
+                          ? 'Voucher (Hadiah Siswa Berprestasi)'
+                          : 'Program VIP · Pendampingan Intensif Kelas XII'}
                   </p>
                   <span className="font-mono text-xs font-bold tabular-nums text-[#1E293B] dark:text-white">
                     {learningMode === 'online'
                       ? 'Rp 50.000 / bulan'
-                      : 'Rp 100.000 / bulan'}
+                      : learningMode === 'offline'
+                        ? 'Rp 100.000 / bulan (Normal Rp 200.000)'
+                        : learningMode === 'voucher'
+                          ? 'Rp 400.000 / 2 bulan'
+                          : 'Rp 250.000 / bulan'}
                   </span>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-300 leading-relaxed">
                   {learningMode === 'online'
                     ? 'Siswa belajar secara mandiri menggunakan sistem pembelajaran IDS World melalui perangkat (laptop/PC) masing-masing dari rumah, dengan modul terstruktur, latihan mengetik 10 jari, dan pemantauan progres oleh Mentor.'
-                    : 'Siswa hadir langsung ke ruang IDS Lab dan berlatih secara tatap muka dengan bimbingan langsung Mentor serta menggunakan fasilitas workstation PC Lab.'}
+                    : learningMode === 'offline'
+                      ? 'Siswa hadir langsung ke ruang IDS Lab dan berlatih secara tatap muka dengan bimbingan langsung Mentor serta menggunakan fasilitas workstation PC Lab (diskon 50% dari Rp 200.000 menjadi Rp 100.000/bulan).'
+                      : learningMode === 'voucher'
+                        ? 'Program khusus penerima hadiah Voucher Siswa Berprestasi untuk masa belajar 2 bulan senilai Rp 400.000. Tidak perlu mengunggah bukti transfer pada pendaftaran.'
+                        : 'Program VIP pendampingan intensif khusus siswa kelas XII dengan bimbingan langsung Mentor untuk kesiapan keterampilan kerja, data, dan proyek portofolio.'}
                 </p>
               </div>
             )}
@@ -825,16 +945,34 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                 className="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-white/25 accent-[#C81E1E] dark:accent-[#E5B94C] shrink-0 cursor-pointer"
               />
               <span className="text-xs sm:text-sm text-[#1E293B] dark:text-neutral-200 leading-relaxed">
-                Saya bersedia membayar biaya langganan bulanan{' '}
-                {learningMode
-                  ? `(${learningMode === 'online' ? 'Online Rp 50.000/bulan' : 'Offline Rp 100.000/bulan'})`
-                  : '(Online Rp 50.000 / Offline Rp 100.000)'}{' '}
+                {learningMode === 'voucher' ? (
+                  <>
+                    Saya mengonfirmasi keikutsertaan program Voucher (Hadiah Siswa Berprestasi · Rp 400.000 / 2 bulan){' '}
+                  </>
+                ) : (
+                  <>
+                    Saya bersedia membayar biaya langganan bulanan{' '}
+                    {learningMode
+                      ? `(${LEARNING_MODE_LABELS[learningMode]})`
+                      : '(Online Rp 50.000 / Offline Rp 100.000 / Voucher Rp 400.000 / VIP Rp 250.000)'}{' '}
+                  </>
+                )}
                 <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
               </span>
             </label>
 
-            {/* Rekening Transfer & Upload Bukti Transfer (Muncul setelah centang biaya langganan) */}
-            {agreedMonthlyFee && (
+            {/* Rekening Transfer & Upload Bukti Transfer (Disembunyikan jika memilih Voucher) */}
+            {agreedMonthlyFee && learningMode === 'voucher' && (
+              <div className="mt-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-500/30 p-4 text-xs sm:text-sm text-emerald-800 dark:text-emerald-200 flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+                <span>
+                  Program <strong>Voucher (Hadiah Siswa Berprestasi)</strong> senilai{' '}
+                  <strong className="font-mono">Rp 400.000 / 2 bulan</strong> tidak memerlukan upload bukti transfer. Silakan langsung tekan tombol <strong>Daftar</strong>.
+                </span>
+              </div>
+            )}
+
+            {agreedMonthlyFee && learningMode !== 'voucher' && (
               <div className="mt-2 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/10 p-4 sm:p-5 space-y-4">
                 <div
                   className={`flex justify-between gap-3 pb-3 border-b border-slate-100 dark:border-white/[0.07] ${
@@ -843,9 +981,11 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                 >
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500">
-                      {learningMode
-                        ? `Biaya Langganan Bulanan (${learningMode === 'online' ? 'Online' : 'Offline'})`
-                        : 'Biaya Langganan Bulanan'}
+                      {learningMode === 'vip'
+                        ? 'Biaya Langganan Bulanan (VIP Kelas XII)'
+                        : learningMode
+                          ? `Biaya Langganan Bulanan (${learningMode === 'online' ? 'Online' : 'Offline'})`
+                          : 'Biaya Langganan Bulanan'}
                     </p>
                     <p className="text-xl font-bold font-mono tabular-nums text-[#C81E1E] dark:text-[#E5B94C] mt-0.5">
                       {learningMode === 'online' ? (
@@ -857,14 +997,24 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                         </>
                       ) : learningMode === 'offline' ? (
                         <>
+                          <span className="text-xs font-semibold line-through text-slate-400 dark:text-neutral-500 mr-2">
+                            Rp 200.000
+                          </span>
                           Rp 100.000{' '}
+                          <span className="text-xs font-normal text-slate-500 dark:text-neutral-400">
+                            / bulan
+                          </span>
+                        </>
+                      ) : learningMode === 'vip' ? (
+                        <>
+                          Rp 250.000{' '}
                           <span className="text-xs font-normal text-slate-500 dark:text-neutral-400">
                             / bulan
                           </span>
                         </>
                       ) : (
                         <span className="text-xs font-sans font-medium text-amber-600 dark:text-amber-400">
-                          Pilih Online (Rp 50.000) atau Offline (Rp 100.000) di bagian atas
+                          Pilih program pendaftaran di bagian atas terlebih dahulu
                         </span>
                       )}
                     </p>

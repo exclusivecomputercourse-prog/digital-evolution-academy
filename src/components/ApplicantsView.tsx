@@ -153,7 +153,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
   const [previewProof, setPreviewProof] = useState<{
     name: string;
     studentCode?: string;
-    learningMode?: 'online' | 'offline';
+    learningMode?: 'online' | 'offline' | 'voucher' | 'vip';
     url: string;
   } | null>(null);
 
@@ -489,7 +489,11 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-500/30">
                             {app.learningMode === 'online'
                               ? 'Online · Rp 50.000/mo'
-                              : 'Offline · Rp 100.000/mo'}
+                              : app.learningMode === 'voucher'
+                                ? 'Voucher · Rp 400.000/2 mo'
+                                : app.learningMode === 'vip'
+                                  ? 'VIP · Rp 250.000/mo'
+                                  : 'Offline · Rp 100.000/mo'}
                           </span>
                         )}
                         {app.isWaitlist && (
@@ -957,7 +961,13 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                         <td className="py-3 px-3 whitespace-nowrap">
                           {!sub.isEnforced ? (
                             <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#131314] text-[10px] font-semibold text-slate-600 dark:text-neutral-300">
-                              {stu.learningMode === 'offline' ? 'Offline' : 'Regular'}
+                              {stu.learningMode === 'offline'
+                    ? 'Offline'
+                    : stu.learningMode === 'voucher'
+                      ? 'Voucher'
+                      : stu.learningMode === 'vip'
+                        ? 'VIP'
+                        : 'Regular'}
                             </span>
                           ) : sub.kind === 'expired' ? (
                             <span className="inline-block px-2 py-0.5 rounded-md bg-red-100 dark:bg-red-950/50 text-[10px] font-bold text-[#B91C1C] dark:text-[#FCA5A5]">
@@ -1046,7 +1056,11 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                     ? 'Online Program (Rp 50.000/month)'
                     : previewProof.learningMode === 'offline'
                       ? 'Offline Program (Rp 100.000/month)'
-                      : 'Payment Proof'}
+                      : previewProof.learningMode === 'vip'
+                        ? 'VIP Program (Rp 250.000/month)'
+                        : previewProof.learningMode === 'voucher'
+                          ? 'Voucher Program (Rp 400.000/2 months)'
+                          : 'Payment Proof'}
                 </p>
               </div>
               <button

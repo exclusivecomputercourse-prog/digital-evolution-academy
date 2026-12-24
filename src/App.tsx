@@ -954,22 +954,28 @@ export default function App() {
     const startMeta = getLevelMeta(input.initialLevel);
     const createdAtIso = new Date().toISOString();
     const hasTransferProof = Boolean(input.transferProofDataUrl?.trim());
+    const resolvedSubType =
+      input.subscriptionType ??
+      (input.learningMode === 'voucher' ? 'voucher' : undefined);
     const shouldStartSub =
       input.learningMode === 'online' ||
+      input.learningMode === 'voucher' ||
       hasTransferProof ||
       Boolean(input.subscriptionStartDate) ||
       Boolean(input.subscriptionExpiresAt);
     const resolvedSubStart = shouldStartSub
       ? input.subscriptionStartDate ||
-        (hasTransferProof
+        (hasTransferProof || resolvedSubType === 'voucher'
           ? JANUARY_2027_START_ISO
           : input.transferUploadedAt || createdAtIso)
       : undefined;
     const resolvedSubExpires = resolvedSubStart
       ? input.subscriptionExpiresAt ||
-        (hasTransferProof
-          ? JANUARY_2027_EXPIRES_ISO
-          : addDaysIso(resolvedSubStart, SUBSCRIPTION_DAYS))
+        (resolvedSubType === 'voucher'
+          ? addDaysIso(resolvedSubStart, 60)
+          : hasTransferProof
+            ? JANUARY_2027_EXPIRES_ISO
+            : addDaysIso(resolvedSubStart, SUBSCRIPTION_DAYS))
       : undefined;
 
     const newRecord: StudentRecord = {
@@ -990,6 +996,7 @@ export default function App() {
       phoneNumber: normalizePhoneNumber(input.phoneNumber),
       photoDataUrl: input.photoDataUrl,
       ...(input.learningMode ? { learningMode: input.learningMode } : {}),
+      ...(resolvedSubType ? { subscriptionType: resolvedSubType } : {}),
       ...(input.monthlyFee ? { monthlyFee: input.monthlyFee } : {}),
       ...(input.transferProofDataUrl
         ? { transferProofDataUrl: input.transferProofDataUrl }
@@ -1075,6 +1082,11 @@ export default function App() {
       phoneNumber: normalizePhoneNumber(input.phoneNumber),
       photoDataUrl: input.photoDataUrl,
       ...(input.learningMode ? { learningMode: input.learningMode } : {}),
+      ...(input.subscriptionType
+        ? { subscriptionType: input.subscriptionType }
+        : input.learningMode === 'voucher'
+          ? { subscriptionType: 'voucher' as const }
+          : {}),
       ...(input.monthlyFee ? { monthlyFee: input.monthlyFee } : {}),
       ...(input.transferProofDataUrl
         ? { transferProofDataUrl: input.transferProofDataUrl }
@@ -1149,6 +1161,7 @@ export default function App() {
       phoneNumber: target.phoneNumber,
       photoDataUrl: target.photoDataUrl,
       learningMode: target.learningMode,
+      subscriptionType: target.subscriptionType,
       monthlyFee: target.monthlyFee,
       transferProofDataUrl: target.transferProofDataUrl,
       transferUploadedAt: target.transferUploadedAt,

@@ -465,7 +465,7 @@ export interface LevelQuizResult {
   latestAttempt?: LevelQuizAttemptSnapshot;
 }
 
-export type LearningMode = 'online' | 'offline';
+export type LearningMode = 'online' | 'offline' | 'voucher' | 'vip';
 
 export type SubscriptionType = 'regular' | 'free' | 'voucher';
 

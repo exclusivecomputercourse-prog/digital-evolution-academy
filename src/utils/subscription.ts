@@ -53,7 +53,7 @@ export interface OwnerSubscriptionRowSummary {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function resolveStudentSubscriptionType(
-  student: Pick<StudentRecord, 'batch' | 'subscriptionType'> | null | undefined
+  student: Pick<StudentRecord, 'batch' | 'learningMode' | 'subscriptionType'> | null | undefined
 ): SubscriptionType {
   if (
     student?.subscriptionType === 'regular' ||
@@ -61,6 +61,9 @@ export function resolveStudentSubscriptionType(
     student?.subscriptionType === 'voucher'
   ) {
     return student.subscriptionType;
+  }
+  if (student?.learningMode === 'voucher') {
+    return 'voucher';
   }
   if (student?.batch === 1 || student?.batch === 2) {
     return 'free';
@@ -139,10 +142,18 @@ export function evaluateStudentSubscription(
 
   const subType = resolveStudentSubscriptionType(student);
   const isGraduated = Boolean(student.graduated || student.subscriptionGraduated);
+  const defaultModeFee =
+    student.learningMode === 'online'
+      ? 50000
+      : student.learningMode === 'vip'
+        ? 250000
+        : student.learningMode === 'voucher'
+          ? 400000
+          : 100000;
   const monthlyFee =
     subType === 'free' || isGraduated
       ? 0
-      : student.monthlyFee ?? (student.learningMode === 'online' ? 50000 : 100000);
+      : student.monthlyFee ?? defaultModeFee;
 
   if (student.subscriptionDeactivated) {
     return {
@@ -248,10 +259,18 @@ export function resolveOwnerSubscriptionSummary(
   const hasTransferProof = Boolean(student.transferProofDataUrl?.trim());
   const isDeactivated = Boolean(student.subscriptionDeactivated);
   const isGraduated = Boolean(student.graduated || student.subscriptionGraduated);
+  const defaultModeFee =
+    student.learningMode === 'online'
+      ? 50000
+      : student.learningMode === 'vip'
+        ? 250000
+        : student.learningMode === 'voucher'
+          ? 400000
+          : 100000;
   const monthlyFee =
     subscriptionType === 'free' || isGraduated
       ? 0
-      : student.monthlyFee ?? (student.learningMode === 'online' ? 50000 : 100000);
+      : student.monthlyFee ?? defaultModeFee;
   const state = evaluateStudentSubscription(student, nowMs);
 
   const hasExplicitValidPeriod =
