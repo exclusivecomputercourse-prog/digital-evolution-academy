@@ -29,7 +29,7 @@ import { compressTransferProof } from '../utils/imageUtils';
 import { addDaysIso, SUBSCRIPTION_DAYS } from '../utils/subscription';
 import { findBlockedApplicantName } from '../utils/registrationGuards';
 
-const ONBOARDING_BATCHES: BatchNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const ONBOARDING_BATCHES: BatchNumber[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 const PAYMENT_ACCOUNT_INFO = {
   recipient: 'Muslih Solihin',
@@ -889,7 +889,7 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
           </div>
         </div>
 
-        {/* Pilihan Batch 1–9 & Nomor PC Lab (disembunyikan untuk Pendaftar Baru) */}
+        {/* Pilihan Batch 1–8 & Nomor PC Lab (disembunyikan untuk Pendaftar Baru) */}
         {!hideBatchAndPc && (
           <>
             <hr className="border-slate-100 dark:border-white/[0.07]" />
@@ -900,7 +900,7 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                   htmlFor="onboard-batch"
                   className="block text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1.5"
                 >
-                  Pilihan Batch (1–9) <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+                  Pilihan Batch (1–8) <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
                 </label>
                 <select
                   id="onboard-batch"

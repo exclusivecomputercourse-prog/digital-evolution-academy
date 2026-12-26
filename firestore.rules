@@ -31,8 +31,9 @@ rules_version = '2';
 //      - email: string (required, 3..160 chars)
 //      - phoneNumber: string (required, 4..40 chars)
 //      - photoDataUrl: string | null (optional, <= 400000 chars)
-//      - learningMode: string | null (optional, 'online' | 'offline')
-//      - monthlyFee: number | null (optional, 50000 | 100000)
+//      - learningMode: string | null (optional, 'online' | 'offline' | 'voucher' | 'vip')
+//      - subscriptionType: string | null (optional, 'regular' | 'free' | 'voucher')
+//      - monthlyFee: number | null (optional, 50000 | 100000 | 250000 | 400000)
 //      - transferProofDataUrl: string | null (optional, <= 400000 chars)
 //      - transferUploadedAt: string | null (optional, <= 64 chars)
 //      - agreedToTerms: bool | null (optional)
@@ -42,6 +43,10 @@ rules_version = '2';
 //      - verifiedAt: string | null (optional, <= 64 chars)
 //      - subscriptionStartDate: string | null (optional, <= 64 chars)
 //      - subscriptionExpiresAt: string | null (optional, <= 64 chars)
+//      - subscriptionDeactivated: bool | null (optional)
+//      - subscriptionDeactivatedAt: string | null (optional, <= 64 chars)
+//      - subscriptionGraduated: bool | null (optional)
+//      - subscriptionGraduatedAt: string | null (optional, <= 64 chars)
 //      - isWaitlist: bool | null (optional)
 //
 // 2. Collection: students
@@ -49,6 +54,7 @@ rules_version = '2';
 //    Fields:
 //      - id: string (required, 1..128 chars, immutable on update)
 //      - studentCode: string (required, 1..40 chars)
+//      - authUid: string | null (optional, <= 128 chars)
 //      - accessPin: string | null (optional, <= 12 chars)
 //      - name: string (required, 1..120 chars)
 //      - email: string (required, 3..160 chars)
@@ -69,8 +75,9 @@ rules_version = '2';
 //      - structuredAddress: map | null (optional, allowed keys, <= 5 entries)
 //      - phoneNumber: string | null (optional, <= 40 chars)
 //      - photoDataUrl: string | null (optional, <= 400000 chars)
-//      - learningMode: string | null (optional, 'online' | 'offline')
-//      - monthlyFee: number | null (optional, 50000 | 100000)
+//      - learningMode: string | null (optional, 'online' | 'offline' | 'voucher' | 'vip')
+//      - subscriptionType: string | null (optional, 'regular' | 'free' | 'voucher')
+//      - monthlyFee: number | null (optional, 50000 | 100000 | 250000 | 400000)
 //      - transferProofDataUrl: string | null (optional, <= 400000 chars)
 //      - transferUploadedAt: string | null (optional, <= 64 chars)
 //      - agreedToTerms: bool | null (optional)
@@ -79,6 +86,10 @@ rules_version = '2';
 //      - lastVerifiedAt: string | null (optional, <= 64 chars)
 //      - subscriptionStartDate: string | null (optional, <= 64 chars)
 //      - subscriptionExpiresAt: string | null (optional, <= 64 chars)
+//      - subscriptionDeactivated: bool | null (optional)
+//      - subscriptionDeactivatedAt: string | null (optional, <= 64 chars)
+//      - subscriptionGraduated: bool | null (optional)
+//      - subscriptionGraduatedAt: string | null (optional, <= 64 chars)
 //      - bestTypingWpm: number | null (optional, 0..500)
 //      - bestTypingScore: number | null (optional, 0..100)
 //      - lastTypingSession: map | null (optional, <= 15 entries)
@@ -91,6 +102,10 @@ rules_version = '2';
 //      - lastSessionDate: string | null (optional, <= 32 chars)
 //      - attendanceDates: list | null (optional, <= 500 entries)
 //      - gameProgress: map | null (optional, <= 10 entries)
+//      - learningTrack: string | null (optional, 'regular' | 'accelerate' | 'accelerate-vip')
+//      - accelerateProgress: map | null (optional, allowed keys ['activeTier', 'graduated', 'graduatedAt', 'updatedAt', 'tiers'], activeTier int 1..4, graduated bool, tiers map <= 4 entries)
+//      - accelerateVipProgress: map | null (optional, allowed keys ['activeModule', 'completedCount', 'totalModules', 'progressPct', 'graduated', 'graduatedAt', 'certificateScore', 'certificateIssuedAt', 'updatedAt', 'modules'], activeModule int 1..12, completedCount int 0..12, totalModules 12, progressPct int 0..100, graduated bool, certificateScore int 0..100, modules map <= 12 entries)
+//      - vipReservedBatches: list | null (optional, <= 3 entries)
 //
 // 3. Collection: chatMessages
 //    Document ID: {messageId} (create/read/delete only; updates denied)
@@ -119,6 +134,35 @@ rules_version = '2';
 //      - updatedAt: string (required, 1..64 chars)
 //      - activatedBy: string | null (optional, <= 120 chars)
 //
+// 6. Document: settings/vipScreenTime
+//    Fields:
+//      - enabled: bool (required)
+//      - preset: string (required, 'intl-60-15' | 'intl-50-10' | 'who-aap-120' | 'off')
+//      - workBlockMinutes: int (required, 0..180)
+//      - mandatoryBreakMinutes: int (required, 0..60)
+//      - dailyMaxMinutes: int (required, 30..360)
+//      - eyeReminderIntervalMinutes: int (required, 0..60)
+//      - updatedAt: string (required, 1..64 chars)
+//      - updatedBy: string | null (optional, <= 120 chars)
+//
+// 7. Collection: cashEntries
+//    Document ID: {entryId}
+//    Fields:
+//      - id: string (required, 1..128 chars, immutable on update)
+//      - studentId: string | null (optional, <= 128 chars)
+//      - studentCode: string | null (optional, <= 40 chars)
+//      - studentName: string (required, 1..120 chars)
+//      - batch: int | null (optional, 1..10)
+//      - subscriptionType: string | null (optional, 'regular' | 'free' | 'voucher')
+//      - learningMode: string | null (optional, 'online' | 'offline' | 'voucher' | 'vip')
+//      - amount: number (required, 0..100000000)
+//      - paymentMethod: string (required, 'Cash / Manual' | 'Bank Transfer' | 'Voucher')
+//      - source: string (required, 'manual-subscription' | 'transfer-proof' | 'voucher' | 'manual-journal')
+//      - validityLabel: string | null (optional, <= 120 chars)
+//      - note: string | null (optional, <= 500 chars)
+//      - recordedBy: string | null (optional, <= 120 chars)
+//      - recordedAt: string (required, 1..64 chars, immutable on update)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -145,6 +189,7 @@ service cloud.firestore {
                'phoneNumber',
                'photoDataUrl',
                'learningMode',
+               'subscriptionType',
                'monthlyFee',
                'transferProofDataUrl',
                'transferUploadedAt',
@@ -155,6 +200,10 @@ service cloud.firestore {
                'verifiedAt',
                'subscriptionStartDate',
                'subscriptionExpiresAt',
+               'subscriptionDeactivated',
+               'subscriptionDeactivatedAt',
+               'subscriptionGraduated',
+               'subscriptionGraduatedAt',
                'isWaitlist'
              ]) &&
              data.keys().hasAll([
@@ -190,11 +239,15 @@ service cloud.firestore {
              (!('learningMode' in data) ||
               data.learningMode == null ||
               (data.learningMode is string &&
-               data.learningMode in ['online', 'offline'])) &&
+               data.learningMode in ['online', 'offline', 'voucher', 'vip'])) &&
+             (!('subscriptionType' in data) ||
+              data.subscriptionType == null ||
+              (data.subscriptionType is string &&
+               data.subscriptionType in ['regular', 'free', 'voucher'])) &&
              (!('monthlyFee' in data) ||
               data.monthlyFee == null ||
               ((data.monthlyFee is int || data.monthlyFee is float) &&
-               (data.monthlyFee == 50000 || data.monthlyFee == 100000))) &&
+               (data.monthlyFee == 50000 || data.monthlyFee == 100000 || data.monthlyFee == 250000 || data.monthlyFee == 400000))) &&
              (!('transferProofDataUrl' in data) || data.transferProofDataUrl == null || (data.transferProofDataUrl is string && data.transferProofDataUrl.size() <= 400000)) &&
              (!('transferUploadedAt' in data) || data.transferUploadedAt == null || (data.transferUploadedAt is string && data.transferUploadedAt.size() <= 64)) &&
              (!('agreedToTerms' in data) || data.agreedToTerms == null || data.agreedToTerms is bool) &&
@@ -207,6 +260,10 @@ service cloud.firestore {
              (!('verifiedAt' in data) || data.verifiedAt == null || (data.verifiedAt is string && data.verifiedAt.size() <= 64)) &&
              (!('subscriptionStartDate' in data) || data.subscriptionStartDate == null || (data.subscriptionStartDate is string && data.subscriptionStartDate.size() <= 64)) &&
              (!('subscriptionExpiresAt' in data) || data.subscriptionExpiresAt == null || (data.subscriptionExpiresAt is string && data.subscriptionExpiresAt.size() <= 64)) &&
+             (!('subscriptionDeactivated' in data) || data.subscriptionDeactivated == null || data.subscriptionDeactivated is bool) &&
+             (!('subscriptionDeactivatedAt' in data) || data.subscriptionDeactivatedAt == null || (data.subscriptionDeactivatedAt is string && data.subscriptionDeactivatedAt.size() <= 64)) &&
+             (!('subscriptionGraduated' in data) || data.subscriptionGraduated == null || data.subscriptionGraduated is bool) &&
+             (!('subscriptionGraduatedAt' in data) || data.subscriptionGraduatedAt == null || (data.subscriptionGraduatedAt is string && data.subscriptionGraduatedAt.size() <= 64)) &&
              (!('isWaitlist' in data) || data.isWaitlist == null || data.isWaitlist is bool);
     }
 
@@ -214,6 +271,7 @@ service cloud.firestore {
       return data.keys().hasOnly([
                'id',
                'studentCode',
+               'authUid',
                'accessPin',
                'name',
                'birthPlace',
@@ -228,6 +286,7 @@ service cloud.firestore {
                'phoneNumber',
                'photoDataUrl',
                'learningMode',
+               'subscriptionType',
                'monthlyFee',
                'transferProofDataUrl',
                'transferUploadedAt',
@@ -243,6 +302,10 @@ service cloud.firestore {
                'lastVerifiedAt',
                'subscriptionStartDate',
                'subscriptionExpiresAt',
+               'subscriptionDeactivated',
+               'subscriptionDeactivatedAt',
+               'subscriptionGraduated',
+               'subscriptionGraduatedAt',
                'bestTypingWpm',
                'bestTypingScore',
                'lastTypingSession',
@@ -255,6 +318,10 @@ service cloud.firestore {
                'lastSessionDate',
                'attendanceDates',
                'gameProgress',
+               'learningTrack',
+               'accelerateProgress',
+               'accelerateVipProgress',
+               'vipReservedBatches',
                'createdAt'
              ]) &&
              data.keys().hasAll([
@@ -272,7 +339,8 @@ service cloud.firestore {
              ]) &&
              data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
              data.studentCode is string && data.studentCode.size() >= 1 && data.studentCode.size() <= 40 &&
-             (!('accessPin' in data) || data.accessPin == null || (data.accessPin is string && data.accessPin.size() <= 12)) &&
+             (data.get('authUid', null) == null || (data.authUid is string && data.authUid.size() <= 128)) &&
+             (data.get('accessPin', null) == null || (data.accessPin is string && data.accessPin.size() <= 12)) &&
              data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
              data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
              data.batch is int && data.batch >= 1 && data.batch <= 10 &&
@@ -282,70 +350,64 @@ service cloud.firestore {
              data.levelScores is map && data.levelScores.size() <= 20 &&
              data.mentorNote is string && data.mentorNote.size() <= 2000 &&
              data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
-             (!('birthPlace' in data) || data.birthPlace == null || (data.birthPlace is string && data.birthPlace.size() <= 120)) &&
-             (!('birthDate' in data) || data.birthDate == null || (data.birthDate is string && data.birthDate.size() <= 64)) &&
-             (!('parentName' in data) || data.parentName == null || (data.parentName is string && data.parentName.size() <= 120)) &&
-             (!('parentPhoneNumber' in data) || data.parentPhoneNumber == null || (data.parentPhoneNumber is string && data.parentPhoneNumber.size() <= 40)) &&
-             (!('schoolOrigin' in data) || data.schoolOrigin == null || (data.schoolOrigin is string && data.schoolOrigin.size() <= 160)) &&
-             (!('gradeClass' in data) || data.gradeClass == null || (data.gradeClass is string && data.gradeClass.size() <= 60)) &&
-             (!('address' in data) || data.address == null || (data.address is string && data.address.size() <= 600)) &&
-             (!('structuredAddress' in data) ||
-              data.structuredAddress == null ||
+             (data.get('birthPlace', null) == null || (data.birthPlace is string && data.birthPlace.size() <= 120)) &&
+             (data.get('birthDate', null) == null || (data.birthDate is string && data.birthDate.size() <= 64)) &&
+             (data.get('parentName', null) == null || (data.parentName is string && data.parentName.size() <= 120)) &&
+             (data.get('parentPhoneNumber', null) == null || (data.parentPhoneNumber is string && data.parentPhoneNumber.size() <= 40)) &&
+             (data.get('schoolOrigin', null) == null || (data.schoolOrigin is string && data.schoolOrigin.size() <= 160)) &&
+             (data.get('gradeClass', null) == null || (data.gradeClass is string && data.gradeClass.size() <= 60)) &&
+             (data.get('address', null) == null || (data.address is string && data.address.size() <= 600)) &&
+             (data.get('structuredAddress', null) == null ||
               (data.structuredAddress is map &&
                data.structuredAddress.keys().hasOnly(['province', 'regency', 'district', 'village', 'detail']) &&
                data.structuredAddress.size() <= 5)) &&
-             (!('phoneNumber' in data) || data.phoneNumber == null || (data.phoneNumber is string && data.phoneNumber.size() <= 40)) &&
-             (!('photoDataUrl' in data) || data.photoDataUrl == null || (data.photoDataUrl is string && data.photoDataUrl.size() <= 400000)) &&
-             (!('learningMode' in data) ||
-              data.learningMode == null ||
-              (data.learningMode is string &&
-               data.learningMode in ['online', 'offline'])) &&
-             (!('monthlyFee' in data) ||
-              data.monthlyFee == null ||
-              ((data.monthlyFee is int || data.monthlyFee is float) &&
-               (data.monthlyFee == 50000 || data.monthlyFee == 100000))) &&
-             (!('transferProofDataUrl' in data) || data.transferProofDataUrl == null || (data.transferProofDataUrl is string && data.transferProofDataUrl.size() <= 400000)) &&
-             (!('transferUploadedAt' in data) || data.transferUploadedAt == null || (data.transferUploadedAt is string && data.transferUploadedAt.size() <= 64)) &&
-             (!('agreedToTerms' in data) || data.agreedToTerms == null || data.agreedToTerms is bool) &&
-             (!('agreedMonthlyFee' in data) || data.agreedMonthlyFee == null || data.agreedMonthlyFee is bool) &&
-             (!('graduated' in data) || data.graduated == null || data.graduated is bool) &&
-             (!('lastVerifiedAt' in data) || data.lastVerifiedAt == null || (data.lastVerifiedAt is string && data.lastVerifiedAt.size() <= 64)) &&
-             (!('subscriptionStartDate' in data) || data.subscriptionStartDate == null || (data.subscriptionStartDate is string && data.subscriptionStartDate.size() <= 64)) &&
-             (!('subscriptionExpiresAt' in data) || data.subscriptionExpiresAt == null || (data.subscriptionExpiresAt is string && data.subscriptionExpiresAt.size() <= 64)) &&
-             (!('bestTypingWpm' in data) ||
-              data.bestTypingWpm == null ||
+             (data.get('phoneNumber', null) == null || (data.phoneNumber is string && data.phoneNumber.size() <= 40)) &&
+             (data.get('photoDataUrl', null) == null || (data.photoDataUrl is string && data.photoDataUrl.size() <= 400000)) &&
+             data.get('learningMode', null) in [null, 'online', 'offline', 'voucher', 'vip'] &&
+             data.get('subscriptionType', null) in [null, 'regular', 'free', 'voucher'] &&
+             data.get('monthlyFee', null) in [null, 50000, 100000, 250000, 400000] &&
+             (data.get('transferProofDataUrl', null) == null || (data.transferProofDataUrl is string && data.transferProofDataUrl.size() <= 400000)) &&
+             (data.get('transferUploadedAt', null) == null || (data.transferUploadedAt is string && data.transferUploadedAt.size() <= 64)) &&
+             data.get('agreedToTerms', null) in [null, true, false] &&
+             data.get('agreedMonthlyFee', null) in [null, true, false] &&
+             data.get('graduated', null) in [null, true, false] &&
+             (data.get('lastVerifiedAt', null) == null || (data.lastVerifiedAt is string && data.lastVerifiedAt.size() <= 64)) &&
+             (data.get('subscriptionStartDate', null) == null || (data.subscriptionStartDate is string && data.subscriptionStartDate.size() <= 64)) &&
+             (data.get('subscriptionExpiresAt', null) == null || (data.subscriptionExpiresAt is string && data.subscriptionExpiresAt.size() <= 64)) &&
+             data.get('subscriptionDeactivated', null) in [null, true, false] &&
+             (data.get('subscriptionDeactivatedAt', null) == null || (data.subscriptionDeactivatedAt is string && data.subscriptionDeactivatedAt.size() <= 64)) &&
+             data.get('subscriptionGraduated', null) in [null, true, false] &&
+             (data.get('subscriptionGraduatedAt', null) == null || (data.subscriptionGraduatedAt is string && data.subscriptionGraduatedAt.size() <= 64)) &&
+             (data.get('bestTypingWpm', null) == null ||
               (data.bestTypingWpm is number && data.bestTypingWpm >= 0 && data.bestTypingWpm <= 500)) &&
-             (!('bestTypingScore' in data) ||
-              data.bestTypingScore == null ||
+             (data.get('bestTypingScore', null) == null ||
               (data.bestTypingScore is number && data.bestTypingScore >= 0 && data.bestTypingScore <= 100)) &&
-             (!('lastTypingSession' in data) ||
-              data.lastTypingSession == null ||
+             (data.get('lastTypingSession', null) == null ||
               (data.lastTypingSession is map && data.lastTypingSession.size() <= 15)) &&
-             (!('typingHistoryCount' in data) ||
-              data.typingHistoryCount == null ||
+             (data.get('typingHistoryCount', null) == null ||
               (data.typingHistoryCount is int && data.typingHistoryCount >= 0 && data.typingHistoryCount <= 100000)) &&
-             (!('typingCompletedKeys' in data) ||
-              data.typingCompletedKeys == null ||
+             (data.get('typingCompletedKeys', null) == null ||
               (data.typingCompletedKeys is list && data.typingCompletedKeys.size() <= 300)) &&
-             (!('liveActivity' in data) ||
-              data.liveActivity == null ||
+             (data.get('liveActivity', null) == null ||
               (data.liveActivity is map && data.liveActivity.size() <= 10)) &&
-             (!('helpRequest' in data) ||
-              data.helpRequest == null ||
+             (data.get('helpRequest', null) == null ||
               (data.helpRequest is map && data.helpRequest.size() <= 10)) &&
-             (!('taskSubmissions' in data) ||
-              data.taskSubmissions == null ||
+             (data.get('taskSubmissions', null) == null ||
               (data.taskSubmissions is map && data.taskSubmissions.size() <= 250)) &&
-             (!('quizResults' in data) ||
-              data.quizResults == null ||
+             (data.get('quizResults', null) == null ||
               (data.quizResults is map && data.quizResults.size() <= 20)) &&
-             (!('lastSessionDate' in data) || data.lastSessionDate == null || (data.lastSessionDate is string && data.lastSessionDate.size() <= 32)) &&
-             (!('attendanceDates' in data) ||
-              data.attendanceDates == null ||
+             (data.get('lastSessionDate', null) == null || (data.lastSessionDate is string && data.lastSessionDate.size() <= 32)) &&
+             (data.get('attendanceDates', null) == null ||
               (data.attendanceDates is list && data.attendanceDates.size() <= 500)) &&
-             (!('gameProgress' in data) ||
-              data.gameProgress == null ||
-              (data.gameProgress is map && data.gameProgress.size() <= 10));
+             (data.get('gameProgress', null) == null ||
+              (data.gameProgress is map && data.gameProgress.size() <= 10)) &&
+             (!('learningTrack' in data) ||
+              data.learningTrack == null ||
+              (data.learningTrack is string &&
+               data.learningTrack in ['regular', 'accelerate', 'accelerate-vip'])) &&
+             (data.get('accelerateProgress', null) == null || (data.accelerateProgress is map && data.accelerateProgress.size() <= 8)) &&
+             (data.get('accelerateVipProgress', null) == null || (data.accelerateVipProgress is map && data.accelerateVipProgress.size() <= 12)) &&
+             (data.get('vipReservedBatches', null) == null || (data.vipReservedBatches is list && data.vipReservedBatches.size() <= 3));
     }
 
     function isValidChatMessage(data) {
@@ -407,6 +469,84 @@ service cloud.firestore {
              (!('activatedBy' in data) || data.activatedBy == null || (data.activatedBy is string && data.activatedBy.size() <= 120));
     }
 
+    function isValidVipScreenTimeSettings(data) {
+      return data.keys().hasOnly([
+               'enabled',
+               'preset',
+               'workBlockMinutes',
+               'mandatoryBreakMinutes',
+               'dailyMaxMinutes',
+               'eyeReminderIntervalMinutes',
+               'updatedAt',
+               'updatedBy'
+             ]) &&
+             data.keys().hasAll([
+               'enabled',
+               'preset',
+               'workBlockMinutes',
+               'mandatoryBreakMinutes',
+               'dailyMaxMinutes',
+               'eyeReminderIntervalMinutes',
+               'updatedAt'
+             ]) &&
+             data.enabled is bool &&
+             data.preset is string &&
+             data.preset in ['intl-60-15', 'intl-50-10', 'who-aap-120', 'off'] &&
+             data.workBlockMinutes is int && data.workBlockMinutes >= 0 && data.workBlockMinutes <= 180 &&
+             data.mandatoryBreakMinutes is int && data.mandatoryBreakMinutes >= 0 && data.mandatoryBreakMinutes <= 60 &&
+             data.dailyMaxMinutes is int && data.dailyMaxMinutes >= 30 && data.dailyMaxMinutes <= 360 &&
+             data.eyeReminderIntervalMinutes is int && data.eyeReminderIntervalMinutes >= 0 && data.eyeReminderIntervalMinutes <= 60 &&
+             data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64 &&
+             (!('updatedBy' in data) || data.updatedBy == null || (data.updatedBy is string && data.updatedBy.size() <= 120));
+    }
+
+    function isValidCashEntry(data) {
+      return data.keys().hasOnly([
+               'id',
+               'studentId',
+               'studentCode',
+               'studentName',
+               'batch',
+               'subscriptionType',
+               'learningMode',
+               'amount',
+               'paymentMethod',
+               'source',
+               'validityLabel',
+               'note',
+               'recordedBy',
+               'recordedAt'
+             ]) &&
+             data.keys().hasAll([
+               'id',
+               'studentName',
+               'amount',
+               'paymentMethod',
+               'source',
+               'recordedAt'
+             ]) &&
+             data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+             (!('studentId' in data) || data.studentId == null || (data.studentId is string && data.studentId.size() <= 128)) &&
+             (!('studentCode' in data) || data.studentCode == null || (data.studentCode is string && data.studentCode.size() <= 40)) &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+             (!('batch' in data) || data.batch == null || (data.batch is int && data.batch >= 1 && data.batch <= 10)) &&
+             (!('subscriptionType' in data) ||
+              data.subscriptionType == null ||
+              (data.subscriptionType is string &&
+               data.subscriptionType in ['regular', 'free', 'voucher'])) &&
+             (!('learningMode' in data) ||
+              data.learningMode == null ||
+              (data.learningMode is string &&
+               data.learningMode in ['online', 'offline', 'voucher', 'vip'])) &&
+             data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
+             data.paymentMethod is string && data.paymentMethod in ['Cash / Manual', 'Bank Transfer', 'Voucher'] &&
+             data.source is string && data.source in ['manual-subscription', 'transfer-proof', 'voucher', 'manual-journal'] &&
+             (!('validityLabel' in data) || data.validityLabel == null || (data.validityLabel is string && data.validityLabel.size() <= 120)) &&
+             (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 500)) &&
+             (!('recordedBy' in data) || data.recordedBy == null || (data.recordedBy is string && data.recordedBy.size() <= 120)) &&
+             data.recordedAt is string && data.recordedAt.size() >= 1 && data.recordedAt.size() <= 64;
+    }
+
     // ===============================================================
     // Allowed Collection & Document Paths
     // ===============================================================
@@ -446,6 +586,21 @@ service cloud.firestore {
       allow read: if true;
       allow create, update: if isValidAttentionSettings(request.resource.data);
       allow delete: if false;
+    }
+
+    match /settings/vipScreenTime {
+      allow read: if true;
+      allow create, update: if isValidVipScreenTimeSettings(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /cashEntries/{entryId} {
+      allow read: if true;
+      allow create: if isValidCashEntry(request.resource.data);
+      allow update: if isValidCashEntry(request.resource.data) &&
+                       request.resource.data.id == resource.data.id &&
+                       request.resource.data.recordedAt == resource.data.recordedAt;
+      allow delete: if true;
     }
 
     // ===============================================================

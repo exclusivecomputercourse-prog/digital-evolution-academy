@@ -13,6 +13,15 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ACCELERATE_TIERS,
+  ACCELERATE_TIER_COUNT,
+  accelerateTierToCertificateLevelMeta,
+  normalizeAccelerateProgress,
+  resolveStudentLearningTrack,
+} from '../data/accelerateData';
+import { computeSequentialAccelerateState } from '../utils/accelerateLogic';
+import { normalizeVipProgress } from '../data/accelerateVipData';
+import {
   BATCH_LIST,
   CURRICULUM_LEVELS,
   MAX_LEVEL,
@@ -57,6 +66,14 @@ interface IssuedCertificateItem {
   score: number;
   issuedIso: string;
   dateKey: string; // YYYY-MM-DD local date
+}
+
+function buildVipCertificateLevelMeta(): CurriculumLevel {
+  return {
+    ...(CURRICULUM_LEVELS[4] ?? CURRICULUM_LEVELS[0]),
+    level: 10,
+    title: 'Accelerate VIP · Spreadsheet Mastery (12 Modul)',
+  };
 }
 
 function toLocalDateKey(iso?: string): string {
@@ -273,6 +290,58 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   const allIssuedCertificates = useMemo<IssuedCertificateItem[]>(() => {
     const items: IssuedCertificateItem[] = [];
     for (const student of allStudents) {
+      const stuTrack = resolveStudentLearningTrack(student);
+      if (stuTrack === 'accelerate-vip') {
+        const vip = normalizeVipProgress(student);
+        if (
+          vip.graduated &&
+          typeof vip.certificateScore === 'number' &&
+          vip.certificateScore >= PASSING_SCORE_THRESHOLD &&
+          vip.certificateIssuedAt
+        ) {
+          const vipMeta = buildVipCertificateLevelMeta();
+          items.push({
+            key: `${student.id}-VIP`,
+            student,
+            levelMeta: vipMeta,
+            score: vip.certificateScore,
+            issuedIso: vip.certificateIssuedAt,
+            dateKey: toLocalDateKey(vip.certificateIssuedAt),
+          });
+        }
+        continue;
+      }
+
+      if (stuTrack === 'accelerate') {
+        const acc = normalizeAccelerateProgress(student);
+        const seq = computeSequentialAccelerateState(acc);
+        for (const tierNum of seq.passedTiers) {
+          const tierDef = ACCELERATE_TIERS.find((t) => t.tier === tierNum);
+          const sub = acc.tiers[tierNum];
+          if (!tierDef || !sub || sub.status !== 'passed') continue;
+          const exactScore = sub.verifiedSnapshot?.score ?? sub.score;
+          const exactVerifiedAt = sub.verifiedSnapshot?.verifiedAt ?? sub.verifiedAt;
+          if (
+            typeof exactScore !== 'number' ||
+            exactScore < PASSING_SCORE_THRESHOLD ||
+            exactScore > 100 ||
+            !exactVerifiedAt
+          ) {
+            continue;
+          }
+          const levelMeta = accelerateTierToCertificateLevelMeta(tierDef);
+          items.push({
+            key: `${student.id}-T${tierDef.tier}`,
+            student,
+            levelMeta,
+            score: exactScore,
+            issuedIso: exactVerifiedAt,
+            dateKey: toLocalDateKey(exactVerifiedAt),
+          });
+        }
+        continue;
+      }
+
       for (const lvl of CURRICULUM_LEVELS) {
         const isUnlocked =
           Boolean(student.graduated) || lvl.level < student.level;
@@ -383,7 +452,69 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   );
 
   // === DATA SISWA TUNGGAL ===
+  const targetTrack = resolveStudentLearningTrack(targetStudent);
+  const isAccelerateTarget = targetTrack === 'accelerate';
+  const isVipTarget = targetTrack === 'accelerate-vip';
+
   const certificateEntries = useMemo(() => {
+    if (isVipTarget) {
+      const vip = normalizeVipProgress(targetStudent);
+      const vipMeta = buildVipCertificateLevelMeta();
+      const unlocked = Boolean(
+        vip.graduated &&
+          typeof vip.certificateScore === 'number' &&
+          vip.certificateScore >= PASSING_SCORE_THRESHOLD &&
+          vip.certificateIssuedAt
+      );
+      const score = typeof vip.certificateScore === 'number' ? vip.certificateScore : 0;
+      return [
+        {
+          levelMeta: vipMeta,
+          isUnlocked: unlocked,
+          isInProgress: !unlocked,
+          score,
+          statusLabel: unlocked
+            ? `Lulus 12/12 Modul · Nilai Akhir ${score}%`
+            : `Progress ${vip.completedCount}/12 Modul (${vip.progressPct}%) · Luluskan Tugas Akhir`,
+        },
+      ];
+    }
+
+    if (isAccelerateTarget) {
+      const acc = normalizeAccelerateProgress(targetStudent);
+      const seq = computeSequentialAccelerateState(acc);
+      return ACCELERATE_TIERS.map((tierDef) => {
+        const levelMeta = accelerateTierToCertificateLevelMeta(tierDef);
+        const sub = acc.tiers[tierDef.tier];
+        const exactScore = sub?.verifiedSnapshot?.score ?? sub?.score;
+        const isUnlocked = seq.passedTiers.includes(tierDef.tier);
+        const isInProgress =
+          !isUnlocked &&
+          (sub?.status === 'submitted' ||
+            sub?.status === 'needs_revision' ||
+            sub?.status === 'in_progress' ||
+            tierDef.tier === seq.effectiveActiveTier);
+        const score = typeof exactScore === 'number' ? exactScore : 0;
+        const statusLabel = isUnlocked
+          ? `Lulus · Nilai ${score}%`
+          : sub?.status === 'needs_revision'
+            ? `Perlu Revisi · Nilai ${score}%`
+            : sub?.status === 'submitted'
+              ? 'Menunggu Verifikasi Mentor'
+              : isInProgress
+                ? `Uji Tier ${tierDef.tier} Aktif`
+                : 'Terkunci · Selesaikan Tier Sebelumnya';
+
+        return {
+          levelMeta,
+          isUnlocked,
+          isInProgress,
+          score,
+          statusLabel,
+        };
+      });
+    }
+
     return CURRICULUM_LEVELS.map((lvl) => {
       if (!targetStudent) {
         return {
@@ -417,7 +548,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
         statusLabel,
       };
     });
-  }, [targetStudent]);
+  }, [isAccelerateTarget, isVipTarget, targetStudent]);
 
   const unlockedCount = useMemo(
     () => certificateEntries.filter((entry) => entry.isUnlocked).length,
@@ -1119,10 +1250,12 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                 compactMobile ? 'text-lg' : 'text-2xl sm:text-3xl'
               }`}
             >
-              Badge Level &amp; Sertifikat Siswa
+              Badge {isAccelerateTarget ? '4 Tier' : 'Level'} &amp; Sertifikat Siswa
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 max-w-2xl">
-              Setiap level (Level 0–10) yang lulus verifikasi mentor (≥ {PASSING_SCORE_THRESHOLD}%) otomatis membuka lencana badge level dan menerbitkan sertifikat resmi siap unduh.
+              {isAccelerateTarget
+                ? `Track Akselerasi SMA & Karier memiliki tepat 4 Sertifikat Uji Berjenjang (Tier 1–4) berpusat pada Google Workspace (lulus ≥ ${PASSING_SCORE_THRESHOLD}%).`
+                : `Setiap level (Level 0–10) yang lulus verifikasi mentor (≥ ${PASSING_SCORE_THRESHOLD}%) otomatis membuka lencana badge level dan menerbitkan sertifikat resmi siap unduh.`}
             </p>
           </div>
 
@@ -1133,7 +1266,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
             <p className="mt-0.5 text-2xl font-bold font-mono tabular-nums text-[#C81E1E] dark:text-[#E5B94C]">
               {unlockedCount}{' '}
               <span className="text-sm font-semibold text-slate-400 dark:text-neutral-500">
-                / {TOTAL_LEVEL_COUNT} Level
+                / {isAccelerateTarget ? `${ACCELERATE_TIER_COUNT} Tier` : `${TOTAL_LEVEL_COUNT} Level`}
               </span>
             </p>
           </div>
@@ -1306,11 +1439,13 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#C48A14] dark:text-[#E5B94C]" />
                 <h2 className="text-sm sm:text-base font-bold text-[#1E293B] dark:text-white">
-                  Koleksi Badge Level (Level 0 – Level 10)
+                  {isAccelerateTarget
+                    ? 'Koleksi Badge Kompetensi (4 Tier)'
+                    : 'Koleksi Badge Level (Level 0 – Level 10)'}
                 </h2>
               </div>
               <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-neutral-400">
-                {unlockedCount} / {TOTAL_LEVEL_COUNT} Badge Terbuka
+                {unlockedCount} / {isAccelerateTarget ? ACCELERATE_TIER_COUNT : TOTAL_LEVEL_COUNT} Badge Terbuka
               </span>
             </div>
 
@@ -1318,7 +1453,9 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
               className={`grid gap-2.5 ${
                 compactMobile
                   ? 'grid-cols-2'
-                  : 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3'
+                  : isAccelerateTarget
+                    ? 'grid-cols-2 sm:grid-cols-4 gap-3'
+                    : 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3'
               }`}
             >
               {certificateEntries.map(({ levelMeta, isUnlocked, isInProgress, score }) => (
@@ -1341,7 +1478,9 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                           : 'bg-slate-300/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                     }`}
                   >
-                    {isUnlocked ? `L${levelMeta.level}` : <Lock className="w-3.5 h-3.5" />}
+                    {isUnlocked
+                      ? `${isAccelerateTarget ? 'T' : 'L'}${levelMeta.level}`
+                      : <Lock className="w-3.5 h-3.5" />}
                   </div>
                   <div>
                     <p
@@ -1367,8 +1506,8 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                       {isUnlocked
                         ? `Terbuka · ${score}%`
                         : isInProgress
-                          ? `Progres L${levelMeta.level} · Belum Lulus`
-                          : `Level ${levelMeta.level} · Terkunci`}
+                          ? `Progres ${isAccelerateTarget ? 'T' : 'L'}${levelMeta.level} · Belum Lulus`
+                          : `${isAccelerateTarget ? 'Tier' : 'Level'} ${levelMeta.level} · Terkunci`}
                     </p>
                   </div>
                 </div>
@@ -1384,9 +1523,18 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                   Belum Ada Badge &amp; Sertifikat Aktif
                 </p>
                 <p className="text-slate-600 dark:text-neutral-300 leading-relaxed">
-                  <strong>{targetStudent.name}</strong> saat ini masih berprogres di{' '}
-                  <strong>Level {targetStudent.level}</strong> (skor berjalan {targetStudent.score}%).
-                  Badge dan sertifikat resmi Level {targetStudent.level} akan aktif otomatis setelah seluruh tugas, proyek, dan evaluasi Level {targetStudent.level} lulus verifikasi mentor (≥ {PASSING_SCORE_THRESHOLD}%).
+                  {isAccelerateTarget ? (
+                    <>
+                      <strong>{targetStudent.name}</strong> tergabung di jalur <strong>Akselerasi SMA (4 Tier)</strong>.
+                      Badge dan sertifikat ke-1 s.d. ke-4 aktif otomatis setelah lulus masing-masing uji berjenjang Google Workspace (≥ {PASSING_SCORE_THRESHOLD}%).
+                    </>
+                  ) : (
+                    <>
+                      <strong>{targetStudent.name}</strong> saat ini masih berprogres di{' '}
+                      <strong>Level {targetStudent.level}</strong> (skor berjalan {targetStudent.score}%).
+                      Badge dan sertifikat resmi Level {targetStudent.level} akan aktif otomatis setelah seluruh tugas, proyek, dan evaluasi Level {targetStudent.level} lulus verifikasi mentor (≥ {PASSING_SCORE_THRESHOLD}%).
+                    </>
+                  )}
                 </p>
               </div>
             </section>
@@ -1423,7 +1571,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                               : 'bg-slate-300/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-700'
                         }`}
                       >
-                        L{levelMeta.level}
+                        {isAccelerateTarget ? `T${levelMeta.level}` : `L${levelMeta.level}`}
                       </div>
                       <div className="min-w-0">
                         <p
@@ -1433,7 +1581,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                               : 'text-slate-500 dark:text-slate-500'
                           }`}
                         >
-                          Level {levelMeta.level} · {levelMeta.semesterTag}
+                          {isAccelerateTarget ? 'Tier' : 'Level'} {levelMeta.level} · {levelMeta.semesterTag}
                         </p>
                         <h2
                           className={`text-base font-bold leading-snug ${
@@ -1455,7 +1603,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                     ) : isInProgress ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-100/90 dark:bg-amber-950/45 text-[#B45309] dark:text-[#E5B94C] border border-amber-300/80 dark:border-[#E5B94C]/35 whitespace-nowrap shrink-0">
                         <Lock className="w-3 h-3" />
-                        <span>Progres Level {levelMeta.level}</span>
+                        <span>Progres {isAccelerateTarget ? 'Tier' : 'Level'} {levelMeta.level}</span>
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-300/80 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 whitespace-nowrap shrink-0">
@@ -1535,7 +1683,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                     <p className="text-xs text-slate-500 dark:text-neutral-400 flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5 text-[#C48A14] dark:text-[#E5B94C] shrink-0" />
                       <span>
-                        Otomatis terbuka setelah menuntaskan Level {levelMeta.level} (skor ≥ {PASSING_SCORE_THRESHOLD}% &amp; terverifikasi mentor).
+                        Otomatis terbuka setelah menuntaskan {isAccelerateTarget ? 'Tier' : 'Level'} {levelMeta.level} (skor ≥ {PASSING_SCORE_THRESHOLD}% &amp; terverifikasi mentor).
                       </span>
                     </p>
                   )}

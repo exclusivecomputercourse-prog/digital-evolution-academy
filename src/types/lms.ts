@@ -17,6 +17,8 @@ export type LabMenu =
   | 'student-dashboard'
   | 'student-assessment'
   | 'subscription'
+  | 'cash-journal'
+  | 'wa-center'
   | 'rank-level'
   | 'seat-planner'
   | 'practice'
@@ -468,7 +470,177 @@ export interface LevelQuizResult {
 
 export type LearningMode = 'online' | 'offline' | 'voucher' | 'vip';
 
+export type LearningTrack = 'regular' | 'accelerate' | 'accelerate-vip';
+
+export type AccelerateTierNumber = 1 | 2 | 3 | 4;
+
+export type AccelerateTierStatus =
+  | 'not_started'
+  | 'in_progress'
+  | 'submitted'
+  | 'needs_revision'
+  | 'passed';
+
+export type AccelerateSyncStatus =
+  | 'idle'
+  | 'local_draft'
+  | 'saving'
+  | 'sync_failed'
+  | 'synced';
+
+export interface AccelerateVerifiedSnapshot {
+  versionId: string;
+  tier: AccelerateTierNumber;
+  score: number;
+  verifiedAt: string;
+  verifiedBy?: string;
+  workUrl?: string;
+  secondaryUrl?: string;
+  notes?: string;
+  captureDataUrl?: string;
+  checklistDone: string[];
+  mentorCriteriaChecked: string[];
+  mentorFeedback?: string;
+}
+
+export interface AccelerateScoreCorrection {
+  previousScore?: number;
+  newScore: number;
+  previousStatus: AccelerateTierStatus;
+  newStatus: AccelerateTierStatus;
+  reason: string;
+  correctedAt: string;
+  correctedBy?: string;
+}
+
+export interface AccelerateTierSubmission {
+  tier: AccelerateTierNumber;
+  status: AccelerateTierStatus;
+  syncStatus?: AccelerateSyncStatus;
+  syncError?: string;
+  storageConfirmed?: boolean;
+  submissionId?: string;
+  score?: number;
+  workUrl?: string;
+  secondaryUrl?: string;
+  notes?: string;
+  captureDataUrl?: string;
+  checklistDone?: string[];
+  mentorCriteriaChecked?: string[];
+  mentorReviewed?: boolean;
+  submittedAt?: string;
+  verifiedAt?: string;
+  mentorFeedback?: string;
+  verifiedSnapshot?: AccelerateVerifiedSnapshot;
+  revisionStatus?: 'none' | 'in_progress' | 'submitted';
+  revisionWorkUrl?: string;
+  revisionSecondaryUrl?: string;
+  revisionNotes?: string;
+  revisionCaptureDataUrl?: string;
+  revisionChecklistDone?: string[];
+  revisionUpdatedAt?: string;
+  correctionHistory?: AccelerateScoreCorrection[];
+}
+
+export interface AccelerateStudentProgress {
+  activeTier: AccelerateTierNumber;
+  graduated?: boolean;
+  graduatedAt?: string;
+  updatedAt?: string;
+  tiers: Record<number, AccelerateTierSubmission>;
+}
+
+export type AccelerateVipModuleNumber =
+  | 1
+  | 2
+  | 3
+  | 4
+  | 5
+  | 6
+  | 7
+  | 8
+  | 9
+  | 10
+  | 11
+  | 12;
+
+export type AccelerateVipModuleStatus =
+  | 'not_started'
+  | 'in_progress'
+  | 'submitted'
+  | 'needs_revision'
+  | 'passed';
+
+export interface AccelerateVipVerifiedSnapshot {
+  workUrl: string;
+  notes?: string;
+  captureDataUrl?: string;
+  submittedAt: string;
+  verifiedAt: string;
+  score: number;
+  mentorReviewed: true;
+}
+
+export interface AccelerateVipModuleSubmission {
+  moduleNumber: AccelerateVipModuleNumber;
+  status: AccelerateVipModuleStatus;
+  syncStatus?: AccelerateSyncStatus;
+  syncError?: string;
+  storageConfirmed?: boolean;
+  workUrl?: string;
+  notes?: string;
+  captureDataUrl?: string;
+  submittedAt?: string;
+  verifiedAt?: string;
+  score?: number;
+  mentorReviewed?: boolean;
+  mentorFeedback?: string;
+  verifiedSnapshot?: AccelerateVipVerifiedSnapshot;
+  revisionWorkUrl?: string;
+  revisionNotes?: string;
+  revisionCaptureDataUrl?: string;
+  revisionStatus?: 'draft' | 'submitted' | 'needs_revision';
+  revisionSubmittedAt?: string;
+  correctionHistory?: AccelerateScoreCorrection[];
+}
+
+export interface AccelerateVipProgress {
+  activeModule: AccelerateVipModuleNumber;
+  completedCount: number;
+  totalModules: 12;
+  progressPct: number;
+  graduated?: boolean;
+  graduatedAt?: string;
+  certificateScore?: number;
+  certificateIssuedAt?: string;
+  updatedAt?: string;
+  modules: Record<number, AccelerateVipModuleSubmission>;
+}
+
 export type SubscriptionType = 'regular' | 'free' | 'voucher';
+
+export type CashEntrySource =
+  | 'manual-subscription'
+  | 'transfer-proof'
+  | 'voucher'
+  | 'manual-journal';
+
+export interface CashJournalEntry {
+  id: string;
+  studentId?: string;
+  studentCode?: string;
+  studentName: string;
+  batch?: BatchNumber;
+  subscriptionType?: SubscriptionType;
+  learningMode?: LearningMode;
+  amount: number;
+  paymentMethod: 'Cash / Manual' | 'Bank Transfer' | 'Voucher';
+  source: CashEntrySource;
+  validityLabel?: string;
+  note?: string;
+  recordedBy?: string;
+  recordedAt: string;
+}
 
 export interface StudentGameProgress {
   highestLevelCompleted: number; // 0..100
@@ -499,6 +671,7 @@ export interface StudentRecord {
   photoDataUrl?: string;
   batch: BatchNumber;
   pcNumber: number;
+  vipReservedBatches?: BatchNumber[];
   level: number; // 0..10
   score: number; // active level score 0..100
   levelScores: Record<number, number>;
@@ -519,6 +692,9 @@ export interface StudentRecord {
   gameProgress?: StudentGameProgress;
   accessPin?: string; // 6-digit personal dashboard PIN created by student
   learningMode?: LearningMode;
+  learningTrack?: LearningTrack;
+  accelerateProgress?: AccelerateStudentProgress;
+  accelerateVipProgress?: AccelerateVipProgress;
   subscriptionType?: SubscriptionType;
   monthlyFee?: number;
   transferProofDataUrl?: string;
@@ -612,6 +788,7 @@ export interface NewStudentInput {
   isWaitlist?: boolean;
   batch: BatchNumber;
   pcNumber: number;
+  vipReservedBatches?: BatchNumber[];
   initialLevel: number;
 }
 
@@ -620,4 +797,21 @@ export interface LabAttentionState {
   message: string;
   updatedAt: string;
   activatedBy?: string;
+}
+
+export type VipScreenTimePreset =
+  | 'intl-60-15'
+  | 'intl-50-10'
+  | 'who-aap-120'
+  | 'off';
+
+export interface VipScreenTimeSettings {
+  enabled: boolean;
+  preset: VipScreenTimePreset;
+  workBlockMinutes: number;
+  mandatoryBreakMinutes: number;
+  dailyMaxMinutes: number;
+  eyeReminderIntervalMinutes: number;
+  updatedAt: string;
+  updatedBy?: string;
 }

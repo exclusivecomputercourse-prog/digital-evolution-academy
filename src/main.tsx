@@ -16,22 +16,39 @@ if (typeof window !== 'undefined') {
   });
 
   if ('serviceWorker' in navigator) {
-    let isRefreshing = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (isRefreshing) return;
-      isRefreshing = true;
-      window.location.reload();
-    });
-    window.addEventListener('load', () => {
+    const isLocalHost =
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1';
+    if (!import.meta.env.PROD || isLocalHost) {
+      // Never serve stale PWA caches on localhost/dev server
       navigator.serviceWorker
-        .register('/sw.js', { updateViaCache: 'none' })
-        .then((reg) => {
-          void reg.update().catch(() => undefined);
-        })
-        .catch(() => {
-          // Service worker registration skipped if blocked by environment
-        });
-    });
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+        .catch(() => undefined);
+      if ('caches' in window) {
+        caches
+          .keys()
+          .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+          .catch(() => undefined);
+      }
+    } else {
+      let isRefreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (isRefreshing) return;
+        isRefreshing = true;
+        window.location.reload();
+      });
+      window.addEventListener('load', () => {
+        navigator.serviceWorker
+          .register('/sw.js', { updateViaCache: 'none' })
+          .then((reg) => {
+            void reg.update().catch(() => undefined);
+          })
+          .catch(() => {
+            // Service worker registration skipped if blocked by environment
+          });
+      });
+    }
   }
 }
 

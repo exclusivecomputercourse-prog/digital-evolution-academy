@@ -18,6 +18,24 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import {
+  ACCELERATE_TIERS,
+  ACCELERATE_TIER_COUNT,
+  computeAccelerateSummary,
+  normalizeAccelerateProgress,
+  resolveStudentLearningTrack,
+} from '../data/accelerateData';
+import {
+  ACCELERATE_VIP_MODULES,
+  VIP_MODULE_COUNT,
+  normalizeVipProgress,
+} from '../data/accelerateVipData';
+import {
+  validateAccelerateTierGrading,
+} from '../utils/accelerateLogic';
+import {
+  validateVipModuleGrading,
+} from '../utils/accelerateVipLogic';
 import { inferBookMenuFromGradeClass } from '../data/libraryData';
 import {
   BATCH_LIST,
@@ -27,7 +45,13 @@ import {
   formatBatchLabel,
   getLevelMeta,
 } from '../data/mockData';
-import { BatchNumber, StudentRecord } from '../types/lms';
+import {
+  AccelerateTierNumber,
+  AccelerateVipModuleNumber,
+  BatchNumber,
+  LearningTrack,
+  StudentRecord,
+} from '../types/lms';
 import {
   computeStudentAttendance,
   computeStudentAverageScore,
@@ -50,6 +74,30 @@ interface OwnerAssessmentViewProps {
   onBatchSetScore: (studentIds: string[], nextScore: number) => void;
   onResolveMentorHelp: (studentId: string) => void;
   onViewPublicReport: (studentId: string) => void;
+  onChangeStudentLearningTrack?: (studentId: string, nextTrack: LearningTrack) => void;
+  onGradeAccelerateTier?: (
+    studentId: string,
+    tier: AccelerateTierNumber,
+    params: {
+      score: string | number;
+      pass: boolean;
+      mentorReviewed?: boolean;
+      mentorCriteriaChecked?: string[];
+      feedback?: string;
+      correctionReason?: string;
+    }
+  ) => { ok: boolean; error?: string } | void;
+  onGradeVipModule?: (
+    studentId: string,
+    moduleNumber: AccelerateVipModuleNumber,
+    params: {
+      score: string | number;
+      pass: boolean;
+      mentorReviewed?: boolean;
+      feedback?: string;
+      correctionReason?: string;
+    }
+  ) => { ok: boolean; error?: string } | void;
 }
 
 type AssessmentFilterMode = 'all' | 'needs-verify' | 'has-mandiri';
@@ -78,6 +126,9 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
   onBatchSetScore,
   onResolveMentorHelp,
   onViewPublicReport,
+  onChangeStudentLearningTrack,
+  onGradeAccelerateTier,
+  onGradeVipModule,
 }) => {
   const [sectionTab, setSectionTab] = useState<ScoreSectionTab>('score-list');
   const [gameModeTab, setGameModeTab] = useState<'offline' | 'online'>('offline');
@@ -92,10 +143,30 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
   );
   const flags = useFeatureFlags();
   const [scoreDrafts, setScoreDrafts] = useState<Record<string, string>>({});
+  const [tierScoreDrafts, setTierScoreDrafts] = useState<Record<string, string>>({});
+  const [tierFeedbackDrafts, setTierFeedbackDrafts] = useState<Record<string, string>>({});
+  const [tierReviewedDrafts, setTierReviewedDrafts] = useState<Record<string, boolean>>({});
+  const [tierMentorCriteriaDrafts, setTierMentorCriteriaDrafts] = useState<Record<string, string[]>>({});
+  const [tierCorrectionReasonDrafts, setTierCorrectionReasonDrafts] = useState<Record<string, string>>({});
+  const [tierGradeError, setTierGradeError] = useState<Record<string, string | null>>({});
+  const [vipScoreDrafts, setVipScoreDrafts] = useState<Record<string, string>>({});
+  const [vipFeedbackDrafts, setVipFeedbackDrafts] = useState<Record<string, string>>({});
+  const [vipReviewedDrafts, setVipReviewedDrafts] = useState<Record<string, boolean>>({});
+  const [vipCorrectionDrafts, setVipCorrectionDrafts] = useState<Record<string, string>>({});
+  const [vipGradeError, setVipGradeError] = useState<Record<string, string | null>>({});
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const enrichedStudents = useMemo(() => {
     return students.map((student) => {
+      const learningTrack = resolveStudentLearningTrack(student);
+      const isAccelerate = learningTrack === 'accelerate';
+      const isAccelerateVip = learningTrack === 'accelerate-vip';
+      const accProgress = normalizeAccelerateProgress(student);
+      const accSummary = computeAccelerateSummary(student);
+      const vipProgress = normalizeVipProgress(student);
+      const vipSubmittedCount = Object.values(vipProgress.modules).filter(
+        (m) => m.status === 'submitted'
+      ).length;
       const levelMeta = getLevelMeta(student.level);
       const taskSummary = getStudentLevelTaskSummary(student);
       const readySubmissions = getStudentTaskSubmissionsList(student).filter(
@@ -122,10 +193,13 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
         attendance.percentage
       );
       const canGraduate = taskSummary.canGraduateLevel;
-      const needsVerifyCount =
-        readySubmissions.length +
-        (student.helpRequest ? 1 : 0) +
-        (canGraduate ? 1 : 0);
+      const needsVerifyCount = isAccelerate
+        ? accSummary.submittedCount + (student.helpRequest ? 1 : 0)
+        : isAccelerateVip
+          ? vipSubmittedCount + (student.helpRequest ? 1 : 0)
+          : readySubmissions.length +
+            (student.helpRequest ? 1 : 0) +
+            (canGraduate ? 1 : 0);
       const hasMandiriActivity =
         gameAttempts > 0 ||
         quizCount > 0 ||
@@ -137,6 +211,13 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
 
       return {
         student,
+        learningTrack,
+        isAccelerate,
+        isAccelerateVip,
+        accProgress,
+        accSummary,
+        vipProgress,
+        vipSubmittedCount,
         levelMeta,
         taskSummary,
         readySubmissions,
@@ -506,6 +587,11 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                         <p className="text-xs sm:text-sm font-bold text-[#1E293B] dark:text-white truncate">
                           {student.name}
                         </p>
+                        {item.isAccelerate && (
+                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-[#B45309] dark:text-[#E5B94C] border border-amber-500/35 shrink-0">
+                            ACCEL
+                          </span>
+                        )}
                         <span
                           title="Average of 5 scores (Level, Practice, Game, Quiz, Attendance)"
                           className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0 ${
@@ -528,27 +614,48 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                         {student.batch === ONLINE_BATCH_NUMBER || student.learningMode === 'online'
                           ? 'Online'
                           : `B${student.batch}·PC${String(student.pcNumber).padStart(2, '0')}`}{' '}
-                        · L{student.level} · {item.taskSummary.verifiedCount}/{item.taskSummary.totalTasks} tasks
+                        ·{' '}
+                        {item.isAccelerateVip
+                          ? `VIP Progress ${item.vipProgress.completedCount}/${VIP_MODULE_COUNT} (${item.vipProgress.progressPct}%)`
+                          : item.isAccelerate
+                            ? `Tier ${item.accSummary.activeTier}/${ACCELERATE_TIER_COUNT} · ${item.accSummary.passedCount}/4 Certs`
+                            : `L${student.level} · ${item.taskSummary.verifiedCount}/${item.taskSummary.totalTasks} tasks`}
                       </p>
                     </div>
                   </div>
 
                   {/* Center: Color-Coded Score Bars */}
                   <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 xl:gap-3 items-center min-w-0">
-                    {/* Bar 1: Level Lab 0-10 */}
+                    {/* Bar 1: Level Lab 0-10 OR Accelerate 4 Tiers OR Accelerate VIP Progress */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="text-slate-500 dark:text-neutral-400 font-medium">
-                          Lab Level
+                          {item.isAccelerateVip
+                            ? 'VIP Progress'
+                            : item.isAccelerate
+                              ? 'Accelerate Tiers'
+                              : 'Lab Level'}
                         </span>
                         <span className="font-mono font-bold text-sky-600 dark:text-sky-400">
-                          L{student.level}/{MAX_LEVEL}
+                          {item.isAccelerateVip
+                            ? `${item.vipProgress.progressPct}% (${item.vipProgress.completedCount}/12)`
+                            : item.isAccelerate
+                              ? `${item.accSummary.passedCount}/${ACCELERATE_TIER_COUNT} Certs`
+                              : `L${student.level}/${MAX_LEVEL}`}
                         </span>
                       </div>
                       <div className="h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
                         <div
                           className="h-full rounded-full bg-sky-500 transition-all"
-                          style={{ width: `${levelPct}%` }}
+                          style={{
+                            width: `${
+                              item.isAccelerateVip
+                                ? item.vipProgress.progressPct
+                                : item.isAccelerate
+                                  ? Math.round((item.accSummary.passedCount / ACCELERATE_TIER_COUNT) * 100)
+                                  : levelPct
+                            }%`,
+                          }}
                         />
                       </div>
                     </div>
@@ -875,6 +982,35 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {onChangeStudentLearningTrack && (
+                  <select
+                    aria-label={`Track mode for ${selectedItem.student.name}`}
+                    value={selectedItem.learningTrack}
+                    onChange={(e) =>
+                      onChangeStudentLearningTrack(
+                        selectedItem.student.id,
+                        e.target.value as LearningTrack
+                      )
+                    }
+                    className={`h-8 px-2.5 rounded-lg border text-xs font-bold cursor-pointer focus:outline-none ${
+                      selectedItem.isAccelerateVip
+                        ? 'bg-purple-50 dark:bg-[#241A36] border-purple-300/80 dark:border-purple-400/45 text-purple-800 dark:text-purple-300'
+                        : selectedItem.isAccelerate
+                          ? 'bg-amber-50 dark:bg-[#2A2112] border-amber-300/80 dark:border-[#E5B94C]/45 text-[#B45309] dark:text-[#E5B94C]'
+                          : 'bg-slate-100 dark:bg-[#252830] border-slate-200 dark:border-white/15 text-slate-800 dark:text-slate-100'
+                    }`}
+                  >
+                    <option value="regular" className="bg-white text-slate-900 dark:bg-[#1E1F20] dark:text-slate-100 font-semibold">
+                      Track: Regular (L0–10)
+                    </option>
+                    <option value="accelerate" className="bg-white text-slate-900 dark:bg-[#1E1F20] dark:text-slate-100 font-semibold">
+                      Track: Accelerate (4 Tiers)
+                    </option>
+                    <option value="accelerate-vip" className="bg-white text-slate-900 dark:bg-[#1E1F20] dark:text-slate-100 font-semibold">
+                      Track: Accelerate VIP (12 Modul)
+                    </option>
+                  </select>
+                )}
                 {selectedItem.student.helpRequest && (
                   <button
                     type="button"
@@ -906,7 +1042,680 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
               </div>
             </div>
 
-            {/* Modal Two-Pillar Detail */}
+            {/* Modal Body: Accelerate 4-Tier Exam Grading OR Regular Two-Pillar Detail */}
+            {selectedItem.isAccelerate ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#B45309] dark:text-[#E5B94C]">
+                    Accelerate SMA · 4 Tier Competency Exams ({selectedItem.accSummary.passedCount}/4 Passed)
+                  </h3>
+                  <span className="text-[11px] font-mono text-slate-500 dark:text-neutral-400">
+                    Google Workspace + 4 Certificates Track
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  {ACCELERATE_TIERS.map((tierDef) => {
+                    const sub = selectedItem.accProgress.tiers[tierDef.tier];
+                    const draftKey = `${selectedItem.student.id}-T${tierDef.tier}`;
+                    const scoreVal =
+                      tierScoreDrafts[draftKey] ??
+                      (typeof sub?.score === 'number' ? String(sub.score) : '');
+                    const feedbackVal =
+                      tierFeedbackDrafts[draftKey] ?? sub?.mentorFeedback ?? '';
+                    const reviewedVal =
+                      tierReviewedDrafts[draftKey] ?? Boolean(sub?.mentorReviewed);
+                    const mentorCriteriaVal =
+                      tierMentorCriteriaDrafts[draftKey] ??
+                      sub?.mentorCriteriaChecked ??
+                      [];
+                    const correctionReasonVal =
+                      tierCorrectionReasonDrafts[draftKey] ?? '';
+                    const isPassed = sub?.status === 'passed';
+                    const isSubmitted = sub?.status === 'submitted';
+                    const isNeedsRevision = sub?.status === 'needs_revision';
+                    const displayEvidence = sub?.verifiedSnapshot ?? sub;
+
+                    const passEligibility = validateAccelerateTierGrading(
+                      selectedItem.accProgress,
+                      tierDef.tier,
+                      {
+                        scoreInput: scoreVal,
+                        pass: true,
+                        mentorReviewed: reviewedVal,
+                        mentorCriteriaChecked: mentorCriteriaVal,
+                        feedback: feedbackVal.trim() || undefined,
+                        correctionReason: correctionReasonVal.trim() || undefined,
+                      }
+                    );
+
+                    return (
+                      <div
+                        key={draftKey}
+                        className={`rounded-xl border p-4 space-y-3 ${
+                          isPassed
+                            ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300/80 dark:border-emerald-500/35'
+                            : isSubmitted
+                              ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-300/80 dark:border-[#E5B94C]/40'
+                              : isNeedsRevision
+                                ? 'bg-rose-50/40 dark:bg-rose-950/15 border-rose-300/80 dark:border-rose-500/35'
+                                : 'bg-slate-50/80 dark:bg-[#131314] border-slate-200/70 dark:border-white/[0.06]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-xs font-bold text-[#1E293B] dark:text-white">
+                              Tier {tierDef.tier} · {tierDef.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-neutral-400">
+                              Student Self-Check: {sub?.checklistDone?.length ?? 0}/{tierDef.criteria.length} · Mentor Check: {mentorCriteriaVal.length}/{tierDef.criteria.length} · Cert: {tierDef.certificateTitle}
+                            </div>
+                          </div>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                              isPassed
+                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                                : isSubmitted
+                                  ? 'bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'
+                                  : isNeedsRevision
+                                    ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                                    : 'bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-neutral-300'
+                            }`}
+                          >
+                            {isPassed && typeof sub?.score === 'number'
+                              ? `Passed (${sub.score}%) · Cert ${tierDef.tier} Active`
+                              : isSubmitted
+                                ? 'Submitted · Needs Review'
+                                : isNeedsRevision
+                                  ? `Needs Revision${typeof sub?.score === 'number' ? ` (${sub.score}%)` : ''}`
+                                  : sub?.status === 'in_progress'
+                                    ? 'In Progress'
+                                    : 'Not Started'}
+                          </span>
+                        </div>
+
+                        {tierDef.tier === 2 && (
+                          <div className="rounded-lg bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/80 dark:border-[#E5B94C]/30 px-3 py-2 text-[11px] text-[#92400E] dark:text-[#FCD34D]">
+                            <strong>Pemeriksaan Manual Wajib (Tier 2):</strong> Buka tautan Google Sheets siswa dan periksa langsung 24 pemeriksaan <code>ISFORMULA</code> di tab <code>Uji</code>, <code>Stok</code>, <code>Rekap</code>, <code>Pivot</code> &amp; <code>Dasbor</code>.
+                          </div>
+                        )}
+
+                        {(displayEvidence?.workUrl ||
+                          displayEvidence?.secondaryUrl ||
+                          displayEvidence?.notes ||
+                          displayEvidence?.captureDataUrl) && (
+                          <div className="rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200/70 dark:border-white/10 p-3 space-y-1.5 text-[11px]">
+                            {sub?.verifiedSnapshot && (
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                                Verified Frozen Evidence Snapshot (Locked)
+                              </div>
+                            )}
+                            {displayEvidence.workUrl && (
+                              <div>
+                                <span className="text-slate-400">Primary URL: </span>
+                                <a
+                                  href={displayEvidence.workUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-sky-600 dark:text-sky-400 underline break-all"
+                                >
+                                  {displayEvidence.workUrl}
+                                </a>
+                              </div>
+                            )}
+                            {displayEvidence.secondaryUrl && (
+                              <div>
+                                <span className="text-slate-400">Secondary URL: </span>
+                                <a
+                                  href={displayEvidence.secondaryUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-sky-600 dark:text-sky-400 underline break-all"
+                                >
+                                  {displayEvidence.secondaryUrl}
+                                </a>
+                              </div>
+                            )}
+                            {displayEvidence.notes && (
+                              <p className="text-slate-600 dark:text-neutral-300">
+                                <strong>Note:</strong> {displayEvidence.notes}
+                              </p>
+                            )}
+                            {displayEvidence.captureDataUrl && (
+                              <img
+                                src={displayEvidence.captureDataUrl}
+                                alt={`Tier ${tierDef.tier} proof`}
+                                className="max-h-32 rounded-lg border border-slate-200 dark:border-white/10 object-contain"
+                              />
+                            )}
+                          </div>
+                        )}
+
+                        {sub?.revisionStatus && sub.revisionStatus !== 'none' && (
+                          <div className="rounded-lg bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200 dark:border-sky-500/30 p-3 space-y-1 text-[11px]">
+                            <div className="font-bold text-sky-700 dark:text-sky-300">
+                              Post-Pass Student Revision ({sub.revisionStatus}) — Isolated from Certified Snapshot
+                            </div>
+                            {sub.revisionWorkUrl && (
+                              <div>
+                                <span className="text-slate-400">Revision URL: </span>
+                                <a
+                                  href={sub.revisionWorkUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-sky-600 dark:text-sky-400 underline break-all"
+                                >
+                                  {sub.revisionWorkUrl}
+                                </a>
+                              </div>
+                            )}
+                            {sub.revisionNotes && (
+                              <p className="text-slate-600 dark:text-neutral-300">{sub.revisionNotes}</p>
+                            )}
+                          </div>
+                        )}
+
+                        {onGradeAccelerateTier && (
+                          <div className="space-y-2.5 pt-1">
+                            {/* Separate Mentor Criteria Checkboxes */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                              {tierDef.criteria.map((c) => {
+                                const mChecked = mentorCriteriaVal.includes(c.id);
+                                return (
+                                  <label
+                                    key={`${draftKey}-m-${c.id}`}
+                                    className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-neutral-300 cursor-pointer"
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={mChecked}
+                                      onChange={(e) => {
+                                        const next = e.target.checked
+                                          ? [...mentorCriteriaVal, c.id]
+                                          : mentorCriteriaVal.filter((id) => id !== c.id);
+                                        setTierMentorCriteriaDrafts((prev) => ({
+                                          ...prev,
+                                          [draftKey]: next,
+                                        }));
+                                      }}
+                                      className="rounded border-slate-300"
+                                    />
+                                    <span className="truncate">Mentor Check: {c.title}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+
+                            <label className="flex items-center gap-2 text-[11px] font-semibold text-[#1E293B] dark:text-neutral-200 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={reviewedVal}
+                                onChange={(e) =>
+                                  setTierReviewedDrafts((prev) => ({
+                                    ...prev,
+                                    [draftKey]: e.target.checked,
+                                  }))
+                                }
+                                className="rounded border-slate-300"
+                              />
+                              <span>
+                                Saya telah memeriksa bukti pekerjaan &amp; kriteria Tier {tierDef.tier} secara langsung
+                              </span>
+                            </label>
+
+                            {isPassed && (
+                              <input
+                                type="text"
+                                value={correctionReasonVal}
+                                onChange={(e) =>
+                                  setTierCorrectionReasonDrafts((prev) => ({
+                                    ...prev,
+                                    [draftKey]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Wajib isi alasan koreksi jika mengubah nilai Tier yang sudah lulus..."
+                                className="w-full h-8 px-2.5 rounded-lg bg-white dark:bg-[#1A1E26] border border-amber-300 dark:border-[#E5B94C]/40 text-xs text-[#1E293B] dark:text-white"
+                              />
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                placeholder="0-100"
+                                value={scoreVal}
+                                onChange={(e) => {
+                                  setTierScoreDrafts((prev) => ({
+                                    ...prev,
+                                    [draftKey]: e.target.value,
+                                  }));
+                                  setTierGradeError((prev) => ({
+                                    ...prev,
+                                    [draftKey]: null,
+                                  }));
+                                }}
+                                aria-label={`Tier ${tierDef.tier} score`}
+                                className="w-20 h-8 px-2 rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200 dark:border-white/10 text-xs font-mono text-center text-[#1E293B] dark:text-white"
+                              />
+                              <input
+                                type="text"
+                                value={feedbackVal}
+                                onChange={(e) =>
+                                  setTierFeedbackDrafts((prev) => ({
+                                    ...prev,
+                                    [draftKey]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Mentor feedback..."
+                                className="flex-1 min-w-[160px] h-8 px-2.5 rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200 dark:border-white/10 text-xs text-[#1E293B] dark:text-white"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const saveValidation = validateAccelerateTierGrading(
+                                    selectedItem.accProgress,
+                                    tierDef.tier,
+                                    {
+                                      scoreInput: scoreVal,
+                                      pass: false,
+                                      mentorReviewed: reviewedVal,
+                                      mentorCriteriaChecked: mentorCriteriaVal,
+                                      feedback: feedbackVal.trim() || undefined,
+                                      correctionReason: correctionReasonVal.trim() || undefined,
+                                    }
+                                  );
+                                  if (!saveValidation.valid || saveValidation.parsedScore === undefined) {
+                                    setTierGradeError((prev) => ({
+                                      ...prev,
+                                      [draftKey]: saveValidation.error ?? 'Nilai tidak valid.',
+                                    }));
+                                    return;
+                                  }
+                                  const res = onGradeAccelerateTier(
+                                    selectedItem.student.id,
+                                    tierDef.tier,
+                                    {
+                                      score: saveValidation.parsedScore,
+                                      pass: false,
+                                      mentorReviewed: reviewedVal,
+                                      mentorCriteriaChecked: mentorCriteriaVal,
+                                      feedback: feedbackVal.trim() || undefined,
+                                      correctionReason: correctionReasonVal.trim() || undefined,
+                                    }
+                                  );
+                                  if (res && !res.ok) {
+                                    setTierGradeError((prev) => ({
+                                      ...prev,
+                                      [draftKey]: res.error ?? 'Gagal menyimpan nilai.',
+                                    }));
+                                    return;
+                                  }
+                                  setTierGradeError((prev) => ({ ...prev, [draftKey]: null }));
+                                  setActionNotice(
+                                    `Tier ${tierDef.tier} score (${saveValidation.parsedScore}%) saved for ${selectedItem.student.name}.`
+                                  );
+                                }}
+                                className="h-8 px-2.5 rounded-lg bg-slate-800 dark:bg-white/15 hover:bg-slate-900 dark:hover:bg-white/25 text-white text-[11px] font-semibold cursor-pointer"
+                              >
+                                Save Score
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!passEligibility.valid}
+                                title={passEligibility.error ?? `Approve & issue Certificate ${tierDef.tier}`}
+                                onClick={() => {
+                                  if (!passEligibility.valid || passEligibility.parsedScore === undefined) {
+                                    setTierGradeError((prev) => ({
+                                      ...prev,
+                                      [draftKey]: passEligibility.error ?? 'Syarat kelulusan Tier belum terpenuhi.',
+                                    }));
+                                    return;
+                                  }
+                                  const res = onGradeAccelerateTier(
+                                    selectedItem.student.id,
+                                    tierDef.tier,
+                                    {
+                                      score: passEligibility.parsedScore,
+                                      pass: true,
+                                      mentorReviewed: reviewedVal,
+                                      mentorCriteriaChecked: mentorCriteriaVal,
+                                      feedback: feedbackVal.trim() || undefined,
+                                      correctionReason: correctionReasonVal.trim() || undefined,
+                                    }
+                                  );
+                                  if (res && !res.ok) {
+                                    setTierGradeError((prev) => ({
+                                      ...prev,
+                                      [draftKey]: res.error ?? 'Gagal meluluskan Tier.',
+                                    }));
+                                    return;
+                                  }
+                                  setTierGradeError((prev) => ({ ...prev, [draftKey]: null }));
+                                  setActionNotice(
+                                    `Tier ${tierDef.tier} passed (${passEligibility.parsedScore}%) & Certificate ${tierDef.tier} issued for ${selectedItem.student.name}.`
+                                  );
+                                }}
+                                className={`h-8 px-3 rounded-lg text-[11px] font-bold transition-colors ${
+                                  passEligibility.valid
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                                    : 'bg-slate-200 dark:bg-white/10 text-slate-400 dark:text-neutral-500 cursor-not-allowed'
+                                }`}
+                              >
+                                Pass &amp; Issue Cert {tierDef.tier} ✓
+                              </button>
+                            </div>
+
+                            {(tierGradeError[draftKey] || !passEligibility.valid) && (
+                              <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                                {tierGradeError[draftKey] ?? passEligibility.error}
+                              </p>
+                            )}
+
+                            {sub?.correctionHistory && sub.correctionHistory.length > 0 && (
+                              <div className="rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200/70 dark:border-white/10 p-2.5 space-y-1 text-[10px] text-slate-500 dark:text-neutral-400">
+                                <div className="font-bold uppercase tracking-wider">Riwayat Koreksi Nilai:</div>
+                                {sub.correctionHistory.map((corr, cIdx) => (
+                                  <div key={`${draftKey}-corr-${cIdx}`}>
+                                    {corr.previousScore ?? '-'}% ({corr.previousStatus}) → {corr.newScore}% ({corr.newStatus}) · Alasan: {corr.reason}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : selectedItem.isAccelerateVip ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-purple-700 dark:text-purple-300">
+                    Accelerate VIP · 12 Modul Spreadsheet Progress ({selectedItem.vipProgress.completedCount}/12 · {selectedItem.vipProgress.progressPct}%)
+                  </h3>
+                  <span className="text-[11px] font-mono text-slate-500 dark:text-neutral-400">
+                    {selectedItem.vipProgress.graduated
+                      ? `Graduated ✓ (${selectedItem.vipProgress.certificateScore ?? '-'}%)`
+                      : `Active: Modul ${selectedItem.vipProgress.activeModule}`}
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  {ACCELERATE_VIP_MODULES.map((modDef) => {
+                    const sub = selectedItem.vipProgress.modules[modDef.moduleNumber];
+                    const draftKey = `${selectedItem.student.id}-VIP-M${modDef.moduleNumber}`;
+                    const scoreVal =
+                      vipScoreDrafts[draftKey] ??
+                      (typeof sub?.score === 'number' ? String(sub.score) : '');
+                    const feedbackVal =
+                      vipFeedbackDrafts[draftKey] ?? sub?.mentorFeedback ?? '';
+                    const reviewedVal =
+                      vipReviewedDrafts[draftKey] ?? Boolean(sub?.mentorReviewed);
+                    const correctionVal = vipCorrectionDrafts[draftKey] ?? '';
+                    const isPassed = sub?.status === 'passed';
+                    const isSubmitted = sub?.status === 'submitted';
+                    const isNeedsRevision = sub?.status === 'needs_revision';
+                    const displayEvidence = sub?.verifiedSnapshot ?? sub;
+
+                    const passEligibility = validateVipModuleGrading({
+                      progress: selectedItem.vipProgress,
+                      moduleNumber: modDef.moduleNumber,
+                      score: scoreVal,
+                      pass: true,
+                      mentorReviewed: reviewedVal,
+                      correctionReason: correctionVal.trim() || undefined,
+                    });
+
+                    return (
+                      <div
+                        key={draftKey}
+                        className={`rounded-xl border p-3.5 space-y-2.5 ${
+                          isPassed
+                            ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300/80 dark:border-emerald-500/35'
+                            : isSubmitted
+                              ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-300/80 dark:border-[#E5B94C]/40'
+                              : isNeedsRevision
+                                ? 'bg-rose-50/40 dark:bg-rose-950/15 border-rose-300/80 dark:border-rose-500/35'
+                                : 'bg-slate-50/80 dark:bg-[#131314] border-slate-200/70 dark:border-white/[0.06]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-xs font-bold text-[#1E293B] dark:text-white">
+                              {modDef.code} · {modDef.shortTitle} ({modDef.sheetName})
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-neutral-400">
+                              {modDef.phase} · {modDef.sessionLabel}
+                            </div>
+                          </div>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                              isPassed
+                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                                : isSubmitted
+                                  ? 'bg-amber-100 dark:bg-amber-950/60 text-[#B45309] dark:text-[#E5B94C]'
+                                  : isNeedsRevision
+                                    ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                                    : 'bg-slate-200/70 dark:bg-white/10 text-slate-500 dark:text-neutral-400'
+                            }`}
+                          >
+                            {isPassed
+                              ? `Passed (${sub?.verifiedSnapshot?.score ?? sub?.score}%)`
+                              : isSubmitted
+                                ? 'Pending Mentor Review'
+                                : isNeedsRevision
+                                  ? `Needs Revision (${typeof sub?.score === 'number' ? `${sub.score}%` : '-'})`
+                                  : 'Not Submitted'}
+                          </span>
+                        </div>
+
+                        {displayEvidence?.workUrl ? (
+                          <div className="rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200/70 dark:border-white/10 p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                            <div className="min-w-0 space-y-0.5">
+                              <a
+                                href={displayEvidence.workUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-bold text-sky-600 dark:text-sky-400 hover:underline break-all"
+                              >
+                                <ExternalLink className="w-3 h-3 shrink-0" />
+                                <span>{displayEvidence.workUrl}</span>
+                              </a>
+                              {displayEvidence.notes && (
+                                <p className="text-slate-600 dark:text-neutral-300">
+                                  Catatan: {displayEvidence.notes}
+                                </p>
+                              )}
+                            </div>
+                            {displayEvidence.captureDataUrl && (
+                              <a
+                                href={displayEvidence.captureDataUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 underline shrink-0"
+                              >
+                                Lihat Screenshot
+                              </a>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-slate-400 italic">
+                            Siswa belum menyetor tautan Google Sheets modul ini.
+                          </p>
+                        )}
+
+                        {onGradeVipModule && (
+                          <div className="space-y-2 pt-1">
+                            <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-neutral-200 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={reviewedVal}
+                                onChange={(e) => {
+                                  setVipReviewedDrafts((prev) => ({
+                                    ...prev,
+                                    [draftKey]: e.target.checked,
+                                  }));
+                                  setVipGradeError((prev) => ({ ...prev, [draftKey]: null }));
+                                }}
+                                className="rounded border-slate-300"
+                              />
+                              <span>
+                                Saya telah memeriksa sheet {modDef.sheetName} &amp; rumus siswa langsung
+                              </span>
+                            </label>
+
+                            {isPassed && (
+                              <input
+                                type="text"
+                                value={correctionVal}
+                                onChange={(e) =>
+                                  setVipCorrectionDrafts((prev) => ({
+                                    ...prev,
+                                    [draftKey]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Wajib isi alasan koreksi jika mengubah nilai Modul yang sudah lulus..."
+                                className="w-full h-8 px-2.5 rounded-lg bg-white dark:bg-[#1A1E26] border border-amber-300 dark:border-[#E5B94C]/40 text-xs text-[#1E293B] dark:text-white"
+                              />
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                placeholder="0-100"
+                                value={scoreVal}
+                                onChange={(e) => {
+                                  setVipScoreDrafts((prev) => ({
+                                    ...prev,
+                                    [draftKey]: e.target.value,
+                                  }));
+                                  setVipGradeError((prev) => ({ ...prev, [draftKey]: null }));
+                                }}
+                                aria-label={`VIP Module ${modDef.moduleNumber} score`}
+                                className="w-20 h-8 px-2 rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200 dark:border-white/10 text-xs font-mono text-center text-[#1E293B] dark:text-white"
+                              />
+                              <input
+                                type="text"
+                                value={feedbackVal}
+                                onChange={(e) =>
+                                  setVipFeedbackDrafts((prev) => ({
+                                    ...prev,
+                                    [draftKey]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Feedback Mentor..."
+                                className="flex-1 min-w-[160px] h-8 px-2.5 rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200 dark:border-white/10 text-xs text-[#1E293B] dark:text-white"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const saveCheck = validateVipModuleGrading({
+                                    progress: selectedItem.vipProgress,
+                                    moduleNumber: modDef.moduleNumber,
+                                    score: scoreVal,
+                                    pass: false,
+                                    mentorReviewed: reviewedVal,
+                                    correctionReason: correctionVal.trim() || undefined,
+                                  });
+                                  if (!saveCheck.valid || saveCheck.numericScore === undefined) {
+                                    setVipGradeError((prev) => ({
+                                      ...prev,
+                                      [draftKey]: saveCheck.error ?? 'Nilai tidak valid.',
+                                    }));
+                                    return;
+                                  }
+                                  const res = onGradeVipModule(
+                                    selectedItem.student.id,
+                                    modDef.moduleNumber,
+                                    {
+                                      score: saveCheck.numericScore,
+                                      pass: false,
+                                      mentorReviewed: reviewedVal,
+                                      feedback: feedbackVal.trim() || undefined,
+                                      correctionReason: correctionVal.trim() || undefined,
+                                    }
+                                  );
+                                  if (res && !res.ok) {
+                                    setVipGradeError((prev) => ({
+                                      ...prev,
+                                      [draftKey]: res.error ?? 'Gagal menyimpan nilai.',
+                                    }));
+                                    return;
+                                  }
+                                  setVipGradeError((prev) => ({ ...prev, [draftKey]: null }));
+                                  setActionNotice(
+                                    `${modDef.code} score (${saveCheck.numericScore}%) saved as Needs Revision for ${selectedItem.student.name}.`
+                                  );
+                                }}
+                                className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1A1E26] text-[11px] font-semibold text-slate-700 dark:text-neutral-200 cursor-pointer"
+                              >
+                                Save Score
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!passEligibility.valid}
+                                onClick={() => {
+                                  if (!passEligibility.valid || passEligibility.numericScore === undefined) {
+                                    setVipGradeError((prev) => ({
+                                      ...prev,
+                                      [draftKey]: passEligibility.error ?? 'Syarat kelulusan belum terpenuhi.',
+                                    }));
+                                    return;
+                                  }
+                                  const res = onGradeVipModule(
+                                    selectedItem.student.id,
+                                    modDef.moduleNumber,
+                                    {
+                                      score: passEligibility.numericScore,
+                                      pass: true,
+                                      mentorReviewed: reviewedVal,
+                                      feedback: feedbackVal.trim() || undefined,
+                                      correctionReason: correctionVal.trim() || undefined,
+                                    }
+                                  );
+                                  if (res && !res.ok) {
+                                    setVipGradeError((prev) => ({
+                                      ...prev,
+                                      [draftKey]: res.error ?? 'Gagal meluluskan modul.',
+                                    }));
+                                    return;
+                                  }
+                                  setVipGradeError((prev) => ({ ...prev, [draftKey]: null }));
+                                  setActionNotice(
+                                    modDef.moduleNumber === 12
+                                      ? `Tugas Akhir passed (${passEligibility.numericScore}%) & Accelerate VIP Certificate issued for ${selectedItem.student.name}.`
+                                      : `${modDef.code} passed (${passEligibility.numericScore}%) — next module unlocked for ${selectedItem.student.name}.`
+                                  );
+                                }}
+                                className={`h-8 px-3 rounded-lg text-[11px] font-bold transition-colors ${
+                                  passEligibility.valid
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                                    : 'bg-slate-200 dark:bg-white/10 text-slate-400 dark:text-neutral-500 cursor-not-allowed'
+                                }`}
+                              >
+                                {modDef.moduleNumber === 12
+                                  ? 'Pass Tugas Akhir & Issue Cert ✓'
+                                  : `Pass ${modDef.code} ✓`}
+                              </button>
+                            </div>
+
+                            {(vipGradeError[draftKey] || !passEligibility.valid) && sub && (
+                              <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                                {vipGradeError[draftKey] ?? passEligibility.error}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Pillar 1: Lab Practice */}
               <div className="rounded-xl bg-slate-50/80 dark:bg-[#131314] border border-slate-200/70 dark:border-white/[0.06] p-4 space-y-3">
@@ -1149,6 +1958,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                 </div>
               </div>
             </div>
+            )}
           </div>
         </div>
       )}

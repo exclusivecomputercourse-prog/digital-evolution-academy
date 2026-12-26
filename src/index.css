@@ -25,6 +25,23 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  select option,
+  select optgroup {
+    background-color: #FFFFFF;
+    color: #0F172A;
+  }
+
+  html.dark select option,
+  html.dark select optgroup {
+    background-color: #1E1F20;
+    color: #F1F5F9;
   }
 
   body {
@@ -43,6 +60,45 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.ids-top-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 transparent;
+}
+
+html.dark .ids-top-scrollbar {
+  scrollbar-color: #64748b transparent;
+}
+
+.ids-top-scrollbar::-webkit-scrollbar {
+  height: 10px;
+}
+
+.ids-top-scrollbar::-webkit-scrollbar-track {
+  background: rgba(148, 163, 184, 0.16);
+  border-radius: 9999px;
+}
+
+html.dark .ids-top-scrollbar::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.ids-top-scrollbar::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 9999px;
+}
+
+.ids-top-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #c81e1e;
+}
+
+html.dark .ids-top-scrollbar::-webkit-scrollbar-thumb {
+  background: #64748b;
+}
+
+html.dark .ids-top-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #e5b94c;
 }
 
 @keyframes heroFloatSlow {

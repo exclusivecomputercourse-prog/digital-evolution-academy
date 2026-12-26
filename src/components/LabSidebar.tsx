@@ -14,20 +14,23 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageCircle,
   MessageSquare,
   MonitorPlay,
   ScrollText,
   Trophy,
   UserPlus,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
-import { AuthUser, LabMenu, ThemeMode, UserRole } from '../types/lms';
+import { AuthUser, LabMenu, LearningTrack, ThemeMode, UserRole } from '../types/lms';
 import { ThemeToggle } from './ThemeToggle';
 
 interface LabSidebarProps {
   user: AuthUser;
   activeLabMenu: LabMenu;
+  learningTrack?: LearningTrack;
   pendingApplicantsCount?: number;
   pendingVerificationCount?: number;
   pendingLabVerificationCount?: number;
@@ -50,6 +53,7 @@ interface NavItem {
 export const LabSidebar: React.FC<LabSidebarProps> = ({
   user,
   activeLabMenu,
+  learningTrack = 'regular',
   pendingApplicantsCount = 0,
   pendingVerificationCount = 0,
   pendingLabVerificationCount = 0,
@@ -63,6 +67,8 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [now, setNow] = useState<Date>(() => new Date());
   const isOwner = user.role === 'mentor';
+  const isAccelerateStudent = !isOwner && learningTrack === 'accelerate';
+  const isAccelerateVipStudent = !isOwner && learningTrack === 'accelerate-vip';
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -122,21 +128,43 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
         },
         { id: 'rank-level', label: 'Rank Level', icon: Trophy },
         { id: 'subscription', label: 'Subscription', icon: CreditCard },
+        { id: 'cash-journal', label: 'Cash In Journal', icon: Wallet },
+        { id: 'wa-center', label: 'WA Center', icon: MessageCircle },
         { id: 'badges', label: 'Badges', icon: Award },
         { id: 'certificates', label: 'Certificates', icon: ScrollText },
         { id: 'schedule', label: 'Schedule', icon: Calendar },
         { id: 'chat', label: 'Chat Room', icon: MessageSquare },
       ]
-    : [
-        { id: 'student-dashboard', label: 'Dashboard', icon: LayoutDashboard },
-        { id: 'practice', label: 'Lab Practice', icon: MonitorPlay },
-        { id: 'games', label: 'IDS Brain', icon: Gamepad2 },
-        { id: 'library', label: 'Textbooks', icon: BookOpen },
-        { id: 'english', label: 'English Lab', icon: Languages },
-        { id: 'schedule', label: 'Schedule', icon: Calendar },
-        { id: 'certificates', label: 'Badges & Certificates', icon: Award },
-        { id: 'chat', label: 'Chat Room', icon: MessageSquare },
-      ];
+    : isAccelerateVipStudent
+      ? [
+          { id: 'student-dashboard', label: 'Dashboard VIP', icon: LayoutDashboard },
+          { id: 'practice', label: 'Spreadsheet Modules', icon: MonitorPlay },
+          { id: 'english', label: 'English Interview Lab', icon: Languages },
+          { id: 'library', label: 'SMA Textbooks', icon: BookOpen },
+          { id: 'certificates', label: 'VIP Certificate', icon: Award },
+          { id: 'schedule', label: 'Schedule', icon: Calendar },
+          { id: 'chat', label: 'Chat Room', icon: MessageSquare },
+        ]
+      : isAccelerateStudent
+        ? [
+            { id: 'student-dashboard', label: 'Dashboard', icon: LayoutDashboard },
+            { id: 'practice', label: 'Tiered Tests (1–4)', icon: MonitorPlay },
+            { id: 'english', label: 'English Interview Lab', icon: Languages },
+            { id: 'library', label: 'SMA Textbooks', icon: BookOpen },
+            { id: 'certificates', label: '4 Certificates', icon: Award },
+            { id: 'schedule', label: 'Schedule', icon: Calendar },
+            { id: 'chat', label: 'Chat Room', icon: MessageSquare },
+          ]
+        : [
+          { id: 'student-dashboard', label: 'Dashboard', icon: LayoutDashboard },
+          { id: 'practice', label: 'Lab Practice', icon: MonitorPlay },
+          { id: 'games', label: 'IDS Brain', icon: Gamepad2 },
+          { id: 'library', label: 'Textbooks', icon: BookOpen },
+          { id: 'english', label: 'English Lab', icon: Languages },
+          { id: 'schedule', label: 'Schedule', icon: Calendar },
+          { id: 'certificates', label: 'Badges & Certificates', icon: Award },
+          { id: 'chat', label: 'Chat Room', icon: MessageSquare },
+        ];
 
   const handleSelect = (menu: LabMenu) => {
     onSelectLabMenu(menu);
@@ -148,18 +176,22 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
       {/* Brand Header */}
       <div className="px-4 py-4 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs tracking-wider shadow-sm shrink-0 ${
-              isOwner
-                ? 'bg-gradient-to-br from-[#B45309] to-[#E5B94C] text-[#090D16]'
-                : 'bg-gradient-to-br from-[#1D4ED8] to-[#0EA5E9] text-white'
-            }`}
-          >
-            IDS
+          <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#131926] border border-slate-200 dark:border-white/15 p-1 flex items-center justify-center shadow-xs shrink-0">
+            <img
+              src="/icon-ids-baru.png"
+              alt="Logo IDS World"
+              className="w-full h-full object-contain"
+            />
           </div>
           <div className="min-w-0">
             <div className="text-[11px] font-black tracking-[0.16em] uppercase text-slate-900 dark:text-white truncate">
-              {isOwner ? 'IDS WORLD · OWNER' : 'IDS WORLD · LAB'}
+              {isOwner
+                ? 'IDS WORLD · OWNER'
+                : isAccelerateVipStudent
+                  ? 'IDS WORLD · ACCEL VIP'
+                  : isAccelerateStudent
+                    ? 'IDS WORLD · ACCELERATE'
+                    : 'IDS WORLD · LAB'}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
               {user.name}
@@ -293,14 +325,12 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <div
-              className={`w-7 h-7 rounded-lg flex items-center justify-center font-black text-[10px] tracking-wider shrink-0 ${
-                isOwner
-                  ? 'bg-gradient-to-br from-[#B45309] to-[#E5B94C] text-[#090D16]'
-                  : 'bg-gradient-to-br from-[#1D4ED8] to-[#0EA5E9] text-white'
-              }`}
-            >
-              IDS
+            <div className="w-7 h-7 rounded-lg bg-white dark:bg-[#131926] border border-slate-200 dark:border-white/15 p-0.5 flex items-center justify-center shrink-0">
+              <img
+                src="/icon-ids-baru.png"
+                alt="Logo IDS World"
+                className="w-full h-full object-contain"
+              />
             </div>
             <div className="min-w-0">
               <div className="text-[11px] font-black tracking-wider uppercase text-slate-900 dark:text-white truncate">

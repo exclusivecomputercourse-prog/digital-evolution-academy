@@ -11,26 +11,38 @@ import {
 } from 'firebase/firestore';
 import {
   ApplicantRecord,
+  CashJournalEntry,
   ChatRoomMessage,
   LabAttentionState,
   ProjectEvidenceSlot,
   StudentRecord,
   StudentTaskSubmission,
+  VipScreenTimeSettings,
 } from '../types/lms';
 import { getFirestoreDb } from './firebaseClient';
 import {
   ProjectEvidenceSlotName,
   validateProjectEvidenceUrl,
 } from '../utils/projectEvidence';
+import {
+  hasAccelerateTierValidProof,
+  validateAccelerateEvidenceUrl,
+} from '../utils/accelerateLogic';
+import {
+  hasVipModuleValidProof,
+  validateVipEvidenceUrl,
+} from '../utils/accelerateVipLogic';
 
 export type RegistrationMode = 'auto' | 'open' | 'locked';
 
 const APPLICANTS_COL = 'applicants';
 const STUDENTS_COL = 'students';
 const CHAT_COL = 'chatMessages';
+const CASH_JOURNAL_COL = 'cashEntries';
 const SETTINGS_COL = 'settings';
 const REGISTRATION_DOC_ID = 'registration';
 const ATTENTION_DOC_ID = 'attention';
+const VIP_SCREENTIME_DOC_ID = 'vipScreenTime';
 export const MAX_CLOUD_STUDENT_JSON_BYTES = 850_000;
 const MAX_PHOTO_DATA_URL_LENGTH = 380_000;
 const utf8Encoder = new TextEncoder();
@@ -204,6 +216,43 @@ export function validateDualEvidenceIntegrity(student: StudentRecord): void {
       }
     }
   }
+
+  // Paket B — Accelerate evidence integrity across Tiers 1–4
+  const accTiers = student.accelerateProgress?.tiers;
+  if (accTiers) {
+    for (const tierNum of [1, 2, 3, 4] as const) {
+      const sub = accTiers[tierNum];
+      if (!sub) continue;
+      if (sub.status === 'submitted' || sub.status === 'passed') {
+        if (!hasAccelerateTierValidProof(sub, tierNum)) {
+          throw new CloudPayloadTooLargeError(
+            getCloudPayloadByteLength(student),
+            MAX_CLOUD_STUDENT_JSON_BYTES,
+            `Bukti pekerjaan Accelerate Tier ${tierNum} belum memiliki tautan berkas yang sah.`
+          );
+        }
+      }
+    }
+  }
+
+  // Accelerate VIP evidence integrity across Modules 1–12
+  const vipMods = student.accelerateVipProgress?.modules;
+  if (vipMods) {
+    for (let m = 1; m <= 12; m++) {
+      const modNum = m as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+      const sub = vipMods[modNum];
+      if (!sub) continue;
+      if (sub.status === 'submitted' || sub.status === 'passed') {
+        if (!hasVipModuleValidProof(sub, modNum)) {
+          throw new CloudPayloadTooLargeError(
+            getCloudPayloadByteLength(student),
+            MAX_CLOUD_STUDENT_JSON_BYTES,
+            `Bukti pekerjaan Accelerate VIP Modul ${modNum} belum memiliki tautan Spreadsheet yang sah.`
+          );
+        }
+      }
+    }
+  }
 }
 
 export function stripUndefinedDeep<T>(value: T): T {
@@ -330,9 +379,127 @@ export function prepareStudentForCloud(student: StudentRecord): StudentRecord {
     }
   }
 
+  // Step 3: Prune Accelerate Tier captureDataUrl ONLY when a valid, verified primary URL
+  // replacement exists on that Tier (never prune if URL is invalid or missing).
+  const workingAccTiers = base.accelerateProgress?.tiers
+    ? { ...base.accelerateProgress.tiers }
+    : undefined;
+  if (workingAccTiers && base.accelerateProgress) {
+    for (const tierNum of [1, 2, 3, 4] as const) {
+      const tSub = workingAccTiers[tierNum];
+      if (!tSub) continue;
+      let accChanged = false;
+      let nextT = { ...tSub };
+      const primaryUrl = nextT.verifiedSnapshot?.workUrl ?? nextT.workUrl ?? '';
+      if (
+        nextT.captureDataUrl &&
+        validateAccelerateEvidenceUrl(primaryUrl, tierNum, 'primary').valid
+      ) {
+        const { captureDataUrl: _dropAccCap, ...restT } = nextT;
+        nextT = restT;
+        accChanged = true;
+      }
+      if (
+        nextT.revisionCaptureDataUrl &&
+        nextT.revisionWorkUrl &&
+        validateAccelerateEvidenceUrl(nextT.revisionWorkUrl, tierNum, 'primary').valid
+      ) {
+        const { revisionCaptureDataUrl: _dropRevCap, ...restRev } = nextT;
+        nextT = restRev;
+        accChanged = true;
+      }
+      if (accChanged) {
+        workingAccTiers[tierNum] = nextT;
+        const candidateAcc = stripUndefinedDeep({
+          ...base,
+          taskSubmissions: workingSubmissions,
+          accelerateProgress: {
+            ...base.accelerateProgress,
+            tiers: workingAccTiers,
+          },
+        });
+        if (getCloudPayloadByteLength(candidateAcc) <= MAX_CLOUD_STUDENT_JSON_BYTES) {
+          validateDualEvidenceIntegrity(candidateAcc);
+          return candidateAcc;
+        }
+      }
+    }
+  }
+
+  // Step 4: Prune Accelerate VIP module captureDataUrl ONLY when a valid Google Sheets / Drive URL exists
+  const workingVipMods = base.accelerateVipProgress?.modules
+    ? { ...base.accelerateVipProgress.modules }
+    : undefined;
+  if (workingVipMods && base.accelerateVipProgress) {
+    for (let m = 1; m <= 12; m++) {
+      const modNum = m as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+      const mSub = workingVipMods[modNum];
+      if (!mSub) continue;
+      let vipChanged = false;
+      let nextM = { ...mSub };
+      const primaryUrl = nextM.verifiedSnapshot?.workUrl ?? nextM.workUrl ?? '';
+      if (
+        nextM.captureDataUrl &&
+        validateVipEvidenceUrl(primaryUrl, modNum).valid
+      ) {
+        const { captureDataUrl: _dropVipCap, ...restM } = nextM;
+        nextM = restM;
+        vipChanged = true;
+      }
+      if (
+        nextM.revisionCaptureDataUrl &&
+        nextM.revisionWorkUrl &&
+        validateVipEvidenceUrl(nextM.revisionWorkUrl, modNum).valid
+      ) {
+        const { revisionCaptureDataUrl: _dropVipRevCap, ...restMRev } = nextM;
+        nextM = restMRev;
+        vipChanged = true;
+      }
+      if (vipChanged) {
+        workingVipMods[modNum] = nextM;
+        const candidateVip = stripUndefinedDeep({
+          ...base,
+          taskSubmissions: workingSubmissions,
+          ...(workingAccTiers && base.accelerateProgress
+            ? {
+                accelerateProgress: {
+                  ...base.accelerateProgress,
+                  tiers: workingAccTiers,
+                },
+              }
+            : {}),
+          accelerateVipProgress: {
+            ...base.accelerateVipProgress,
+            modules: workingVipMods,
+          },
+        });
+        if (getCloudPayloadByteLength(candidateVip) <= MAX_CLOUD_STUDENT_JSON_BYTES) {
+          validateDualEvidenceIntegrity(candidateVip);
+          return candidateVip;
+        }
+      }
+    }
+  }
+
   const finalCandidate = stripUndefinedDeep({
     ...base,
     taskSubmissions: workingSubmissions,
+    ...(workingAccTiers && base.accelerateProgress
+      ? {
+          accelerateProgress: {
+            ...base.accelerateProgress,
+            tiers: workingAccTiers,
+          },
+        }
+      : {}),
+    ...(workingVipMods && base.accelerateVipProgress
+      ? {
+          accelerateVipProgress: {
+            ...base.accelerateVipProgress,
+            modules: workingVipMods,
+          },
+        }
+      : {}),
   });
   validateDualEvidenceIntegrity(finalCandidate);
 
@@ -348,16 +515,46 @@ export function prepareStudentForCloud(student: StudentRecord): StudentRecord {
   return finalCandidate;
 }
 
+const FIRESTORE_WRITE_TIMEOUT_MS = 12_500;
+
+async function setDocWithTimeout(
+  ref: ReturnType<typeof doc>,
+  payload: unknown,
+  timeoutMs: number = FIRESTORE_WRITE_TIMEOUT_MS
+): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('Koneksi internet terputus (offline).');
+  }
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      setDoc(ref, payload),
+      new Promise<never>((_, reject) => {
+        timerId = setTimeout(() => {
+          reject(new Error(`Firestore write timeout (${timeoutMs} ms)`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timerId !== undefined) clearTimeout(timerId);
+  }
+}
+
 async function setDocWithRetry(
   ref: ReturnType<typeof doc>,
   payload: unknown
 ): Promise<void> {
   try {
-    await setDoc(ref, payload);
+    await setDocWithTimeout(ref, payload);
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    // Avoid waiting another 12.5s when already offline or timed out
+    if (msg.includes('offline') || msg.includes('timeout')) {
+      throw err;
+    }
     console.warn('Firestore write failed, retrying once...', err);
     await new Promise((resolve) => setTimeout(resolve, 650));
-    await setDoc(ref, payload);
+    await setDocWithTimeout(ref, payload);
   }
 }
 
@@ -422,6 +619,38 @@ export async function clearChatMessagesInCloud(
   }
 }
 
+export async function upsertCashEntryInCloud(
+  entry: CashJournalEntry
+): Promise<void> {
+  const db = getFirestoreDb();
+  const payload = stripUndefinedDeep(entry);
+  await setDocWithRetry(doc(db, CASH_JOURNAL_COL, payload.id), payload);
+}
+
+export async function deleteCashEntryInCloud(entryId: string): Promise<void> {
+  const db = getFirestoreDb();
+  await deleteDoc(doc(db, CASH_JOURNAL_COL, entryId));
+}
+
+export function subscribeCashEntriesFromCloud(
+  onData: (entries: CashJournalEntry[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const db = getFirestoreDb();
+  const q = query(collection(db, CASH_JOURNAL_COL), orderBy('recordedAt', 'desc'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => d.data() as CashJournalEntry);
+      onData(items);
+    },
+    (err) => {
+      console.error('Firestore cashEntries subscribe error:', err);
+      onError?.(err);
+    }
+  );
+}
+
 export function extractStudentCodeNumber(code?: string): number {
   if (!code) return 0;
   const idsMatch = code.match(/IDS-\d{4}-(\d+)/i);
@@ -484,6 +713,29 @@ export async function saveLabAttentionInCloud(
     activatedBy: state.activatedBy?.trim().slice(0, 120) || null,
   });
   await setDoc(doc(db, SETTINGS_COL, ATTENTION_DOC_ID), payload);
+}
+
+export async function saveVipScreenTimeSettingsInCloud(
+  settings: VipScreenTimeSettings
+): Promise<void> {
+  const db = getFirestoreDb();
+  const payload = stripUndefinedDeep({
+    enabled: Boolean(settings.enabled),
+    preset: settings.preset,
+    workBlockMinutes: Math.max(0, Math.min(180, Math.round(settings.workBlockMinutes))),
+    mandatoryBreakMinutes: Math.max(
+      0,
+      Math.min(60, Math.round(settings.mandatoryBreakMinutes))
+    ),
+    dailyMaxMinutes: Math.max(30, Math.min(360, Math.round(settings.dailyMaxMinutes))),
+    eyeReminderIntervalMinutes: Math.max(
+      0,
+      Math.min(60, Math.round(settings.eyeReminderIntervalMinutes))
+    ),
+    updatedAt: settings.updatedAt || new Date().toISOString(),
+    updatedBy: settings.updatedBy?.trim().slice(0, 120) || null,
+  });
+  await setDoc(doc(db, SETTINGS_COL, VIP_SCREENTIME_DOC_ID), payload);
 }
 
 export function subscribeApplicantsFromCloud(
@@ -595,6 +847,54 @@ export function subscribeLabAttentionFromCloud(
             : new Date().toISOString(),
         activatedBy:
           typeof data.activatedBy === 'string' ? data.activatedBy : undefined,
+      });
+    },
+    (err) => {
+      onError?.(err);
+    }
+  );
+}
+
+export function subscribeVipScreenTimeSettingsFromCloud(
+  onData: (settings: VipScreenTimeSettings) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const db = getFirestoreDb();
+  return onSnapshot(
+    doc(db, SETTINGS_COL, VIP_SCREENTIME_DOC_ID),
+    (snap) => {
+      const data = snap.data();
+      if (!data || typeof data.enabled !== 'boolean') {
+        return;
+      }
+      const preset =
+        data.preset === 'intl-60-15' ||
+        data.preset === 'intl-50-10' ||
+        data.preset === 'who-aap-120' ||
+        data.preset === 'off'
+          ? data.preset
+          : 'intl-60-15';
+      onData({
+        enabled: data.enabled,
+        preset,
+        workBlockMinutes:
+          typeof data.workBlockMinutes === 'number' ? data.workBlockMinutes : 60,
+        mandatoryBreakMinutes:
+          typeof data.mandatoryBreakMinutes === 'number'
+            ? data.mandatoryBreakMinutes
+            : 15,
+        dailyMaxMinutes:
+          typeof data.dailyMaxMinutes === 'number' ? data.dailyMaxMinutes : 120,
+        eyeReminderIntervalMinutes:
+          typeof data.eyeReminderIntervalMinutes === 'number'
+            ? data.eyeReminderIntervalMinutes
+            : 20,
+        updatedAt:
+          typeof data.updatedAt === 'string'
+            ? data.updatedAt
+            : new Date().toISOString(),
+        updatedBy:
+          typeof data.updatedBy === 'string' ? data.updatedBy : undefined,
       });
     },
     (err) => {

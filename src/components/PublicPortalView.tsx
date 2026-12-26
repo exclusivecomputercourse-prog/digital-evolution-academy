@@ -298,7 +298,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
         id: 'news-schedule',
         tag: 'JADWAL LAB',
         title: `Sesi Praktik Lab · ${ACADEMY_CONTACT.scheduleSummary}`,
-        body: `${SUNDAY_SCHEDULE.length} sesi aktif Batch 1–9 di IDS Lab dengan ${MAX_LAB_PC} unit komputer dan pengawasan CCTV.`,
+        body: `${SUNDAY_SCHEDULE.length} sesi aktif Batch 1–8 di IDS Lab dengan ${MAX_LAB_PC} unit komputer dan pengawasan CCTV.`,
       },
       {
         id: 'news-program',

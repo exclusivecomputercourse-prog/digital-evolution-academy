@@ -53,6 +53,9 @@ function formatCertificateDateUpper(iso?: string): string {
 }
 
 function getCurriculumRangeLabel(levelMeta: CurriculumLevel): string {
+  if (levelMeta.id.startsWith('accelerate-tier-')) {
+    return `${levelMeta.semesterTag} · Lulus ≥ ${PASSING_SCORE_THRESHOLD}%`;
+  }
   const codes = levelMeta.practiceSteps
     .map((step) => step.split(':')[0]?.trim())
     .filter(Boolean);
@@ -89,7 +92,10 @@ export async function renderCertificateCanvas(
 
   const { student, levelMeta, score, issuedDateIso } = input;
   const issueYear = (issuedDateIso ? new Date(issuedDateIso) : new Date()).getFullYear();
-  const certNumber = `IDS/L${String(levelMeta.level).padStart(2, '0')}/${student.studentCode}/${issueYear}`;
+  const isAccelerateCert = levelMeta.id.startsWith('accelerate-tier-');
+  const certNumber = isAccelerateCert
+    ? `IDS/ACC-T${levelMeta.level}/${student.studentCode}/${issueYear}`
+    : `IDS/L${String(levelMeta.level).padStart(2, '0')}/${student.studentCode}/${issueYear}`;
 
   const NAVY = '#154378';
   const DARK = '#1E293B';
@@ -218,7 +224,7 @@ export async function renderCertificateCanvas(
   ctx.font = `800 41px ${FONT_SANS}`;
   const levelLines = wrapCanvasText(
     ctx,
-    `Level ${levelMeta.level} — ${levelMeta.title}`,
+    `${isAccelerateCert ? 'Tier' : 'Level'} ${levelMeta.level} — ${levelMeta.title}`,
     LEFT_MAX_W
   ).slice(0, 2);
   let currY = 684;

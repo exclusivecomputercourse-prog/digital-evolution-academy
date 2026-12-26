@@ -6,12 +6,14 @@ import {
   Camera,
   CheckCircle2,
   ClipboardList,
+  Clock,
   Hand,
   Lock,
   Megaphone,
   MessageSquare,
   Monitor,
   Send,
+  ShieldCheck,
   Trash2,
   Unlock,
   Users,
@@ -30,13 +32,19 @@ import {
   ChatRoomMessage,
   LabAttentionState,
   StudentRecord,
+  VipScreenTimePreset,
+  VipScreenTimeSettings,
 } from '../types/lms';
+import {
+  DEFAULT_VIP_SCREEN_TIME_SETTINGS,
+  getVipScreenTimePresetConfig,
+} from '../utils/screenTimeGuard';
 import {
   getStudentLevelTaskSummary,
   getStudentTaskSubmissionsList,
 } from '../utils/taskStatus';
 
-const OWNER_BATCHES: BatchNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const OWNER_BATCHES: BatchNumber[] = [1, 2, 3, 4, 5, 6, 7, 8];
 const OCCUPANCY_BATCHES: BatchNumber[] = [
   ...OWNER_BATCHES,
   ONLINE_BATCH_NUMBER,
@@ -48,6 +56,8 @@ interface OwnerOverviewViewProps {
   forumMessages?: ChatRoomMessage[];
   allowNewRegistration: boolean;
   labAttention: LabAttentionState;
+  vipScreenTimeSettings?: VipScreenTimeSettings;
+  onUpdateVipScreenTimeSettings?: (next: VipScreenTimeSettings) => void;
   onToggleLabAttention: (customMessage?: string) => void;
   onUpdateLabAttentionMessage?: (message: string) => void;
   onToggleAllowRegistration: () => void;
@@ -72,6 +82,8 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
   forumMessages = [],
   allowNewRegistration,
   labAttention,
+  vipScreenTimeSettings = DEFAULT_VIP_SCREEN_TIME_SETTINGS,
+  onUpdateVipScreenTimeSettings,
   onToggleLabAttention,
   onUpdateLabAttentionMessage,
   onToggleAllowRegistration,
@@ -89,6 +101,17 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
   const [liveMonitorBatch, setLiveMonitorBatch] = useState<BatchNumber>(1);
   const [batchScoreNotice, setBatchScoreNotice] = useState<string | null>(null);
   const [attentionDraft, setAttentionDraft] = useState(labAttention.message);
+  const [vipScreenPanelOpen, setVipScreenPanelOpen] = useState(false);
+
+  const handleSelectVipScreenPreset = (preset: VipScreenTimePreset) => {
+    if (!onUpdateVipScreenTimeSettings) return;
+    const base = getVipScreenTimePresetConfig(preset);
+    onUpdateVipScreenTimeSettings({
+      ...base,
+      updatedAt: new Date().toISOString(),
+      updatedBy: 'Owner',
+    });
+  };
 
   useEffect(() => {
     setAttentionDraft(labAttention.message);
@@ -269,6 +292,30 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
             <span>{labAttention.active ? 'Attention ON · Resume' : 'Attention'}</span>
           </button>
 
+          {onUpdateVipScreenTimeSettings && (
+            <button
+              type="button"
+              onClick={() => setVipScreenPanelOpen((prev) => !prev)}
+              aria-expanded={vipScreenPanelOpen}
+              title="Pengaturan Screen Time Rumah untuk Dashboard Accelerate VIP"
+              className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                vipScreenPanelOpen
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'bg-white dark:bg-[#1A1E26] border border-slate-200 dark:border-white/15 hover:border-emerald-500 text-[#1E293B] dark:text-white'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>
+                VIP Screen Time:{' '}
+                {vipScreenTimeSettings.enabled
+                  ? vipScreenTimeSettings.workBlockMinutes > 0
+                    ? `${vipScreenTimeSettings.workBlockMinutes}m / ${vipScreenTimeSettings.mandatoryBreakMinutes}m`
+                    : `${vipScreenTimeSettings.dailyMaxMinutes}m/hari`
+                  : 'Off'}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onToggleAllowRegistration}
@@ -334,6 +381,86 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
               </button>
             </form>
           )}
+        </div>
+      )}
+
+      {vipScreenPanelOpen && onUpdateVipScreenTimeSettings && (
+        <div className="rounded-2xl border border-emerald-300/70 dark:border-emerald-500/35 bg-emerald-50/75 dark:bg-emerald-950/25 px-4 sm:px-5 py-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-[#1E293B] dark:text-white inline-flex items-center gap-1.5">
+                <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>
+                  Home Screen Time Guard · Dashboard Accelerate VIP (WHO, AAP &amp; AOA 20-20-20)
+                </span>
+              </p>
+              <p className="text-[11px] text-slate-600 dark:text-neutral-300 mt-0.5">
+                Berlaku otomatis untuk siswa Accelerate VIP saat belajar online dari rumah. Perubahan tersinkron real-time ke seluruh perangkat.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setVipScreenPanelOpen(false)}
+              className="h-7 px-3 rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200 dark:border-white/10 text-[11px] font-semibold text-slate-600 dark:text-neutral-300 cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+            {(
+              [
+                {
+                  preset: 'intl-60-15' as VipScreenTimePreset,
+                  title: '60m Aktif → Jeda 15m (Disarankan)',
+                  desc: 'Standar WHO/AAP + 20-20-20: tiap 60 menit wajib jeda 15 menit, pengingat mata tiap 20/40m, maks 120m/hari.',
+                },
+                {
+                  preset: 'intl-50-10' as VipScreenTimePreset,
+                  title: '50m Aktif → Jeda 10m (Ergonomis Ketat)',
+                  desc: 'Siklus 50/10 ergonomis untuk fokus aman + pengingat 20-20-20 + maks 120m/hari.',
+                },
+                {
+                  preset: 'who-aap-120' as VipScreenTimePreset,
+                  title: 'WHO/AAP 120m Harian Saja',
+                  desc: 'Pengingat break lunak menit 45 & 90, kunci 2 jam saat total pemakaian mencapai 120 menit/hari.',
+                },
+                {
+                  preset: 'off' as VipScreenTimePreset,
+                  title: 'Nonaktif (Pengawasan Mandiri)',
+                  desc: 'Timer jeda otomatis dimatikan sementara untuk akun Accelerate VIP.',
+                },
+              ] as const
+            ).map((opt) => {
+              const active = vipScreenTimeSettings.preset === opt.preset;
+              return (
+                <button
+                  key={opt.preset}
+                  type="button"
+                  onClick={() => handleSelectVipScreenPreset(opt.preset)}
+                  className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                    active
+                      ? 'border-emerald-600 dark:border-emerald-400 bg-white dark:bg-[#1A1E26] ring-2 ring-emerald-500/25 shadow-xs'
+                      : 'border-slate-200/90 dark:border-white/10 bg-white/70 dark:bg-[#131314] hover:border-emerald-400'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#1E293B] dark:text-white">
+                      {opt.title}
+                    </span>
+                    {active && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                        Aktif
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-1 leading-relaxed">
+                    {opt.desc}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -686,7 +813,7 @@ export const OwnerOverviewView: React.FC<OwnerOverviewViewProps> = ({
         </div>
       </section>
 
-      {/* Okupansi Kursi Lab Batch 1–9 */}
+      {/* Okupansi Kursi Lab Batch 1–8 */}
       <section className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h2 className="text-lg font-bold text-[#1E293B] dark:text-white">

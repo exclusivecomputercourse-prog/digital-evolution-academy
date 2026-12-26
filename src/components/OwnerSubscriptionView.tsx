@@ -21,9 +21,11 @@ interface OwnerSubscriptionViewProps {
   applicants?: ApplicantRecord[];
   onDeactivateSubscription: (studentId: string) => void;
   onActivateSubscription: (studentId: string) => void;
+  onMarkManualPaid?: (studentId: string, amount: number) => void;
   onGraduateSubscription: (studentId: string) => void;
   onChangeSubscriptionType: (studentId: string, nextType: SubscriptionType) => void;
   onOpenRegistrations?: () => void;
+  onOpenCashJournal?: () => void;
 }
 
 type SubscriptionFilter = 'all' | 'paid' | 'unpaid' | 'deactivated' | 'graduated';
@@ -34,13 +36,16 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
   applicants = [],
   onDeactivateSubscription,
   onActivateSubscription,
+  onMarkManualPaid,
   onGraduateSubscription,
   onChangeSubscriptionType,
   onOpenRegistrations,
+  onOpenCashJournal,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<SubscriptionFilter>('all');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
+  const [paidNotice, setPaidNotice] = useState<string | null>(null);
   const [previewProof, setPreviewProof] = useState<{
     studentName: string;
     url: string;
@@ -147,6 +152,36 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
       </div>
 
       {/* Incoming Applicant Proof Notice (if any new registration proof is still in Registrations) */}
+      {paidNotice && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-300/80 dark:border-emerald-500/35 bg-emerald-50/85 dark:bg-emerald-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+        >
+          <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-200">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{paidNotice}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {onOpenCashJournal && (
+              <button
+                type="button"
+                onClick={onOpenCashJournal}
+                className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
+              >
+                Open Cash In Journal
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setPaidNotice(null)}
+              className="text-[11px] text-emerald-700 dark:text-emerald-300 underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       {applicantsWithProof.length > 0 && (
         <div className="rounded-xl border border-emerald-300/70 dark:border-emerald-500/30 bg-emerald-50/80 dark:bg-emerald-950/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-200">
@@ -293,15 +328,21 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
                         }
                         className={`h-7 px-2 rounded-lg border text-[11px] font-bold cursor-pointer focus:outline-none ${
                           row.subscriptionType === 'free'
-                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300/80 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                            ? 'bg-emerald-50 dark:bg-[#112A22] border-emerald-300/80 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                             : row.subscriptionType === 'voucher'
-                              ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-300/80 dark:border-purple-500/35 text-purple-700 dark:text-purple-300'
-                              : 'bg-slate-100 dark:bg-white/[0.07] border-slate-300/80 dark:border-white/15 text-slate-700 dark:text-slate-200'
+                              ? 'bg-purple-50 dark:bg-[#241A36] border-purple-300/80 dark:border-purple-500/40 text-purple-700 dark:text-purple-300'
+                              : 'bg-slate-100 dark:bg-[#252830] border-slate-300/80 dark:border-white/15 text-slate-800 dark:text-slate-100'
                         }`}
                       >
-                        <option value="regular">Regular</option>
-                        <option value="free">Free</option>
-                        <option value="voucher">Voucher</option>
+                        <option value="regular" className="bg-white text-slate-900 dark:bg-[#1E1F20] dark:text-slate-100 font-semibold">
+                          Regular
+                        </option>
+                        <option value="free" className="bg-white text-slate-900 dark:bg-[#1E1F20] dark:text-slate-100 font-semibold">
+                          Free
+                        </option>
+                        <option value="voucher" className="bg-white text-slate-900 dark:bg-[#1E1F20] dark:text-slate-100 font-semibold">
+                          Voucher
+                        </option>
                       </select>
                     </td>
 
@@ -359,15 +400,34 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
                     </td>
 
                     <td className="py-3.5 px-3 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                          row.isPaid
-                            ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
-                            : 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'
-                        }`}
-                      >
-                        {row.paymentStatusLabel}
-                      </span>
+                      {row.isPaid ? (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
+                          Paid
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const amount =
+                              row.pendingPaymentAmount > 0
+                                ? row.pendingPaymentAmount
+                                : 100000;
+                            if (onMarkManualPaid) {
+                              onMarkManualPaid(row.studentId, amount);
+                            } else {
+                              onActivateSubscription(row.studentId);
+                            }
+                            setPaidNotice(
+                              `${row.studentName} marked Paid (Rp ${amount.toLocaleString('id-ID')}) & recorded in Cash In Journal.`
+                            );
+                          }}
+                          title="Click manually to mark Paid & record in Cash In Journal"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 hover:bg-emerald-600 hover:text-white dark:hover:bg-emerald-600 dark:hover:text-white transition-colors cursor-pointer"
+                        >
+                          <span>Unpaid</span>
+                          <span className="text-[10px] opacity-80">→ Paid</span>
+                        </button>
+                      )}
                     </td>
 
                     <td className="py-3.5 pl-3 pr-4 text-right whitespace-nowrap">
@@ -378,7 +438,20 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
                           </span>
                           <button
                             type="button"
-                            onClick={() => onActivateSubscription(row.studentId)}
+                            onClick={() => {
+                              const amount =
+                                row.pendingPaymentAmount > 0
+                                  ? row.pendingPaymentAmount
+                                  : 100000;
+                              if (onMarkManualPaid) {
+                                onMarkManualPaid(row.studentId, amount);
+                              } else {
+                                onActivateSubscription(row.studentId);
+                              }
+                              setPaidNotice(
+                                `${row.studentName} reactivated & marked Paid in Cash In Journal.`
+                              );
+                            }}
                             title="Reactivate 01-31 January 2027 subscription"
                             className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-emerald-300/80 dark:border-emerald-500/35 bg-emerald-50 dark:bg-emerald-950/35 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:opacity-90 cursor-pointer"
                           >
@@ -436,12 +509,25 @@ export const OwnerSubscriptionView: React.FC<OwnerSubscriptionViewProps> = ({
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => onActivateSubscription(row.studentId)}
+                            onClick={() => {
+                              const amount =
+                                row.pendingPaymentAmount > 0
+                                  ? row.pendingPaymentAmount
+                                  : 100000;
+                              if (onMarkManualPaid) {
+                                onMarkManualPaid(row.studentId, amount);
+                              } else {
+                                onActivateSubscription(row.studentId);
+                              }
+                              setPaidNotice(
+                                `${row.studentName} marked Paid (Rp ${amount.toLocaleString('id-ID')}) & recorded in Cash In Journal.`
+                              );
+                            }}
                             title="Mark Paid & Activate 01-31 January 2027"
                             className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-emerald-300/80 dark:border-emerald-500/35 bg-emerald-50 dark:bg-emerald-950/35 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:opacity-90 cursor-pointer"
                           >
                             <CheckCircle2 className="w-3 h-3" />
-                            <span>Activate</span>
+                            <span>Mark Paid</span>
                           </button>
                           <button
                             type="button"

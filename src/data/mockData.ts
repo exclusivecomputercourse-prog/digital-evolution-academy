@@ -168,7 +168,7 @@ export const FACILITY_PHOTO_SLIDES = [
   },
 ];
 
-export const BATCH_LIST: BatchNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+export const BATCH_LIST: BatchNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 10];
 export const ONLINE_BATCH_NUMBER: BatchNumber = 10;
 
 export function formatBatchLabel(batch: LabBatchSelection | number): string {
@@ -180,13 +180,13 @@ export function formatBatchLabel(batch: LabBatchSelection | number): string {
 export const BATCH_TIME_MAP: Record<LabBatchSelection, string> = {
   1: 'Minggu, 13.00–14.00',
   2: 'Minggu, 16.00–17.00',
-  3: 'Minggu, 15.00–16.00',
-  4: 'Minggu, 16.00–17.00',
-  5: 'Minggu, 17.00–18.00',
-  6: 'Minggu, 08.00–09.00',
-  7: 'Minggu, 09.00–10.00',
-  8: 'Minggu, 10.00–11.00',
-  9: 'Minggu, 11.00–12.00',
+  3: 'Minggu, 08.00–09.00',
+  4: 'Minggu, 09.00–10.00',
+  5: 'Minggu, 10.00–11.00',
+  6: 'Minggu, 11.00–12.00',
+  7: 'Minggu, 14.00–15.00',
+  8: 'Minggu, 15.00–16.00',
+  9: 'Minggu, 17.00–18.00',
   10: 'Online · Fleksibel',
   test: 'Mode Uji Semua Level (0–10)',
 };
@@ -918,8 +918,8 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
   {
     id: 'slot-08',
     time: '08.00–09.00',
-    batches: [6],
-    batchLabel: 'Batch 6',
+    batches: [3],
+    batchLabel: 'Batch 3',
     activeTopic: 'Level 0–1 · Fondasi Informatika & OS Mastery',
     mentorName: 'Mentor Dimas',
     maxPc: 9,
@@ -927,8 +927,8 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
   {
     id: 'slot-09',
     time: '09.00–10.00',
-    batches: [7],
-    batchLabel: 'Batch 7',
+    batches: [4],
+    batchLabel: 'Batch 4',
     activeTopic: 'Level 2 · Google Ecosystem & Keamanan 2FA',
     mentorName: 'Mentor Dimas',
     maxPc: 9,
@@ -936,17 +936,17 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
   {
     id: 'slot-10',
     time: '10.00–11.00',
-    batches: [8],
-    batchLabel: 'Batch 8',
-    activeTopic: 'Level 8–9 · Otomasi & Vibe Coding App Builder',
+    batches: [5],
+    batchLabel: 'Batch 5',
+    activeTopic: 'Level 5 · AI Collaboration & Fact-Checking',
     mentorName: 'Mentor Nadya',
     maxPc: 9,
   },
   {
     id: 'slot-11',
     time: '11.00–12.00',
-    batches: [9],
-    batchLabel: 'Batch 9',
+    batches: [6],
+    batchLabel: 'Batch 6',
     activeTopic: 'Level 0 · Digital Foundations & Home Row',
     mentorName: 'Mentor Nadya',
     maxPc: 9,
@@ -961,29 +961,29 @@ export const SUNDAY_SCHEDULE: BatchScheduleSlot[] = [
     maxPc: 9,
   },
   {
+    id: 'slot-14',
+    time: '14.00–15.00',
+    batches: [7],
+    batchLabel: 'Batch 7',
+    activeTopic: 'Level 2–4 · Spreadsheet & Cloud Workspace',
+    mentorName: 'Mentor Nadya',
+    maxPc: 9,
+  },
+  {
     id: 'slot-15',
     time: '15.00–16.00',
-    batches: [3],
-    batchLabel: 'Batch 3',
-    activeTopic: 'Level 5 · AI Collaboration & Fact-Checking',
+    batches: [8],
+    batchLabel: 'Batch 8',
+    activeTopic: 'Level 8–9 · Otomasi & Vibe Coding App Builder',
     mentorName: 'Mentor Nadya',
     maxPc: 9,
   },
   {
     id: 'slot-16',
     time: '16.00–17.00',
-    batches: [2, 4],
-    batchLabel: 'Batch 2 & 4',
+    batches: [2],
+    batchLabel: 'Batch 2',
     activeTopic: 'Level 6–7 · Desain Visual & Vibe Coding Dasar',
-    mentorName: 'Mentor Muslih',
-    maxPc: 9,
-  },
-  {
-    id: 'slot-17',
-    time: '17.00–18.00',
-    batches: [5],
-    batchLabel: 'Batch 5',
-    activeTopic: 'Level 10 · Capstone Project & Demo Day',
     mentorName: 'Mentor Muslih',
     maxPc: 9,
   },

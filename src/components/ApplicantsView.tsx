@@ -1,17 +1,24 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   Award,
   Building2,
+  Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Database,
   Download,
   ExternalLink,
+  Filter,
   Globe,
   Mail,
   MapPin,
   Phone,
+  RotateCcw,
   Search,
   ShieldCheck,
   Trash2,
@@ -19,6 +26,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { resolveStudentLearningTrack } from '../data/accelerateData';
 import {
   BATCH_LIST,
   BATCH_TIME_MAP,
@@ -27,7 +35,7 @@ import {
   ONLINE_BATCH_NUMBER,
   formatBatchLabel,
 } from '../data/mockData';
-import { ApplicantRecord, BatchNumber, StudentRecord } from '../types/lms';
+import { ApplicantRecord, BatchNumber, LearningTrack, StudentRecord } from '../types/lms';
 import {
   evaluateStudentSubscription,
   formatSubscriptionDateId,
@@ -43,7 +51,6 @@ const ASSIGNABLE_BATCHES: BatchNumber[] = [
   6,
   7,
   8,
-  9,
   ONLINE_BATCH_NUMBER,
 ];
 
@@ -59,6 +66,7 @@ interface ApplicantsViewProps {
   onDeleteApplicant: (applicantId: string) => void;
   onViewPublicReport?: (studentId: string) => void;
   onRenewSubscription?: (studentId: string) => void;
+  onChangeStudentLearningTrack?: (studentId: string, nextTrack: LearningTrack) => void;
   onDeleteStudent?: (studentId: string) => void;
 }
 
@@ -85,6 +93,194 @@ function formatDateTime(iso: string): string {
   }
 }
 
+type StudentColumnKey =
+  | 'name'
+  | 'studentCode'
+  | 'batch'
+  | 'pc'
+  | 'schedule'
+  | 'level'
+  | 'track'
+  | 'score'
+  | 'birthPlace'
+  | 'birthDate'
+  | 'age'
+  | 'phoneNumber'
+  | 'email'
+  | 'schoolOrigin'
+  | 'gradeClass'
+  | 'parentName'
+  | 'parentPhoneNumber'
+  | 'address'
+  | 'modeSubs'
+  | 'createdAt';
+
+const STUDENT_COLUMN_LABELS: Record<StudentColumnKey, string> = {
+  name: 'Student Name',
+  studentCode: 'ID',
+  batch: 'Batch',
+  pc: 'PC',
+  schedule: 'Schedule',
+  level: 'Level',
+  track: 'Track',
+  score: 'Score',
+  birthPlace: 'Birth Place',
+  birthDate: 'Birth Date',
+  age: 'Age',
+  phoneNumber: 'Student Phone',
+  email: 'Email',
+  schoolOrigin: 'School',
+  gradeClass: 'Grade',
+  parentName: 'Parent Name',
+  parentPhoneNumber: 'Parent Phone',
+  address: 'Address',
+  modeSubs: 'Mode & Subs',
+  createdAt: 'Registered At',
+};
+
+const SCROLLABLE_STUDENT_COLUMNS: Array<{
+  key: StudentColumnKey;
+  label: string;
+}> = [
+  { key: 'studentCode', label: 'ID' },
+  { key: 'batch', label: 'Batch' },
+  { key: 'pc', label: 'PC' },
+  { key: 'schedule', label: 'Schedule' },
+  { key: 'level', label: 'Level' },
+  { key: 'track', label: 'Track' },
+  { key: 'score', label: 'Score' },
+  { key: 'birthPlace', label: 'Birth Place' },
+  { key: 'birthDate', label: 'Birth Date' },
+  { key: 'age', label: 'Age' },
+  { key: 'phoneNumber', label: 'Student Phone' },
+  { key: 'email', label: 'Email' },
+  { key: 'schoolOrigin', label: 'School' },
+  { key: 'gradeClass', label: 'Grade' },
+  { key: 'parentName', label: 'Parent Name' },
+  { key: 'parentPhoneNumber', label: 'Parent Phone' },
+  { key: 'address', label: 'Address' },
+  { key: 'modeSubs', label: 'Mode & Subs' },
+  { key: 'createdAt', label: 'Registered At' },
+];
+
+function getStudentColumnValue(
+  stu: StudentRecord,
+  key: StudentColumnKey
+): { label: string; sortValue: string | number } {
+  switch (key) {
+    case 'name':
+      return { label: stu.name || '(Blank)', sortValue: stu.name.toLowerCase() };
+    case 'studentCode':
+      return {
+        label: stu.studentCode || '(Blank)',
+        sortValue: stu.studentCode.toLowerCase(),
+      };
+    case 'batch':
+      return { label: formatBatchLabel(stu.batch), sortValue: stu.batch };
+    case 'pc': {
+      const pcLabel =
+        stu.batch === ONLINE_BATCH_NUMBER || stu.learningMode === 'online'
+          ? 'Online'
+          : `PC-${String(stu.pcNumber).padStart(2, '0')}`;
+      return {
+        label: pcLabel,
+        sortValue:
+          stu.batch === ONLINE_BATCH_NUMBER || stu.learningMode === 'online'
+            ? 999
+            : stu.pcNumber,
+      };
+    }
+    case 'schedule':
+      return {
+        label: BATCH_TIME_MAP[stu.batch] || '(Blank)',
+        sortValue: BATCH_TIME_MAP[stu.batch] || '',
+      };
+    case 'level': {
+      const lvlLabel = stu.graduated ? 'Graduated 10/10' : `Level ${stu.level}`;
+      return {
+        label: lvlLabel,
+        sortValue: stu.graduated ? 99 : stu.level,
+      };
+    }
+    case 'track': {
+      const track = resolveStudentLearningTrack(stu);
+      const trackLabel =
+        track === 'accelerate-vip'
+          ? 'Accelerate VIP (Progress)'
+          : track === 'accelerate'
+            ? 'Accelerate (4 Tiers)'
+            : 'Regular (L0–10)';
+      return { label: trackLabel, sortValue: trackLabel };
+    }
+    case 'score':
+      return { label: `${stu.score}%`, sortValue: stu.score };
+    case 'birthPlace': {
+      const v = (stu.birthPlace || '').trim();
+      return { label: v || '(Blank)', sortValue: v.toLowerCase() };
+    }
+    case 'birthDate': {
+      const v = (stu.birthDate || '').trim();
+      return { label: v || '(Blank)', sortValue: v };
+    }
+    case 'age': {
+      const age = computeAgeFromBirthDate(stu.birthDate);
+      return {
+        label: age !== null ? `${age} yrs` : '(Blank)',
+        sortValue: age ?? -1,
+      };
+    }
+    case 'phoneNumber': {
+      const v = (stu.phoneNumber || '').trim();
+      return { label: v || '(Blank)', sortValue: v };
+    }
+    case 'email': {
+      const v = (stu.email || '').trim();
+      return { label: v || '(Blank)', sortValue: v.toLowerCase() };
+    }
+    case 'schoolOrigin': {
+      const v = (stu.schoolOrigin || '').trim();
+      return { label: v || '(Blank)', sortValue: v.toLowerCase() };
+    }
+    case 'gradeClass': {
+      const v = (stu.gradeClass || '').trim();
+      return { label: v || '(Blank)', sortValue: v.toLowerCase() };
+    }
+    case 'parentName': {
+      const v = (stu.parentName || '').trim();
+      return { label: v || '(Blank)', sortValue: v.toLowerCase() };
+    }
+    case 'parentPhoneNumber': {
+      const v = (stu.parentPhoneNumber || '').trim();
+      return { label: v || '(Blank)', sortValue: v };
+    }
+    case 'address': {
+      const v = (stu.address || '').trim();
+      return { label: v || '(Blank)', sortValue: v.toLowerCase() };
+    }
+    case 'modeSubs': {
+      const sub = evaluateStudentSubscription(stu);
+      const label = !sub.isEnforced
+        ? stu.learningMode === 'offline'
+          ? 'Offline'
+          : stu.learningMode === 'voucher'
+            ? 'Voucher'
+            : stu.learningMode === 'vip'
+              ? 'VIP'
+              : 'Regular'
+        : sub.kind === 'expired'
+          ? `Inactive · Expired ${formatSubscriptionDateId(sub.expiresAtIso)}`
+          : sub.kind === 'expiring-soon'
+            ? `Online · D-${sub.remainingDays} Reminder`
+            : `Online · Active (${sub.remainingDays}d)`;
+      return { label, sortValue: label.toLowerCase() };
+    }
+    case 'createdAt': {
+      const ts = Date.parse(stu.createdAt) || 0;
+      return { label: formatDateTime(stu.createdAt), sortValue: ts };
+    }
+  }
+}
+
 export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
   applicants,
   students,
@@ -94,6 +290,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
   onDeleteApplicant,
   onViewPublicReport,
   onRenewSubscription,
+  onChangeStudentLearningTrack,
   onDeleteStudent,
 }) => {
   const [activeSubMenu, setActiveSubMenu] = useState<
@@ -116,6 +313,24 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
     'offline'
   );
   const [batchFilter, setBatchFilter] = useState<BatchNumber | 'all'>('all');
+  const [columnFilters, setColumnFilters] = useState<
+    Partial<Record<StudentColumnKey, string[]>>
+  >({});
+  const [columnSort, setColumnSort] = useState<{
+    key: StudentColumnKey;
+    dir: 'asc' | 'desc';
+  } | null>(null);
+  const [openFilterMenu, setOpenFilterMenu] = useState<{
+    key: StudentColumnKey;
+    top: number;
+    left: number;
+  } | null>(null);
+  const [filterValueQuery, setFilterValueQuery] = useState('');
+  const filterPopoverRef = useRef<HTMLDivElement>(null);
+  const tableScrollRef = useRef<HTMLDivElement>(null);
+  const topScrollRef = useRef<HTMLDivElement>(null);
+  const syncingScrollRef = useRef<'top' | 'table' | null>(null);
+  const [tableScrollWidth, setTableScrollWidth] = useState(0);
   const [draftAssignments, setDraftAssignments] = useState<
     Record<string, { batch: BatchNumber; pcNumber: number; initialLevel: number }>
   >({});
@@ -221,26 +436,183 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
 
   const filteredStudents = useMemo(() => {
     const q = studentQuery.trim().toLowerCase();
-    return studentsInActiveMode
-      .filter((s) => {
-        if (batchFilter !== 'all' && s.batch !== batchFilter) return false;
-        if (!q) return true;
-        return (
+    const activeColumnEntries = Object.entries(columnFilters) as Array<
+      [StudentColumnKey, string[]]
+    >;
+    const list = studentsInActiveMode.filter((s) => {
+      if (batchFilter !== 'all' && s.batch !== batchFilter) return false;
+      if (q) {
+        const matchesSearch =
           s.name.toLowerCase().includes(q) ||
           s.studentCode.toLowerCase().includes(q) ||
           s.email.toLowerCase().includes(q) ||
           (s.schoolOrigin ?? '').toLowerCase().includes(q) ||
           (s.phoneNumber ?? '').toLowerCase().includes(q) ||
-          (s.parentName ?? '').toLowerCase().includes(q)
-        );
-      })
-      .sort(
-        (a, b) =>
-          a.batch - b.batch ||
-          a.pcNumber - b.pcNumber ||
-          a.name.localeCompare(b.name)
+          (s.parentName ?? '').toLowerCase().includes(q);
+        if (!matchesSearch) return false;
+      }
+      for (const [colKey, allowedLabels] of activeColumnEntries) {
+        const val = getStudentColumnValue(s, colKey).label;
+        if (!allowedLabels.includes(val)) return false;
+      }
+      return true;
+    });
+
+    return list.sort((a, b) => {
+      if (columnSort) {
+        const va = getStudentColumnValue(a, columnSort.key).sortValue;
+        const vb = getStudentColumnValue(b, columnSort.key).sortValue;
+        const cmp =
+          typeof va === 'number' && typeof vb === 'number'
+            ? va - vb
+            : String(va).localeCompare(String(vb), 'id', { numeric: true });
+        if (cmp !== 0) return columnSort.dir === 'asc' ? cmp : -cmp;
+      }
+      return (
+        a.batch - b.batch ||
+        a.pcNumber - b.pcNumber ||
+        a.name.localeCompare(b.name)
       );
-  }, [studentsInActiveMode, studentQuery, batchFilter]);
+    });
+  }, [studentsInActiveMode, studentQuery, batchFilter, columnFilters, columnSort]);
+
+  const activeFilterColumns = useMemo(
+    () => Object.keys(columnFilters) as StudentColumnKey[],
+    [columnFilters]
+  );
+
+  const hasActiveTableFilters =
+    activeFilterColumns.length > 0 || columnSort !== null;
+
+  const uniqueColumnValues = useMemo(() => {
+    if (!openFilterMenu) return [];
+    const counts = new Map<string, number>();
+    const sortMap = new Map<string, string | number>();
+    for (const s of studentsInActiveMode) {
+      if (batchFilter !== 'all' && s.batch !== batchFilter) continue;
+      const { label, sortValue } = getStudentColumnValue(s, openFilterMenu.key);
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+      if (!sortMap.has(label)) sortMap.set(label, sortValue);
+    }
+    const fq = filterValueQuery.trim().toLowerCase();
+    return Array.from(counts.entries())
+      .filter(([label]) => !fq || label.toLowerCase().includes(fq))
+      .sort(([la], [lb]) => {
+        const va = sortMap.get(la) ?? la;
+        const vb = sortMap.get(lb) ?? lb;
+        return typeof va === 'number' && typeof vb === 'number'
+          ? va - vb
+          : String(va).localeCompare(String(vb), 'id', { numeric: true });
+      })
+      .map(([label, count]) => ({ label, count }));
+  }, [openFilterMenu, studentsInActiveMode, batchFilter, filterValueQuery]);
+
+  const allValuesForOpenColumn = useMemo(() => {
+    if (!openFilterMenu) return [];
+    const set = new Set<string>();
+    for (const s of studentsInActiveMode) {
+      if (batchFilter !== 'all' && s.batch !== batchFilter) continue;
+      set.add(getStudentColumnValue(s, openFilterMenu.key).label);
+    }
+    return Array.from(set);
+  }, [openFilterMenu, studentsInActiveMode, batchFilter]);
+
+  useEffect(() => {
+    if (!openFilterMenu) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        filterPopoverRef.current &&
+        target &&
+        !filterPopoverRef.current.contains(target) &&
+        !target.closest('[data-col-filter-trigger]')
+      ) {
+        setOpenFilterMenu(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenFilterMenu(null);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openFilterMenu]);
+
+  const toggleColumnFilterMenu = (
+    key: StudentColumnKey,
+    e: React.MouseEvent<HTMLButtonElement>
+  ) => {
+    e.stopPropagation();
+    if (openFilterMenu?.key === key) {
+      setOpenFilterMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const popoverWidth = 256;
+    const estimatedHeight = 340;
+    const left = Math.max(
+      12,
+      Math.min(rect.left - 180, window.innerWidth - popoverWidth - 12)
+    );
+    const top = Math.max(
+      12,
+      Math.min(rect.bottom + 6, window.innerHeight - estimatedHeight - 12)
+    );
+    setFilterValueQuery('');
+    setOpenFilterMenu({ key, top, left });
+  };
+
+  const toggleColumnFilterValue = (key: StudentColumnKey, val: string) => {
+    setColumnFilters((prev) => {
+      const current = prev[key] ?? allValuesForOpenColumn;
+      const next = current.includes(val)
+        ? current.filter((v) => v !== val)
+        : [...current, val];
+      if (next.length === allValuesForOpenColumn.length) {
+        const copy = { ...prev };
+        delete copy[key];
+        return copy;
+      }
+      return { ...prev, [key]: next };
+    });
+  };
+
+  const clearColumnFilter = (key: StudentColumnKey) => {
+    setColumnFilters((prev) => {
+      const copy = { ...prev };
+      delete copy[key];
+      return copy;
+    });
+  };
+
+  const renderFilterHeaderButton = (key: StudentColumnKey, label: string) => {
+    const isFiltered = columnFilters[key] !== undefined;
+    const isSorted = columnSort?.key === key;
+    const isOpen = openFilterMenu?.key === key;
+    const isActive = isFiltered || isSorted || isOpen;
+    return (
+      <div className="inline-flex items-center gap-1.5">
+        <span>{label}</span>
+        <button
+          type="button"
+          data-col-filter-trigger={key}
+          onClick={(e) => toggleColumnFilterMenu(key, e)}
+          title={`Filter & sort ${label}`}
+          aria-label={`Filter & sort ${label}`}
+          className={`w-5 h-5 rounded inline-flex items-center justify-center transition-colors cursor-pointer ${
+            isActive
+              ? 'bg-[#C81E1E]/15 dark:bg-[#E5B94C]/20 text-[#C81E1E] dark:text-[#E5B94C]'
+              : 'text-slate-400 dark:text-neutral-500 hover:text-[#1E293B] dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-white/10'
+          }`}
+        >
+          <Filter className="w-3 h-3" />
+        </button>
+      </div>
+    );
+  };
 
   const handleExportCsv = () => {
     const escapeCell = (v: string | number | undefined | null) =>
@@ -302,6 +674,56 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
     a.download = `database-siswa-ids-lab-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  useEffect(() => {
+    const el = tableScrollRef.current;
+    if (!el || activeSubMenu !== 'database-siswa') {
+      setTableScrollWidth(0);
+      return;
+    }
+    const updateWidth = () => {
+      setTableScrollWidth(el.scrollWidth > el.clientWidth + 4 ? el.scrollWidth : 0);
+    };
+    updateWidth();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateWidth) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', updateWidth);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', updateWidth);
+    };
+  }, [activeSubMenu, filteredStudents.length, studentModeTab, batchFilter]);
+
+  const syncScrollPositions = (source: 'top' | 'table') => {
+    const src = source === 'top' ? topScrollRef.current : tableScrollRef.current;
+    const dst = source === 'top' ? tableScrollRef.current : topScrollRef.current;
+    if (!src || !dst) return;
+    const maxSrc = Math.max(1, src.scrollWidth - src.clientWidth);
+    const maxDst = Math.max(0, dst.scrollWidth - dst.clientWidth);
+    const targetLeft = (src.scrollLeft / maxSrc) * maxDst;
+    if (Math.abs(dst.scrollLeft - targetLeft) < 1) return;
+    syncingScrollRef.current = source;
+    dst.scrollLeft = targetLeft;
+    window.requestAnimationFrame(() => {
+      if (syncingScrollRef.current === source) {
+        syncingScrollRef.current = null;
+      }
+    });
+  };
+
+  const handleTableScroll = () => {
+    if (syncingScrollRef.current === 'top') return;
+    syncScrollPositions('table');
+  };
+
+  const handleTopScroll = () => {
+    if (syncingScrollRef.current === 'table') return;
+    syncScrollPositions('top');
+  };
+
+  const nudgeTableHorizontal = (delta: number) => {
+    tableScrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
   };
 
   return (
@@ -585,7 +1007,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                           htmlFor={`batch-${app.id}`}
                           className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1"
                         >
-                          Select Batch (1–9)
+                          Select Batch (1–8)
                         </label>
                         <select
                           id={`batch-${app.id}`}
@@ -704,6 +1126,9 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
               onClick={() => {
                 setStudentModeTab('offline');
                 setBatchFilter('all');
+                setColumnFilters({});
+                setColumnSort(null);
+                setOpenFilterMenu(null);
               }}
               className={`h-10 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                 studentModeTab === 'offline'
@@ -725,6 +1150,9 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
               onClick={() => {
                 setStudentModeTab('online');
                 setBatchFilter('all');
+                setColumnFilters({});
+                setColumnSort(null);
+                setOpenFilterMenu(null);
               }}
               className={`h-10 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                 studentModeTab === 'online'
@@ -774,15 +1202,37 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
               })}
             </div>
 
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              disabled={filteredStudents.length === 0}
-              className="h-9 px-4 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] hover:border-[#C81E1E] dark:hover:border-[#E5B94C] text-xs font-semibold text-[#1E293B] dark:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export CSV ({filteredStudents.length})</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasActiveTableFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setColumnFilters({});
+                    setColumnSort(null);
+                    setOpenFilterMenu(null);
+                  }}
+                  className="h-9 px-3 rounded-xl border border-[#C81E1E]/35 dark:border-[#E5B94C]/40 bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 text-xs font-semibold text-[#C81E1E] dark:text-[#E5B94C] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>
+                    Reset Filter
+                    {activeFilterColumns.length > 0
+                      ? ` (${activeFilterColumns.length})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                disabled={filteredStudents.length === 0}
+                className="h-9 px-4 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] hover:border-[#C81E1E] dark:hover:border-[#E5B94C] text-xs font-semibold text-[#1E293B] dark:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export CSV ({filteredStudents.length})</span>
+              </button>
+            </div>
           </div>
 
           {filteredStudents.length === 0 ? (
@@ -794,53 +1244,92 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                 No student records found
               </p>
               <p className="text-xs text-slate-500 dark:text-neutral-400">
-                Try changing your search query or selecting another batch.
+                Try changing your search query, column filters, or selecting another batch.
               </p>
+              {hasActiveTableFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setColumnFilters({});
+                    setColumnSort(null);
+                  }}
+                  className="h-9 px-4 rounded-xl bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Clear Column Filters</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="bg-white dark:bg-[#1E1F20] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
+              {tableScrollWidth > 0 && (
+                <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-200/80 dark:border-white/[0.08] bg-slate-50/90 dark:bg-[#16181D]">
+                  <button
+                    type="button"
+                    onClick={() => nudgeTableHorizontal(-340)}
+                    aria-label="Scroll table left"
+                    title="Slide left"
+                    className="h-6 w-6 shrink-0 rounded-md border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] hover:text-[#C81E1E] dark:hover:text-[#E5B94C] inline-flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <div
+                    ref={topScrollRef}
+                    onScroll={handleTopScroll}
+                    aria-label="Top horizontal scroll slider"
+                    className="flex-1 overflow-x-auto overflow-y-hidden ids-top-scrollbar"
+                  >
+                    <div style={{ width: tableScrollWidth, height: 1 }} />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => nudgeTableHorizontal(340)}
+                    aria-label="Scroll table right"
+                    title="Slide right"
+                    className="h-6 w-6 shrink-0 rounded-md border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1E1F20] text-slate-600 dark:text-neutral-300 hover:border-[#C81E1E] dark:hover:border-[#E5B94C] hover:text-[#C81E1E] dark:hover:text-[#E5B94C] inline-flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+              <div
+                ref={tableScrollRef}
+                onScroll={handleTableScroll}
+                className="overflow-auto max-h-[min(70vh,720px)]"
+              >
+                <table className="w-full text-left border-separate border-spacing-0 text-xs [&_th]:border-b [&_th]:border-slate-200/80 dark:[&_th]:border-white/[0.08] [&_td]:border-b [&_td]:border-slate-200/70 dark:[&_td]:border-white/[0.06]">
                   <thead>
-                    <tr className="border-b border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#131314]/60 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
-                      <th className="py-3.5 pl-4 pr-2 whitespace-nowrap">No</th>
-                      <th className="py-3.5 px-2.5 whitespace-nowrap">Photo</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Student Name</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">ID</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Batch</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">PC</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Schedule</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Level</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Score</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Birth Place</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Birth Date</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Age</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Student Phone</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Email</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">School</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Grade</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Parent Name</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Parent Phone</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Address</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Mode &amp; Subs</th>
-                      <th className="py-3.5 px-3 whitespace-nowrap">Registered At</th>
-                      <th className="py-3.5 pl-3 pr-4 text-right whitespace-nowrap">Actions</th>
+                    <tr className="bg-slate-50 dark:bg-[#16181D] text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                      <th className="sticky top-0 left-0 z-30 w-[44px] min-w-[44px] max-w-[44px] bg-slate-50 dark:bg-[#16181D] py-3.5 pl-4 pr-2 whitespace-nowrap shadow-[0_2px_6px_-2px_rgba(0,0,0,0.22)]">No</th>
+                      <th className="sticky top-0 left-[44px] z-30 w-[56px] min-w-[56px] max-w-[56px] bg-slate-50 dark:bg-[#16181D] py-3.5 px-2.5 whitespace-nowrap shadow-[0_2px_6px_-2px_rgba(0,0,0,0.22)]">Photo</th>
+                      <th className="sticky top-0 left-[100px] z-30 bg-slate-50 dark:bg-[#16181D] py-3.5 px-3 whitespace-nowrap border-r border-slate-200/80 dark:border-white/[0.1] shadow-[4px_2px_12px_-4px_rgba(0,0,0,0.3)]">
+                        {renderFilterHeaderButton('name', 'Student Name')}
+                      </th>
+                      {SCROLLABLE_STUDENT_COLUMNS.map((col) => (
+                        <th
+                          key={col.key}
+                          className="sticky top-0 z-20 bg-slate-50 dark:bg-[#16181D] py-3.5 px-3 whitespace-nowrap shadow-[0_2px_6px_-2px_rgba(0,0,0,0.22)]"
+                        >
+                          {renderFilterHeaderButton(col.key, col.label)}
+                        </th>
+                      ))}
+                      <th className="sticky top-0 z-20 bg-slate-50 dark:bg-[#16181D] py-3.5 pl-3 pr-4 text-right whitespace-nowrap shadow-[0_2px_6px_-2px_rgba(0,0,0,0.22)]">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200/70 dark:divide-white/[0.06]">
+                  <tbody>
                     {filteredStudents.map((stu, idx) => {
                       const age = computeAgeFromBirthDate(stu.birthDate);
                       const sub = evaluateStudentSubscription(stu);
                       return (
                       <tr
                         key={stu.id}
-                        className="hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors align-middle"
+                        className="group hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors align-middle"
                       >
-                        <td className="py-3 pl-4 pr-2 font-mono text-slate-400 dark:text-neutral-500 tabular-nums whitespace-nowrap">
+                        <td className="sticky left-0 z-10 w-[44px] min-w-[44px] max-w-[44px] bg-white dark:bg-[#1E1F20] group-hover:bg-slate-50 dark:group-hover:bg-[#232528] transition-colors py-3 pl-4 pr-2 font-mono text-slate-400 dark:text-neutral-500 tabular-nums whitespace-nowrap">
                           {idx + 1}
                         </td>
 
-                        <td className="py-3 px-2.5 whitespace-nowrap">
+                        <td className="sticky left-[44px] z-10 w-[56px] min-w-[56px] max-w-[56px] bg-white dark:bg-[#1E1F20] group-hover:bg-slate-50 dark:group-hover:bg-[#232528] transition-colors py-3 px-2.5 whitespace-nowrap">
                           {stu.photoDataUrl ? (
                             <img
                               src={stu.photoDataUrl}
@@ -855,7 +1344,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                           )}
                         </td>
 
-                        <td className="py-3 px-3 font-bold text-[#1E293B] dark:text-white whitespace-nowrap">
+                        <td className="sticky left-[100px] z-10 bg-white dark:bg-[#1E1F20] group-hover:bg-slate-50 dark:group-hover:bg-[#232528] transition-colors py-3 px-3 font-bold text-[#1E293B] dark:text-white whitespace-nowrap border-r border-slate-200/80 dark:border-white/[0.1] shadow-[4px_0_12px_-4px_rgba(0,0,0,0.28)]">
                           {stu.name}
                         </td>
 
@@ -881,6 +1370,57 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                           <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 font-semibold text-[#1E293B] dark:text-white">
                             {stu.graduated ? 'Graduated 10/10' : `Level ${stu.level}`}
                           </span>
+                        </td>
+
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          {(() => {
+                            const track = resolveStudentLearningTrack(stu);
+                            return onChangeStudentLearningTrack ? (
+                              <select
+                                aria-label={`Learning track for ${stu.name}`}
+                                value={track}
+                                onChange={(e) =>
+                                  onChangeStudentLearningTrack(
+                                    stu.id,
+                                    e.target.value as LearningTrack
+                                  )
+                                }
+                                className={`h-7 px-2 rounded-lg border text-[11px] font-bold cursor-pointer focus:outline-none ${
+                                  track === 'accelerate-vip'
+                                    ? 'bg-purple-50 dark:bg-[#241A36] border-purple-300/80 dark:border-purple-400/45 text-purple-800 dark:text-purple-300'
+                                    : track === 'accelerate'
+                                      ? 'bg-amber-50 dark:bg-[#2A2112] border-amber-300/80 dark:border-[#E5B94C]/45 text-[#B45309] dark:text-[#E5B94C]'
+                                      : 'bg-slate-100 dark:bg-[#252830] border-slate-200 dark:border-white/15 text-slate-800 dark:text-slate-100'
+                                }`}
+                              >
+                                <option value="regular" className="bg-white text-slate-900 dark:bg-[#1E1F20] dark:text-slate-100 font-semibold">
+                                  Regular (L0–10)
+                                </option>
+                                <option value="accelerate" className="bg-white text-slate-900 dark:bg-[#1E1F20] dark:text-slate-100 font-semibold">
+                                  Accelerate (4 Tiers)
+                                </option>
+                                <option value="accelerate-vip" className="bg-white text-slate-900 dark:bg-[#1E1F20] dark:text-slate-100 font-semibold">
+                                  Accelerate VIP (Progress)
+                                </option>
+                              </select>
+                            ) : (
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                                  track === 'accelerate-vip'
+                                    ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300'
+                                    : track === 'accelerate'
+                                      ? 'bg-amber-50 dark:bg-amber-950/40 text-[#B45309] dark:text-[#E5B94C]'
+                                      : 'bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-neutral-300'
+                                }`}
+                              >
+                                {track === 'accelerate-vip'
+                                  ? 'Accelerate VIP (Progress)'
+                                  : track === 'accelerate'
+                                    ? 'Accelerate (4 Tiers)'
+                                    : 'Regular (L0–10)'}
+                              </span>
+                            );
+                          })()}
                         </td>
 
                         <td className="py-3 px-3 font-mono font-semibold text-[#B45309] dark:text-[#E5B94C] whitespace-nowrap tabular-nums">
@@ -1009,6 +1549,188 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Column AutoFilter Popover */}
+      {openFilterMenu && (
+        <div
+          ref={filterPopoverRef}
+          style={{ top: openFilterMenu.top, left: openFilterMenu.left }}
+          className="fixed z-[70] w-64 rounded-2xl bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/15 shadow-2xl overflow-hidden text-xs"
+        >
+          <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-white/10 bg-slate-50 dark:bg-[#16181D] flex items-center justify-between gap-2">
+            <span className="font-bold text-[#1E293B] dark:text-white truncate">
+              Filter: {STUDENT_COLUMN_LABELS[openFilterMenu.key]}
+            </span>
+            <button
+              type="button"
+              onClick={() => setOpenFilterMenu(null)}
+              aria-label="Close column filter"
+              className="w-6 h-6 rounded-md text-slate-400 hover:text-[#1E293B] dark:hover:text-white inline-flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="p-2.5 space-y-2 border-b border-slate-100 dark:border-white/10">
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setColumnSort((prev) =>
+                    prev?.key === openFilterMenu.key && prev.dir === 'asc'
+                      ? null
+                      : { key: openFilterMenu.key, dir: 'asc' }
+                  )
+                }
+                className={`h-8 px-2 rounded-lg border text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                  columnSort?.key === openFilterMenu.key &&
+                  columnSort.dir === 'asc'
+                    ? 'bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 border-[#C81E1E]/40 dark:border-[#E5B94C]/45 text-[#C81E1E] dark:text-[#E5B94C]'
+                    : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-neutral-300 hover:bg-slate-50 dark:hover:bg-white/5'
+                }`}
+              >
+                <ArrowUp className="w-3 h-3" />
+                <span>Sort A–Z / Min</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setColumnSort((prev) =>
+                    prev?.key === openFilterMenu.key && prev.dir === 'desc'
+                      ? null
+                      : { key: openFilterMenu.key, dir: 'desc' }
+                  )
+                }
+                className={`h-8 px-2 rounded-lg border text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                  columnSort?.key === openFilterMenu.key &&
+                  columnSort.dir === 'desc'
+                    ? 'bg-[#C81E1E]/10 dark:bg-[#E5B94C]/15 border-[#C81E1E]/40 dark:border-[#E5B94C]/45 text-[#C81E1E] dark:text-[#E5B94C]'
+                    : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-neutral-300 hover:bg-slate-50 dark:hover:bg-white/5'
+                }`}
+              >
+                <ArrowDown className="w-3 h-3" />
+                <span>Sort Z–A / Max</span>
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={filterValueQuery}
+                onChange={(e) => setFilterValueQuery(e.target.value)}
+                placeholder="Search values..."
+                className="w-full h-8 pl-8 pr-2.5 rounded-lg bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-[11px] text-[#1E293B] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+              />
+            </div>
+
+            <div className="flex items-center justify-between px-0.5 text-[11px]">
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => clearColumnFilter(openFilterMenu.key)}
+                  className="font-semibold text-[#C81E1E] dark:text-[#E5B94C] hover:underline cursor-pointer"
+                >
+                  Select All
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setColumnFilters((prev) => ({
+                      ...prev,
+                      [openFilterMenu.key]: [],
+                    }))
+                  }
+                  className="font-semibold text-slate-500 dark:text-neutral-400 hover:underline cursor-pointer"
+                >
+                  Clear All
+                </button>
+              </div>
+              <span className="text-[10px] text-slate-400 dark:text-neutral-500 tabular-nums">
+                {uniqueColumnValues.length} values
+              </span>
+            </div>
+          </div>
+
+          <div className="max-h-48 overflow-y-auto p-1.5 space-y-0.5">
+            {uniqueColumnValues.length === 0 ? (
+              <p className="py-4 text-center text-[11px] text-slate-400 dark:text-neutral-500">
+                No matching values
+              </p>
+            ) : (
+              uniqueColumnValues.map(({ label, count }) => {
+                const selectedList = columnFilters[openFilterMenu.key];
+                const checked =
+                  selectedList === undefined || selectedList.includes(label);
+                return (
+                  <div
+                    key={label}
+                    className="group/item flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        toggleColumnFilterValue(openFilterMenu.key, label)
+                      }
+                      className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
+                    >
+                      <span
+                        className={`w-4 h-4 shrink-0 rounded border flex items-center justify-center transition-colors ${
+                          checked
+                            ? 'bg-[#C81E1E] dark:bg-[#E5B94C] border-[#C81E1E] dark:border-[#E5B94C] text-white dark:text-[#131314]'
+                            : 'border-slate-300 dark:border-white/20 bg-white dark:bg-[#131314]'
+                        }`}
+                      >
+                        {checked && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                      </span>
+                      <span className="truncate text-[11px] text-[#1E293B] dark:text-neutral-200">
+                        {label}
+                      </span>
+                    </button>
+                    <div className="shrink-0 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setColumnFilters((prev) => ({
+                            ...prev,
+                            [openFilterMenu.key]: [label],
+                          }))
+                        }
+                        className="opacity-0 group-hover/item:opacity-100 text-[10px] font-semibold text-[#C81E1E] dark:text-[#E5B94C] hover:underline cursor-pointer"
+                      >
+                        Only
+                      </button>
+                      <span className="text-[10px] font-mono text-slate-400 dark:text-neutral-500 tabular-nums">
+                        {count}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="px-3 py-2 border-t border-slate-100 dark:border-white/10 bg-slate-50/70 dark:bg-[#16181D] flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                clearColumnFilter(openFilterMenu.key);
+                if (columnSort?.key === openFilterMenu.key) setColumnSort(null);
+              }}
+              className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400 hover:text-[#1E293B] dark:hover:text-white cursor-pointer"
+            >
+              Reset Column
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpenFilterMenu(null)}
+              className="h-7 px-3 rounded-lg bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314] text-[11px] font-semibold cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
         </div>
       )}
 

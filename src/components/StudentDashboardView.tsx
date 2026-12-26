@@ -155,8 +155,8 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
 
   const scheduleLabel = isOnlineStudent
     ? BATCH_TIME_MAP[ONLINE_BATCH_NUMBER]
-    : studentBatch >= 1 && studentBatch <= 9
-      ? `Sunday · ${BATCH_TIME_MAP[studentBatch] ?? '09:00 WIB'}`
+    : studentBatch >= 1 && studentBatch <= 8
+      ? `Sunday · ${(BATCH_TIME_MAP[studentBatch] ?? '09:00 WIB').replace(/^Minggu,\s*/i, '')}`
       : 'Lab System Test Session';
 
   const handleQuickMentorHelp = () => {

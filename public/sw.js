@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ids-world-shell-v55';
+const CACHE_NAME = 'ids-world-shell-v56';
 
 const PRECACHE_URLS = [
   '/',
@@ -50,6 +50,13 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/__/')) return;
+  if (
+    url.hostname === 'localhost' ||
+    url.hostname === '127.0.0.1' ||
+    url.port === '3000'
+  ) {
+    return;
+  }
 
   // Network-first (bypassing HTTP cache) for HTML navigations so Firebase deploys update cleanly
   if (request.mode === 'navigate') {

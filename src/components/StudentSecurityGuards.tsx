@@ -11,15 +11,21 @@ import {
   LogOut,
   Megaphone,
   ShieldAlert,
+  ShieldCheck,
   Upload,
 } from 'lucide-react';
 import { MENTOR_ACCESS_PIN } from '../data/mockData';
-import { LabAttentionState, StudentRecord } from '../types/lms';
+import {
+  LabAttentionState,
+  StudentRecord,
+  VipScreenTimeSettings,
+} from '../types/lms';
 import { compressTransferProof } from '../utils/imageUtils';
 import {
   DAILY_MAX_SCREEN_MINUTES,
   formatRemainingLockDuration,
   MANDATORY_BREAK_LOCK_HOURS,
+  ScreenTimeLockKind,
 } from '../utils/screenTimeGuard';
 import {
   formatSubscriptionDateId,
@@ -239,8 +245,11 @@ export const SubscriptionExpiredLockScreen: React.FC<
 
 interface ScreenTimeStatusAndOverlayProps {
   activeMinutes: number;
+  continuousMinutes?: number;
   activeReminderMilestone: number | null;
   lockedUntilMs: number | null;
+  lockKind?: ScreenTimeLockKind | null;
+  vipPolicy?: VipScreenTimeSettings | null;
   nowMs: number;
   onDismissReminder: (milestoneMinutes: number) => void;
   onMentorUnlock: () => void;
@@ -251,8 +260,11 @@ export const ScreenTimeStatusAndOverlay: React.FC<
   ScreenTimeStatusAndOverlayProps
 > = ({
   activeMinutes,
+  continuousMinutes = activeMinutes,
   activeReminderMilestone,
   lockedUntilMs,
+  lockKind = 'daily-limit',
+  vipPolicy = null,
   nowMs,
   onDismissReminder,
   onMentorUnlock,
@@ -262,7 +274,20 @@ export const ScreenTimeStatusAndOverlay: React.FC<
   const [mentorPin, setMentorPin] = useState('');
   const [mentorPinError, setMentorPinError] = useState<string | null>(null);
 
-  const isLocked = lockedUntilMs !== null && nowMs < lockedUntilMs;
+  const isVipPolicyActive = Boolean(vipPolicy && vipPolicy.enabled);
+  const isVipDisabledByOwner = Boolean(vipPolicy && !vipPolicy.enabled);
+  const dailyCapMinutes = isVipPolicyActive
+    ? vipPolicy!.dailyMaxMinutes
+    : DAILY_MAX_SCREEN_MINUTES;
+  const workBlockMinutes = isVipPolicyActive ? vipPolicy!.workBlockMinutes : 0;
+  const mandatoryBreakMinutes = isVipPolicyActive
+    ? vipPolicy!.mandatoryBreakMinutes
+    : 0;
+  const hasHourlyCycle = workBlockMinutes > 0 && mandatoryBreakMinutes > 0;
+
+  const isLocked =
+    !isVipDisabledByOwner && lockedUntilMs !== null && nowMs < lockedUntilMs;
+  const isHourlyBreakLock = isLocked && lockKind === 'hourly-break';
   const remainingLockMs = isLocked ? lockedUntilMs - nowMs : 0;
 
   const handleMentorUnlockSubmit = (e: React.FormEvent) => {
@@ -281,18 +306,46 @@ export const ScreenTimeStatusAndOverlay: React.FC<
     <>
       {/* Compact Screen Time Meter */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-neutral-400">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/10">
-          <Eye className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-          <span>
-            Keamanan Screen Time (Standar WHO/AAP):{' '}
-            <strong className="font-mono tabular-nums text-[#1E293B] dark:text-white">
-              {activeMinutes} / {DAILY_MAX_SCREEN_MINUTES} menit
-            </strong>
-          </span>
-        </div>
+        {isVipDisabledByOwner ? (
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/10">
+            <ShieldCheck className="w-3.5 h-3.5 text-slate-400" />
+            <span>
+              Screen Time Rumah (Accel VIP):{' '}
+              <strong className="font-mono tabular-nums text-[#1E293B] dark:text-white">
+                {activeMinutes} menit
+              </strong>{' '}
+              <span className="text-slate-400">(Timer jeda otomatis nonaktif)</span>
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            {hasHourlyCycle && (
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50/80 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-200">
+                <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>
+                  Sesi Online VIP:{' '}
+                  <strong className="font-mono tabular-nums">
+                    {continuousMinutes} / {workBlockMinutes} menit
+                  </strong>{' '}
+                  · Jeda wajib{' '}
+                  <strong className="font-mono">{mandatoryBreakMinutes} mnt</strong>
+                </span>
+              </div>
+            )}
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/10">
+              <Eye className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>
+                Keamanan Screen Time (Standar WHO/AAP):{' '}
+                <strong className="font-mono tabular-nums text-[#1E293B] dark:text-white">
+                  {activeMinutes} / {dailyCapMinutes} menit/hari
+                </strong>
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Break Reminder Banner (45 min / 90 min) */}
+      {/* Break Reminder Banner (20-20-20 AOA for VIP or 45/90 min for Standard) */}
       {activeReminderMilestone !== null && !isLocked && (
         <div
           role="alert"
@@ -302,13 +355,15 @@ export const ScreenTimeStatusAndOverlay: React.FC<
             <Coffee className="w-5 h-5 text-sky-600 dark:text-sky-300 shrink-0 mt-0.5" />
             <div className="space-y-0.5 text-xs">
               <p className="font-bold text-sky-900 dark:text-sky-100">
-                Waktunya Break Sejenak ({activeReminderMilestone} Menit Screen Time · Aturan 20-20-20 WHO/AAP)
+                Waktunya Break Mata Sejenak ({activeReminderMilestone} Menit · Aturan 20-20-20 AOA/WHO)
               </p>
               <p className="text-sky-800/90 dark:text-sky-200/90 leading-relaxed">
                 Alihkan pandangan ke objek sejauh 6 meter selama 20 detik, minum air putih, dan regangkan bahu.{' '}
-                {activeReminderMilestone >= 90
-                  ? `Tersisa ${Math.max(1, DAILY_MAX_SCREEN_MINUTES - activeMinutes)} menit sebelum sistem terkunci istirahat wajib ${MANDATORY_BREAK_LOCK_HOURS} jam.`
-                  : 'Menjaga kesehatan mata membuat belajar lebih fokus.'}
+                {hasHourlyCycle
+                  ? `Tersisa ${Math.max(1, workBlockMinutes - continuousMinutes)} menit sebelum jeda wajib ${mandatoryBreakMinutes} menit agar mata dan postur tetap sehat.`
+                  : activeReminderMilestone >= 90
+                    ? `Tersisa ${Math.max(1, dailyCapMinutes - activeMinutes)} menit sebelum sistem terkunci istirahat wajib ${MANDATORY_BREAK_LOCK_HOURS} jam.`
+                    : 'Menjaga kesehatan mata membuat belajar dari rumah tetap fokus.'}
               </p>
             </div>
           </div>
@@ -322,7 +377,7 @@ export const ScreenTimeStatusAndOverlay: React.FC<
         </div>
       )}
 
-      {/* Mandatory Screen Time Lock Overlay (Locks Platform for 2 Hours) */}
+      {/* Mandatory Screen Time Lock Overlay */}
       {isLocked && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4"
@@ -335,24 +390,43 @@ export const ScreenTimeStatusAndOverlay: React.FC<
               <Clock className="w-7 h-7" />
             </div>
 
-            <div className="space-y-2">
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold bg-amber-100 dark:bg-amber-950/60 text-[#92400E] dark:text-[#FCD34D]">
-                PROTEKSI SCREEN TIME INTERNASIONAL (WHO &amp; AAP)
-              </span>
-              <h2
-                id="screen-time-lock-title"
-                className="text-xl sm:text-2xl font-bold text-[#1E293B] dark:text-white"
-              >
-                Waktunya Istirahat Layar ({MANDATORY_BREAK_LOCK_HOURS} Jam)
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-300 leading-relaxed">
-                Anda telah mencapai batas aman pemakaian layar harian ({DAILY_MAX_SCREEN_MINUTES} menit). Untuk melindungi kesehatan mata, postur tubuh, dan kualitas istirahat sesuai standar internasional WHO &amp; AAP, sistem dikunci otomatis selama <strong>{MANDATORY_BREAK_LOCK_HOURS} jam</strong>.
-              </p>
-            </div>
+            {isHourlyBreakLock ? (
+              <div className="space-y-2">
+                <span className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
+                  JEDA WAJIB {mandatoryBreakMinutes} MENIT · STANDAR INTERNASIONAL (WHO &amp; AAP)
+                </span>
+                <h2
+                  id="screen-time-lock-title"
+                  className="text-xl sm:text-2xl font-bold text-[#1E293B] dark:text-white"
+                >
+                  Waktunya Istirahat Sejenak ({mandatoryBreakMinutes} Menit)
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-300 leading-relaxed">
+                  Hebat! Anda sudah belajar aktif selama <strong>{workBlockMinutes} menit</strong>. Sesuai standar kesehatan layar internasional untuk belajar di rumah, layar dijeda otomatis selama <strong>{mandatoryBreakMinutes} menit</strong>. Berdiri, minum air putih, dan istirahatkan mata jauh dari layar sebelum lanjut sesi berikutnya.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <span className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold bg-amber-100 dark:bg-amber-950/60 text-[#92400E] dark:text-[#FCD34D]">
+                  PROTEKSI SCREEN TIME INTERNASIONAL (WHO &amp; AAP)
+                </span>
+                <h2
+                  id="screen-time-lock-title"
+                  className="text-xl sm:text-2xl font-bold text-[#1E293B] dark:text-white"
+                >
+                  Waktunya Istirahat Layar ({MANDATORY_BREAK_LOCK_HOURS} Jam)
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-300 leading-relaxed">
+                  Anda telah mencapai batas aman pemakaian layar harian ({dailyCapMinutes} menit). Untuk melindungi kesehatan mata, postur tubuh, dan kualitas istirahat sesuai standar internasional WHO &amp; AAP, sistem dikunci otomatis selama <strong>{MANDATORY_BREAK_LOCK_HOURS} jam</strong>.
+                </p>
+              </div>
+            )}
 
             <div className="rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200/80 dark:border-white/10 py-4 px-5 space-y-1">
               <p className="text-[11px] uppercase tracking-wider font-semibold text-slate-400 dark:text-neutral-500">
-                Sistem Dapat Digunakan Kembali Dalam
+                {isHourlyBreakLock
+                  ? 'Sesi Berikutnya Terbuka Otomatis Dalam'
+                  : 'Sistem Dapat Digunakan Kembali Dalam'}
               </p>
               <p className="text-3xl sm:text-4xl font-mono font-bold tabular-nums text-[#C81E1E] dark:text-[#E5B94C]">
                 {formatRemainingLockDuration(remainingLockMs)}
@@ -375,7 +449,7 @@ export const ScreenTimeStatusAndOverlay: React.FC<
                   className="h-10 px-4 rounded-xl border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-600 dark:text-neutral-300 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <KeyRound className="w-3.5 h-3.5" />
-                  <span>Buka Kunci Mentor</span>
+                  <span>Buka Kunci Mentor / Orang Tua</span>
                 </button>
               </div>
             ) : (

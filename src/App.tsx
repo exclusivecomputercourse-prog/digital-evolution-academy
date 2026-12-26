@@ -19,6 +19,26 @@ import {
   findBlockedApplicantName,
 } from './utils/registrationGuards';
 
+const AccelerateDashboardView = lazy(() =>
+  import('./components/AccelerateDashboardView').then((m) => ({
+    default: m.AccelerateDashboardView,
+  }))
+);
+const AccelerateWorkspaceView = lazy(() =>
+  import('./components/AccelerateWorkspaceView').then((m) => ({
+    default: m.AccelerateWorkspaceView,
+  }))
+);
+const AccelerateVipDashboardView = lazy(() =>
+  import('./components/AccelerateVipDashboardView').then((m) => ({
+    default: m.AccelerateVipDashboardView,
+  }))
+);
+const AccelerateVipWorkspaceView = lazy(() =>
+  import('./components/AccelerateVipWorkspaceView').then((m) => ({
+    default: m.AccelerateVipWorkspaceView,
+  }))
+);
 const ApplicantsView = lazy(() =>
   import('./components/ApplicantsView').then((m) => ({
     default: m.ApplicantsView,
@@ -81,6 +101,16 @@ const OwnerSubscriptionView = lazy(() =>
     default: m.OwnerSubscriptionView,
   }))
 );
+const OwnerCashJournalView = lazy(() =>
+  import('./components/OwnerCashJournalView').then((m) => ({
+    default: m.OwnerCashJournalView,
+  }))
+);
+const OwnerWaCenterView = lazy(() =>
+  import('./components/OwnerWaCenterView').then((m) => ({
+    default: m.OwnerWaCenterView,
+  }))
+);
 const PublicPortalView = lazy(() =>
   import('./components/PublicPortalView').then((m) => ({
     default: m.PublicPortalView,
@@ -119,6 +149,7 @@ import {
   createChatMessageInCloud,
   DEFAULT_LAB_ATTENTION_MESSAGE,
   deleteApplicantInCloud,
+  deleteCashEntryInCloud,
   deleteChatMessageInCloud,
   deleteStudentInCloud,
   extractStudentCodeNumber,
@@ -127,23 +158,47 @@ import {
   RegistrationMode,
   saveLabAttentionInCloud,
   saveRegistrationModeInCloud,
+  saveVipScreenTimeSettingsInCloud,
   subscribeApplicantsFromCloud,
+  subscribeCashEntriesFromCloud,
   subscribeChatMessagesFromCloud,
   subscribeLabAttentionFromCloud,
   subscribeRegistrationModeFromCloud,
   subscribeStudentsFromCloud,
+  subscribeVipScreenTimeSettingsFromCloud,
   upsertApplicantInCloud,
+  upsertCashEntryInCloud,
   upsertStudentInCloud,
 } from './services/firestoreSync';
 import {
+  ACCELERATE_TIER_COUNT,
+  normalizeAccelerateProgress,
+  resolveStudentLearningTrack,
+} from './data/accelerateData';
+import {
+  applyAccelerateTierGradeToStudent,
+} from './utils/accelerateLogic';
+import {
+  normalizeVipProgress,
+} from './data/accelerateVipData';
+import {
+  applyVipModuleGradeToStudent,
+} from './utils/accelerateVipLogic';
+import {
+  AccelerateTierNumber,
+  AccelerateTierSubmission,
+  AccelerateVipModuleNumber,
+  AccelerateVipModuleSubmission,
   ApplicantRecord,
   AppPage,
   AuthUser,
   BatchNumber,
+  CashJournalEntry,
   ChatRoomMessage,
   DigitalBookItem,
   LabAttentionState,
   LabMenu,
+  LearningTrack,
   LevelQuizResult,
   NewStudentInput,
   PublicSectionKey,
@@ -154,6 +209,7 @@ import {
   ThemeMode,
   TypingSessionResult,
   UserRole,
+  VipScreenTimeSettings,
 } from './types/lms';
 import {
   applySessionRolloverPendingCheck,
@@ -168,6 +224,8 @@ import {
   evaluateStudentSubscription,
   JANUARY_2027_EXPIRES_ISO,
   JANUARY_2027_START_ISO,
+  JANUARY_2027_VALIDITY_LABEL,
+  resolveOwnerSubscriptionSummary,
   SUBSCRIPTION_DAYS,
 } from './utils/subscription';
 import {
@@ -177,6 +235,7 @@ import {
 import {
   advanceScreenTimeTick,
   clearScreenTimeLockByMentor,
+  DEFAULT_VIP_SCREEN_TIME_SETTINGS,
   dismissScreenTimeMilestone,
   getActiveBreakReminderMilestone,
   readScreenTimeRecord,
@@ -187,6 +246,8 @@ const STUDENTS_STORAGE_KEY = 'dea_students_v3';
 const APPLICANTS_STORAGE_KEY = 'dea_applicants_v1';
 const WHITELIST_LOCK_STORAGE_KEY = 'dea_whitelist_only_v1';
 const CHAT_MESSAGES_STORAGE_KEY = 'dea_chat_messages_v1';
+const CASH_ENTRIES_STORAGE_KEY = 'dea_cash_entries_v1';
+const VIP_SCREENTIME_STORAGE_KEY = 'dea_vip_screentime_v1';
 const SESSION_USER_KEY = 'dea_active_session_v1';
 const CLOUD_MIGRATED_APPLICANTS_KEY = 'dea_cloud_migrated_applicants_v1';
 const CLOUD_MIGRATED_STUDENTS_KEY = 'dea_cloud_migrated_students_v1';
@@ -226,13 +287,43 @@ function normalizeStudentSchools(list: StudentRecord[]): StudentRecord[] {
   }));
 }
 
+function deduplicateApplicants(list: ApplicantRecord[]): ApplicantRecord[] {
+  const seenEmails = new Map<string, number>();
+  const seenNames = new Map<string, number>();
+  const result: ApplicantRecord[] = [];
+  for (const item of list) {
+    const normEmail = item.email?.trim().toLowerCase() ?? '';
+    const normName = item.name?.trim().toUpperCase().replace(/\s+/g, ' ') ?? '';
+    const existingIdxByEmail = normEmail ? seenEmails.get(normEmail) : undefined;
+    const existingIdxByName = normName ? seenNames.get(normName) : undefined;
+    const dupIdx = existingIdxByEmail ?? existingIdxByName;
+    if (dupIdx !== undefined) {
+      // Keep verified entry if the newer copy is verified and existing is still pending
+      if (
+        item.verificationStatus === 'verified' &&
+        result[dupIdx].verificationStatus !== 'verified'
+      ) {
+        result[dupIdx] = item;
+      }
+      continue;
+    }
+    const idx = result.length;
+    result.push(item);
+    if (normEmail) seenEmails.set(normEmail, idx);
+    if (normName) seenNames.set(normName, idx);
+  }
+  return result;
+}
+
 function normalizeApplicantSchools(
   list: ApplicantRecord[]
 ): ApplicantRecord[] {
-  return list.map((a) => ({
-    ...a,
-    schoolOrigin: normalizeSchoolOrigin(a.schoolOrigin),
-  }));
+  return deduplicateApplicants(
+    list.map((a) => ({
+      ...a,
+      schoolOrigin: normalizeSchoolOrigin(a.schoolOrigin),
+    }))
+  );
 }
 
 function loadStoredStudents(): StudentRecord[] {
@@ -283,6 +374,19 @@ function loadStoredApplicants(): ApplicantRecord[] {
 function loadStoredChatMessages(): ChatRoomMessage[] {
   try {
     const raw = window.localStorage.getItem(CHAT_MESSAGES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+function loadStoredCashEntries(): CashJournalEntry[] {
+  try {
+    const raw = window.localStorage.getItem(CASH_ENTRIES_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       return Array.isArray(parsed) ? parsed : [];
@@ -355,6 +459,9 @@ export default function App() {
   const [chatMessages, setChatMessages] = useState<ChatRoomMessage[]>(
     loadStoredChatMessages
   );
+  const [cashEntries, setCashEntries] = useState<CashJournalEntry[]>(
+    loadStoredCashEntries
+  );
   const [trackedStudentId, setTrackedStudentId] = useState<string | null>(
     () => loadStoredStudents()[0]?.id ?? null
   );
@@ -372,6 +479,24 @@ export default function App() {
     message: DEFAULT_LAB_ATTENTION_MESSAGE,
     updatedAt: '',
   });
+  const [vipScreenTimeSettings, setVipScreenTimeSettings] =
+    useState<VipScreenTimeSettings>(() => {
+      try {
+        const raw = window.localStorage.getItem(VIP_SCREENTIME_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<VipScreenTimeSettings>;
+          if (typeof parsed.enabled === 'boolean' && parsed.preset) {
+            return {
+              ...DEFAULT_VIP_SCREEN_TIME_SETTINGS,
+              ...parsed,
+            } as VipScreenTimeSettings;
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      return DEFAULT_VIP_SCREEN_TIME_SETTINGS;
+    });
 
   const studentsRef = useRef<StudentRecord[]>(students);
   studentsRef.current = students;
@@ -379,6 +504,8 @@ export default function App() {
   applicantsRef.current = applicants;
   const chatMessagesRef = useRef<ChatRoomMessage[]>(chatMessages);
   chatMessagesRef.current = chatMessages;
+  const cashEntriesRef = useRef<CashJournalEntry[]>(cashEntries);
+  cashEntriesRef.current = cashEntries;
 
   // Lab Praktik Auth & Navigation State
   const [user, setUser] = useState<AuthUser | null>(
@@ -390,6 +517,11 @@ export default function App() {
   const [mentorBatchFilter, setMentorBatchFilter] = useState<
     BatchNumber | 'all'
   >('all');
+  const [accelerateSelectedTier, setAccelerateSelectedTier] = useState<
+    AccelerateTierNumber | undefined
+  >(undefined);
+  const [accelerateVipSelectedModule, setAccelerateVipSelectedModule] =
+    useState<AccelerateVipModuleNumber | undefined>(undefined);
 
   const navigateAppRoute = (nextMode: AppRouteMode) => {
     const targetPath = nextMode === 'public-portal' ? '/public' : '/';
@@ -490,6 +622,17 @@ export default function App() {
       // Ignore storage quota issues safely
     }
   }, [chatMessages]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        CASH_ENTRIES_STORAGE_KEY,
+        JSON.stringify(cashEntries)
+      );
+    } catch {
+      // Ignore storage quota issues safely
+    }
+  }, [cashEntries]);
 
   useEffect(() => {
     const onStorageSync = (e: StorageEvent) => {
@@ -613,12 +756,39 @@ export default function App() {
       setLabAttention(cloudAttention);
     });
 
+    const unsubVipScreenTime = subscribeVipScreenTimeSettingsFromCloud(
+      (cloudSettings) => {
+        setVipScreenTimeSettings(cloudSettings);
+        try {
+          window.localStorage.setItem(
+            VIP_SCREENTIME_STORAGE_KEY,
+            JSON.stringify(cloudSettings)
+          );
+        } catch {
+          // Ignore storage quota issues
+        }
+      }
+    );
+
+    const unsubCashEntries = subscribeCashEntriesFromCloud((cloudCashEntries) => {
+      setCashEntries((prev) => {
+        const cloudIds = new Set(cloudCashEntries.map((item) => item.id));
+        const localUnsynced = prev.filter((item) => !cloudIds.has(item.id));
+        const merged = [...cloudCashEntries, ...localUnsynced].sort((a, b) =>
+          b.recordedAt.localeCompare(a.recordedAt)
+        );
+        return merged;
+      });
+    });
+
     return () => {
       unsubApplicants();
       unsubStudents();
       unsubChat();
       unsubRegMode();
       unsubAttention();
+      unsubVipScreenTime();
+      unsubCashEntries();
     };
   }, []);
 
@@ -730,6 +900,25 @@ export default function App() {
     });
   };
 
+  const handleUpdateVipScreenTimeSettings = (
+    nextSettings: VipScreenTimeSettings
+  ) => {
+    setVipScreenTimeSettings(nextSettings);
+    try {
+      window.localStorage.setItem(
+        VIP_SCREENTIME_STORAGE_KEY,
+        JSON.stringify(nextSettings)
+      );
+    } catch {
+      // Ignore storage errors
+    }
+    void saveVipScreenTimeSettingsInCloud(nextSettings).catch(() => {
+      setCloudSyncWarning(
+        'Pengaturan Screen Time VIP disimpan lokal; gagal menyinkronkan ke Cloud Firestore.'
+      );
+    });
+  };
+
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   };
@@ -797,6 +986,13 @@ export default function App() {
       currentSubscriptionState.kind === 'expired'
   );
 
+  const activeVipScreenPolicy =
+    user &&
+    user.role === 'student' &&
+    resolveStudentLearningTrack(currentLabStudent) === 'accelerate-vip'
+      ? vipScreenTimeSettings
+      : null;
+
   useEffect(() => {
     if (!screenTimeStudentKey) return;
     const todayKey = getLocalDateKey();
@@ -821,7 +1017,13 @@ export default function App() {
       const now = Date.now();
       setNowMs(now);
       setScreenTimeRecord(
-        advanceScreenTimeTick(screenTimeStudentKey, getLocalDateKey(), 15, now)
+        advanceScreenTimeTick(
+          screenTimeStudentKey,
+          getLocalDateKey(),
+          15,
+          now,
+          activeVipScreenPolicy
+        )
       );
     }, 15000);
 
@@ -832,6 +1034,7 @@ export default function App() {
     needsStudentOnboarding,
     isSubscriptionLockedStudent,
     screenTimeStudentKey,
+    activeVipScreenPolicy,
   ]);
 
   useEffect(() => {
@@ -1009,6 +1212,20 @@ export default function App() {
       phoneNumber: normalizePhoneNumber(input.phoneNumber),
       photoDataUrl: input.photoDataUrl,
       ...(input.learningMode ? { learningMode: input.learningMode } : {}),
+      ...(input.learningMode === 'vip'
+        ? {
+            learningTrack: 'accelerate-vip' as const,
+            accelerateVipProgress: {
+              activeModule: 1 as const,
+              completedCount: 0,
+              totalModules: 12 as const,
+              progressPct: 0,
+              graduated: false,
+              updatedAt: createdAtIso,
+              modules: {},
+            },
+          }
+        : {}),
       ...(resolvedSubType ? { subscriptionType: resolvedSubType } : {}),
       ...(input.monthlyFee ? { monthlyFee: input.monthlyFee } : {}),
       ...(input.transferProofDataUrl
@@ -1029,6 +1246,9 @@ export default function App() {
         : {}),
       batch: input.batch,
       pcNumber: input.pcNumber,
+      ...(input.vipReservedBatches && input.vipReservedBatches.length > 1
+        ? { vipReservedBatches: input.vipReservedBatches }
+        : {}),
       level: input.initialLevel,
       score: 0,
       levelScores,
@@ -1045,6 +1265,28 @@ export default function App() {
         'Gagal menyinkronkan siswa baru ke Cloud Firestore.'
       );
     });
+    if (hasTransferProof || resolvedSubType === 'voucher') {
+      const autoFee =
+        newRecord.monthlyFee ??
+        (newRecord.learningMode === 'online'
+          ? 50000
+          : newRecord.learningMode === 'vip'
+            ? 250000
+            : newRecord.learningMode === 'voucher' || resolvedSubType === 'voucher'
+              ? 400000
+              : 100000);
+      recordCashEntry({
+        student: newRecord,
+        amount: autoFee,
+        paymentMethod: resolvedSubType === 'voucher' ? 'Voucher' : 'Bank Transfer',
+        source: resolvedSubType === 'voucher' ? 'voucher' : 'transfer-proof',
+        validityLabel: JANUARY_2027_VALIDITY_LABEL,
+        note:
+          resolvedSubType === 'voucher'
+            ? 'Pendaftaran / aktivasi paket Voucher.'
+            : 'Bukti transfer diterima saat pendaftaran / assign siswa.',
+      });
+    }
     return newRecord;
   };
 
@@ -1076,6 +1318,20 @@ export default function App() {
     );
     if (blockedCheck.blocked) {
       throw new BlockedApplicantRegistrationError(blockedCheck.reason);
+    }
+
+    const normInputEmail = input.email.trim().toLowerCase();
+    const normInputName = input.name.trim().toUpperCase().replace(/\s+/g, ' ');
+    const duplicateApplicant = applicantsRef.current.find(
+      (a) =>
+        (normInputEmail && a.email.trim().toLowerCase() === normInputEmail) ||
+        (normInputName &&
+          a.name.trim().toUpperCase().replace(/\s+/g, ' ') === normInputName)
+    );
+    if (duplicateApplicant) {
+      throw new Error(
+        `Pendaftar atas nama "${duplicateApplicant.name}" sudah terdaftar pada antrean Pendaftar Baru (${duplicateApplicant.studentCode ?? 'menunggu verifikasi'}). Tidak perlu mendaftar ulang.`
+      );
     }
 
     const resolvedCode =
@@ -1131,13 +1387,24 @@ export default function App() {
       submittedAt: new Date().toISOString(),
       verificationStatus: 'pending',
     };
-    applicantsRef.current = [newApplicant, ...applicantsRef.current];
-    setApplicants((prev) => [newApplicant, ...prev]);
-    void upsertApplicantInCloud(newApplicant).catch(() => {
+    const prevApplicants = applicantsRef.current;
+    const nextApplicants = deduplicateApplicants([newApplicant, ...prevApplicants]);
+    applicantsRef.current = nextApplicants;
+    setApplicants(nextApplicants);
+    try {
+      await upsertApplicantInCloud(newApplicant);
+    } catch (err) {
+      applicantsRef.current = prevApplicants;
+      setApplicants(prevApplicants);
       setCloudSyncWarning(
         'Gagal mengirim data pendaftaran ke Cloud Firestore. Coba periksa koneksi internet.'
       );
-    });
+      throw err instanceof Error
+        ? err
+        : new Error(
+            'Gagal menyimpan data pendaftaran ke server Cloud Firestore. Silakan coba lagi.'
+          );
+    }
     return newApplicant;
   };
 
@@ -1162,7 +1429,12 @@ export default function App() {
 
   const handleAssignApplicantToBatch = (
     applicantId: string,
-    assignment: { batch: BatchNumber; pcNumber: number; initialLevel: number }
+    assignment: {
+      batch: BatchNumber;
+      pcNumber: number;
+      vipReservedBatches?: BatchNumber[];
+      initialLevel: number;
+    }
   ) => {
     const target = applicantsRef.current.find((a) => a.id === applicantId);
     if (!target) return;
@@ -1192,6 +1464,7 @@ export default function App() {
       agreedMonthlyFee: target.agreedMonthlyFee,
       batch: assignment.batch,
       pcNumber: assignment.pcNumber,
+      vipReservedBatches: assignment.vipReservedBatches,
       initialLevel: assignment.initialLevel,
     });
     // Also remove any matching duplicate entries for the same applicant ID, code, or email
@@ -1228,12 +1501,14 @@ export default function App() {
         ...s,
         batch: move.batch,
         pcNumber: move.pcNumber,
+        vipReservedBatches: move.vipReservedBatches,
       }));
     }
     for (const place of commit.applicantPlacements) {
       handleAssignApplicantToBatch(place.applicantId, {
         batch: place.batch,
         pcNumber: place.pcNumber,
+        vipReservedBatches: place.vipReservedBatches,
         initialLevel: place.initialLevel,
       });
     }
@@ -1260,8 +1535,60 @@ export default function App() {
     updateStudentAndSync(studentId, (s) => ({ ...s, photoDataUrl }));
   };
 
+  const recordCashEntry = (input: {
+    student?: StudentRecord;
+    studentName?: string;
+    amount: number;
+    paymentMethod: CashJournalEntry['paymentMethod'];
+    source: CashJournalEntry['source'];
+    validityLabel?: string;
+    note?: string;
+  }): CashJournalEntry => {
+    const cleanName = (input.student?.name ?? input.studentName ?? 'Student')
+      .trim()
+      .slice(0, 120) || 'Student';
+    const cleanAmount = Math.max(
+      0,
+      Math.min(100000000, Math.round(Number(input.amount) || 0))
+    );
+    const cleanNote = input.note?.trim().slice(0, 500);
+    const cleanValidity = input.validityLabel?.trim().slice(0, 120);
+    const cleanRecorder = (user?.name || 'Owner').trim().slice(0, 120);
+    const entry: CashJournalEntry = {
+      id: `cash-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      ...(input.student?.id ? { studentId: input.student.id } : {}),
+      ...(input.student?.studentCode?.trim()
+        ? { studentCode: input.student.studentCode.trim().slice(0, 40) }
+        : {}),
+      studentName: cleanName,
+      ...(input.student?.batch ? { batch: input.student.batch } : {}),
+      ...(input.student?.subscriptionType
+        ? { subscriptionType: input.student.subscriptionType }
+        : {}),
+      ...(input.student?.learningMode
+        ? { learningMode: input.student.learningMode }
+        : {}),
+      amount: cleanAmount,
+      paymentMethod: input.paymentMethod,
+      source: input.source,
+      ...(cleanValidity ? { validityLabel: cleanValidity } : {}),
+      ...(cleanNote ? { note: cleanNote } : {}),
+      ...(cleanRecorder ? { recordedBy: cleanRecorder } : {}),
+      recordedAt: new Date().toISOString(),
+    };
+    cashEntriesRef.current = [entry, ...cashEntriesRef.current];
+    setCashEntries((prev) => [entry, ...prev]);
+    void upsertCashEntryInCloud(entry).catch(() => {
+      setCloudSyncWarning(
+        'Catatan Jurnal Uang Masuk disimpan lokal; menunggu sinkronisasi Cloud Firestore.'
+      );
+    });
+    return entry;
+  };
+
   const handleUploadRenewalProof = (studentId: string, proofDataUrl: string) => {
     const nowIso = new Date().toISOString();
+    const targetStudent = studentsRef.current.find((s) => s.id === studentId);
     updateStudentAndSync(studentId, (s) => ({
       ...s,
       transferProofDataUrl: proofDataUrl,
@@ -1271,6 +1598,25 @@ export default function App() {
       subscriptionDeactivated: false,
       subscriptionDeactivatedAt: undefined,
     }));
+    if (targetStudent) {
+      const fee =
+        targetStudent.monthlyFee ??
+        (targetStudent.learningMode === 'online'
+          ? 50000
+          : targetStudent.learningMode === 'vip'
+            ? 250000
+            : targetStudent.learningMode === 'voucher'
+              ? 400000
+              : 100000);
+      recordCashEntry({
+        student: targetStudent,
+        amount: fee,
+        paymentMethod: 'Bank Transfer',
+        source: 'transfer-proof',
+        validityLabel: JANUARY_2027_VALIDITY_LABEL,
+        note: 'Upload bukti transfer perpanjangan subscription.',
+      });
+    }
   };
 
   const handleRenewStudentSubscription = (studentId: string) => {
@@ -1293,6 +1639,104 @@ export default function App() {
       subscriptionDeactivated: false,
       subscriptionDeactivatedAt: undefined,
     }));
+  };
+
+  const handleMarkSubscriptionPaidManual = (
+    studentId: string,
+    amount: number
+  ) => {
+    const targetStudent = studentsRef.current.find((s) => s.id === studentId);
+    handleActivateJan2027Subscription(studentId);
+    if (targetStudent) {
+      recordCashEntry({
+        student: targetStudent,
+        amount,
+        paymentMethod: 'Cash / Manual',
+        source: 'manual-subscription',
+        validityLabel: JANUARY_2027_VALIDITY_LABEL,
+        note: 'Pembayaran dicatat manual dari menu Subscription (Unpaid → Paid).',
+      });
+    }
+  };
+
+  const handleAddManualCashEntry = (input: {
+    studentId?: string;
+    studentName: string;
+    amount: number;
+    paymentMethod: CashJournalEntry['paymentMethod'];
+    note?: string;
+  }) => {
+    const targetStudent = input.studentId
+      ? studentsRef.current.find((s) => s.id === input.studentId)
+      : undefined;
+    recordCashEntry({
+      student: targetStudent,
+      studentName: input.studentName,
+      amount: input.amount,
+      paymentMethod: input.paymentMethod,
+      source: 'manual-journal',
+      validityLabel: targetStudent
+        ? resolveOwnerSubscriptionSummary(targetStudent).validityLabel
+        : undefined,
+      note: input.note || 'Pemasukan manual dari Jurnal Uang Masuk.',
+    });
+  };
+
+  const handleDeleteCashEntry = (entryId: string) => {
+    cashEntriesRef.current = cashEntriesRef.current.filter(
+      (e) => e.id !== entryId
+    );
+    setCashEntries((prev) => prev.filter((e) => e.id !== entryId));
+    void deleteCashEntryInCloud(entryId).catch(() => {
+      setCloudSyncWarning(
+        'Gagal menghapus catatan Jurnal Uang Masuk di Cloud Firestore.'
+      );
+    });
+  };
+
+  const handleSyncPaidStudentsToJournal = (): number => {
+    const existingStudentIds = new Set(
+      cashEntriesRef.current
+        .map((e) => e.studentId)
+        .filter((id): id is string => Boolean(id))
+    );
+    let addedCount = 0;
+    for (const student of studentsRef.current) {
+      if (existingStudentIds.has(student.id)) continue;
+      const summary = resolveOwnerSubscriptionSummary(student);
+      if (!summary.isPaid || summary.subscriptionType === 'free') continue;
+      if (!summary.hasTransferProof && summary.subscriptionType !== 'voucher') {
+        continue;
+      }
+      const fee =
+        student.monthlyFee ??
+        (student.learningMode === 'online'
+          ? 50000
+          : student.learningMode === 'vip'
+            ? 250000
+            : student.learningMode === 'voucher' ||
+                summary.subscriptionType === 'voucher'
+              ? 400000
+              : 100000);
+      recordCashEntry({
+        student,
+        amount: fee,
+        paymentMethod:
+          summary.subscriptionType === 'voucher' ? 'Voucher' : 'Bank Transfer',
+        source:
+          summary.subscriptionType === 'voucher'
+            ? 'voucher'
+            : 'transfer-proof',
+        validityLabel: summary.validityLabel,
+        note:
+          summary.subscriptionType === 'voucher'
+            ? 'Sinkronisasi siswa paket Voucher aktif.'
+            : 'Sinkronisasi siswa Paid dengan bukti transfer.',
+      });
+      existingStudentIds.add(student.id);
+      addedCount += 1;
+    }
+    return addedCount;
   };
 
   const handleDeactivateStudentSubscription = (studentId: string) => {
@@ -1331,6 +1775,252 @@ export default function App() {
       subscriptionDeactivated: false,
       subscriptionDeactivatedAt: undefined,
     }));
+  };
+
+  const handleUpdateStudentPhones = (
+    studentId: string,
+    patch: { parentPhoneNumber?: string; phoneNumber?: string }
+  ) => {
+    updateStudentAndSync(studentId, (s) => ({
+      ...s,
+      ...(patch.parentPhoneNumber !== undefined
+        ? { parentPhoneNumber: normalizePhoneNumber(patch.parentPhoneNumber) }
+        : {}),
+      ...(patch.phoneNumber !== undefined
+        ? { phoneNumber: normalizePhoneNumber(patch.phoneNumber) }
+        : {}),
+    }));
+  };
+
+  const handleChangeStudentLearningTrack = (
+    studentId: string,
+    nextTrack: LearningTrack
+  ) => {
+    updateStudentAndSync(studentId, (s) => ({
+      ...s,
+      learningTrack: nextTrack,
+      ...(nextTrack !== 'accelerate-vip'
+        ? { vipReservedBatches: undefined }
+        : {}),
+      ...(nextTrack === 'accelerate' && !s.accelerateProgress
+        ? {
+            accelerateProgress: {
+              activeTier: 1,
+              graduated: false,
+              updatedAt: new Date().toISOString(),
+              tiers: {},
+            },
+          }
+        : {}),
+      ...(nextTrack === 'accelerate-vip' && !s.accelerateVipProgress
+        ? {
+            accelerateVipProgress: {
+              activeModule: 1,
+              completedCount: 0,
+              totalModules: 12,
+              progressPct: 0,
+              graduated: false,
+              updatedAt: new Date().toISOString(),
+              modules: {},
+            },
+          }
+        : {}),
+    }));
+  };
+
+  const handleSaveAccelerateTierSubmission = async (
+    studentId: string,
+    submission: AccelerateTierSubmission,
+    submitForReview: boolean
+  ): Promise<{ syncedToCloud: boolean; errorMessage?: string }> => {
+    const nowIso = new Date().toISOString();
+    const res = await updateStudentAndSyncAsync(
+      studentId,
+      (s) => {
+        const current = normalizeAccelerateProgress(s);
+        const nextTiers: Record<number, AccelerateTierSubmission> = {
+          ...current.tiers,
+          [submission.tier]: submission,
+        };
+        return {
+          ...s,
+          liveActivity: submitForReview
+            ? {
+                kind: 'ready',
+                level: submission.tier,
+                stepIndex: 0,
+                label: `Tier ${submission.tier} Dikirim untuk Verifikasi Mentor`,
+                updatedAt: nowIso,
+              }
+            : {
+                kind: 'working',
+                level: submission.tier,
+                stepIndex: 0,
+                label: `Draf Tier ${submission.tier} Disimpan`,
+                updatedAt: nowIso,
+              },
+          accelerateProgress: {
+            ...current,
+            updatedAt: nowIso,
+            tiers: nextTiers,
+          },
+        };
+      },
+      { commitAfterCloud: submitForReview }
+    );
+    if (res.syncedToCloud) {
+      const confirmedAt = new Date().toISOString();
+      studentsRef.current = studentsRef.current.map((stu) => {
+        if (stu.id !== studentId) return stu;
+        const curr = stu.accelerateProgress;
+        if (!curr?.tiers?.[submission.tier]) return stu;
+        return {
+          ...stu,
+          accelerateProgress: {
+            ...curr,
+            updatedAt: confirmedAt,
+            tiers: {
+              ...curr.tiers,
+              [submission.tier]: {
+                ...curr.tiers[submission.tier],
+                syncStatus: 'synced',
+                storageConfirmed: true,
+                syncError: undefined,
+              },
+            },
+          },
+        };
+      });
+      setStudents(studentsRef.current);
+    }
+    return res;
+  };
+
+  const handleGradeAccelerateTier = (
+    studentId: string,
+    tier: AccelerateTierNumber,
+    params: {
+      score: string | number;
+      pass: boolean;
+      mentorReviewed?: boolean;
+      mentorCriteriaChecked?: string[];
+      feedback?: string;
+      correctionReason?: string;
+    }
+  ): { ok: boolean; error?: string } => {
+    const target = studentsRef.current.find((s) => s.id === studentId);
+    if (!target) {
+      return { ok: false, error: 'Data siswa tidak ditemukan.' };
+    }
+    const graded = applyAccelerateTierGradeToStudent(target, tier, {
+      scoreInput: params.score,
+      pass: params.pass,
+      mentorReviewed: params.mentorReviewed,
+      mentorCriteriaChecked: params.mentorCriteriaChecked,
+      feedback: params.feedback,
+      correctionReason: params.correctionReason,
+      correctedBy: user?.name ?? 'Owner / Mentor',
+    });
+    if (!graded.ok) {
+      return { ok: false, error: graded.error };
+    }
+    updateStudentAndSync(studentId, () => graded.updatedStudent);
+    return { ok: true };
+  };
+
+  const handleSaveVipModuleSubmission = async (
+    studentId: string,
+    submission: AccelerateVipModuleSubmission,
+    submitForReview: boolean
+  ): Promise<{ syncedToCloud: boolean; errorMessage?: string }> => {
+    const nowIso = new Date().toISOString();
+    const res = await updateStudentAndSyncAsync(
+      studentId,
+      (s) => {
+        const current = normalizeVipProgress(s);
+        const nextModules: Record<number, AccelerateVipModuleSubmission> = {
+          ...current.modules,
+          [submission.moduleNumber]: submission,
+        };
+        return {
+          ...s,
+          liveActivity: submitForReview
+            ? {
+                kind: 'ready',
+                level: submission.moduleNumber,
+                stepIndex: 0,
+                label: `VIP Modul ${submission.moduleNumber} Dikirim ke Mentor`,
+                updatedAt: nowIso,
+              }
+            : {
+                kind: 'working',
+                level: submission.moduleNumber,
+                stepIndex: 0,
+                label: `Draf VIP Modul ${submission.moduleNumber} Disimpan`,
+                updatedAt: nowIso,
+              },
+          accelerateVipProgress: {
+            ...current,
+            updatedAt: nowIso,
+            modules: nextModules,
+          },
+        };
+      },
+      { commitAfterCloud: submitForReview }
+    );
+    if (res.syncedToCloud) {
+      const confirmedAt = new Date().toISOString();
+      studentsRef.current = studentsRef.current.map((stu) => {
+        if (stu.id !== studentId) return stu;
+        const curr = stu.accelerateVipProgress;
+        if (!curr?.modules?.[submission.moduleNumber]) return stu;
+        return {
+          ...stu,
+          accelerateVipProgress: {
+            ...curr,
+            updatedAt: confirmedAt,
+            modules: {
+              ...curr.modules,
+              [submission.moduleNumber]: {
+                ...curr.modules[submission.moduleNumber],
+                syncStatus: 'synced',
+                storageConfirmed: true,
+                syncError: undefined,
+              },
+            },
+          },
+        };
+      });
+      setStudents(studentsRef.current);
+    }
+    return res;
+  };
+
+  const handleGradeVipModule = (
+    studentId: string,
+    moduleNumber: AccelerateVipModuleNumber,
+    params: {
+      score: string | number;
+      pass: boolean;
+      mentorReviewed?: boolean;
+      feedback?: string;
+      correctionReason?: string;
+    }
+  ): { ok: boolean; error?: string } => {
+    const target = studentsRef.current.find((s) => s.id === studentId);
+    if (!target) {
+      return { ok: false, error: 'Data siswa tidak ditemukan.' };
+    }
+    const { updatedStudent, validation } = applyVipModuleGradeToStudent(
+      target,
+      moduleNumber,
+      params
+    );
+    if (!validation.valid || !updatedStudent) {
+      return { ok: false, error: validation.error };
+    }
+    updateStudentAndSync(studentId, () => updatedStudent);
+    return { ok: true };
   };
 
   const handleDeleteStudent = (studentId: string) => {
@@ -2136,6 +2826,16 @@ export default function App() {
       count += summary.readyCount;
       if (stu.helpRequest) count += 1;
       if (summary.canGraduateLevel) count += 1;
+      if (stu.accelerateProgress?.tiers) {
+        count += Object.values(stu.accelerateProgress.tiers).filter(
+          (t) => t.status === 'submitted'
+        ).length;
+      }
+      if (stu.accelerateVipProgress?.modules) {
+        count += Object.values(stu.accelerateVipProgress.modules).filter(
+          (m) => m.status === 'submitted'
+        ).length;
+      }
     });
     return count;
   }, [students]);
@@ -2305,11 +3005,19 @@ export default function App() {
       {activePage === 'lab' &&
         user &&
         !needsStudentOnboarding &&
-        !isSubscriptionLockedStudent && (
+        !isSubscriptionLockedStudent && (() => {
+          const studentTrack = resolveStudentLearningTrack(currentLabStudent);
+          const isAccelerateStudent =
+            user.role === 'student' && studentTrack === 'accelerate';
+          const isAccelerateVipStudent =
+            user.role === 'student' && studentTrack === 'accelerate-vip';
+
+          return (
           <div className="flex-1 flex flex-col md:flex-row min-h-0">
             <LabSidebar
               user={user}
               activeLabMenu={activeLabMenu}
+              learningTrack={studentTrack}
               pendingApplicantsCount={applicants.length}
               pendingVerificationCount={ownerVerificationCount}
               pendingLabVerificationCount={pendingLabVerificationCount}
@@ -2348,10 +3056,17 @@ export default function App() {
                   />
                   <ScreenTimeStatusAndOverlay
                     activeMinutes={Math.floor(screenTimeRecord.activeSeconds / 60)}
+                    continuousMinutes={Math.floor(
+                      (screenTimeRecord.continuousSeconds ??
+                        screenTimeRecord.activeSeconds) / 60
+                    )}
                     activeReminderMilestone={getActiveBreakReminderMilestone(
-                      screenTimeRecord
+                      screenTimeRecord,
+                      isAccelerateVipStudent ? vipScreenTimeSettings : null
                     )}
                     lockedUntilMs={screenTimeRecord.lockedUntilMs}
+                    lockKind={screenTimeRecord.lockKind}
+                    vipPolicy={isAccelerateVipStudent ? vipScreenTimeSettings : null}
                     nowMs={nowMs}
                     onDismissReminder={(milestone) => {
                       if (!screenTimeStudentKey) return;
@@ -2384,6 +3099,8 @@ export default function App() {
                     forumMessages={forumOrtuMessages}
                     allowNewRegistration={allowNewRegistration}
                     labAttention={labAttention}
+                    vipScreenTimeSettings={vipScreenTimeSettings}
+                    onUpdateVipScreenTimeSettings={handleUpdateVipScreenTimeSettings}
                     onToggleLabAttention={handleToggleLabAttention}
                     onUpdateLabAttentionMessage={handleUpdateLabAttentionMessage}
                     onToggleAllowRegistration={handleToggleAllowRegistration}
@@ -2412,6 +3129,9 @@ export default function App() {
                     onBatchSetScore={handleBatchSetScore}
                     onResolveMentorHelp={handleResolveMentorHelp}
                     onViewPublicReport={handleViewParentsReport}
+                    onChangeStudentLearningTrack={handleChangeStudentLearningTrack}
+                    onGradeAccelerateTier={handleGradeAccelerateTier}
+                    onGradeVipModule={handleGradeVipModule}
                   />
                 )}
 
@@ -2421,9 +3141,28 @@ export default function App() {
                     applicants={applicants}
                     onDeactivateSubscription={handleDeactivateStudentSubscription}
                     onActivateSubscription={handleActivateJan2027Subscription}
+                    onMarkManualPaid={handleMarkSubscriptionPaidManual}
                     onGraduateSubscription={handleGraduateStudentSubscription}
                     onChangeSubscriptionType={handleChangeStudentSubscriptionType}
                     onOpenRegistrations={() => setActiveLabMenu('applicants')}
+                    onOpenCashJournal={() => setActiveLabMenu('cash-journal')}
+                  />
+                )}
+
+                {activeLabMenu === 'cash-journal' && (
+                  <OwnerCashJournalView
+                    entries={cashEntries}
+                    students={students}
+                    onAddCashEntry={handleAddManualCashEntry}
+                    onDeleteCashEntry={handleDeleteCashEntry}
+                    onSyncPaidStudentsToJournal={handleSyncPaidStudentsToJournal}
+                  />
+                )}
+
+                {activeLabMenu === 'wa-center' && (
+                  <OwnerWaCenterView
+                    students={students}
+                    onUpdateStudentPhones={handleUpdateStudentPhones}
                   />
                 )}
 
@@ -2445,11 +3184,63 @@ export default function App() {
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 xl:gap-6 items-start">
                     <div className="lg:col-span-8 2xl:col-span-9 min-w-0">
                       {activeLabMenu === 'student-dashboard' ? (
-                        <StudentDashboardView
+                        isAccelerateVipStudent ? (
+                          <AccelerateVipDashboardView
+                            user={user}
+                            currentStudent={currentLabStudent}
+                            vipScreenTimeSettings={vipScreenTimeSettings}
+                            screenTimeActiveMinutes={Math.floor(
+                              screenTimeRecord.activeSeconds / 60
+                            )}
+                            screenTimeContinuousMinutes={Math.floor(
+                              (screenTimeRecord.continuousSeconds ??
+                                screenTimeRecord.activeSeconds) / 60
+                            )}
+                            onOpenMenu={setActiveLabMenu}
+                            onOpenModule={(modNum) => {
+                              setAccelerateVipSelectedModule(modNum);
+                              setActiveLabMenu('practice');
+                            }}
+                            onRequestMentorHelp={handleRequestMentorHelp}
+                          />
+                        ) : isAccelerateStudent ? (
+                          <AccelerateDashboardView
+                            user={user}
+                            currentStudent={currentLabStudent}
+                            onOpenMenu={setActiveLabMenu}
+                            onOpenTierExam={(tier) => {
+                              setAccelerateSelectedTier(tier);
+                              setActiveLabMenu('practice');
+                            }}
+                            onRequestMentorHelp={handleRequestMentorHelp}
+                          />
+                        ) : (
+                          <StudentDashboardView
+                            user={user}
+                            currentStudent={currentLabStudent}
+                            onOpenMenu={setActiveLabMenu}
+                            onRequestMentorHelp={handleRequestMentorHelp}
+                          />
+                        )
+                      ) : isAccelerateVipStudent ? (
+                        <AccelerateVipWorkspaceView
                           user={user}
                           currentStudent={currentLabStudent}
-                          onOpenMenu={setActiveLabMenu}
-                          onRequestMentorHelp={handleRequestMentorHelp}
+                          initialModule={accelerateVipSelectedModule}
+                          onSaveModuleSubmission={handleSaveVipModuleSubmission}
+                          onTypingStart={handleTypingStart}
+                          onSaveTypingScore={handleSaveTypingScore}
+                          onCompleteTypingGate={handleCompleteTypingTaskKey}
+                        />
+                      ) : isAccelerateStudent ? (
+                        <AccelerateWorkspaceView
+                          user={user}
+                          currentStudent={currentLabStudent}
+                          initialTier={accelerateSelectedTier}
+                          onSaveTierSubmission={handleSaveAccelerateTierSubmission}
+                          onTypingStart={handleTypingStart}
+                          onSaveTypingScore={handleSaveTypingScore}
+                          onCompleteTypingGate={handleCompleteTypingTaskKey}
                         />
                       ) : (
                         <DashboardView
@@ -2485,29 +3276,83 @@ export default function App() {
                 ) : (
                   <>
                     {activeLabMenu === 'student-dashboard' && (
-                      <StudentDashboardView
-                        user={user}
-                        currentStudent={currentLabStudent}
-                        onOpenMenu={setActiveLabMenu}
-                        onRequestMentorHelp={handleRequestMentorHelp}
-                      />
+                      isAccelerateVipStudent ? (
+                        <AccelerateVipDashboardView
+                          user={user}
+                          currentStudent={currentLabStudent}
+                          vipScreenTimeSettings={vipScreenTimeSettings}
+                          screenTimeActiveMinutes={Math.floor(
+                            screenTimeRecord.activeSeconds / 60
+                          )}
+                          screenTimeContinuousMinutes={Math.floor(
+                            (screenTimeRecord.continuousSeconds ??
+                              screenTimeRecord.activeSeconds) / 60
+                          )}
+                          onOpenMenu={setActiveLabMenu}
+                          onOpenModule={(modNum) => {
+                            setAccelerateVipSelectedModule(modNum);
+                            setActiveLabMenu('practice');
+                          }}
+                          onRequestMentorHelp={handleRequestMentorHelp}
+                        />
+                      ) : isAccelerateStudent ? (
+                        <AccelerateDashboardView
+                          user={user}
+                          currentStudent={currentLabStudent}
+                          onOpenMenu={setActiveLabMenu}
+                          onOpenTierExam={(tier) => {
+                            setAccelerateSelectedTier(tier);
+                            setActiveLabMenu('practice');
+                          }}
+                          onRequestMentorHelp={handleRequestMentorHelp}
+                        />
+                      ) : (
+                        <StudentDashboardView
+                          user={user}
+                          currentStudent={currentLabStudent}
+                          onOpenMenu={setActiveLabMenu}
+                          onRequestMentorHelp={handleRequestMentorHelp}
+                        />
+                      )
                     )}
                     {activeLabMenu === 'practice' && (
-                      <DashboardView
-                        user={user}
-                        currentStudent={currentLabStudent}
-                        allStudents={students}
-                        onTypingStart={handleTypingStart}
-                        onStartTask={handleStartTask}
-                        onSubmitTaskWork={handleSubmitTaskWork}
-                        onSaveTypingScore={handleSaveTypingScore}
-                        onCompleteTypingGate={handleCompleteTypingTaskKey}
-                        onSaveQuizResult={handleSaveQuizResult}
-                        onRequestMentorHelp={handleRequestMentorHelp}
-                        onOpenMentorPanel={() => setActiveLabMenu('mentor')}
-                        onOpenSchedule={() => setActiveLabMenu('schedule')}
-                        onOpenLibrary={() => setActiveLabMenu('library')}
-                      />
+                      isAccelerateVipStudent ? (
+                        <AccelerateVipWorkspaceView
+                          user={user}
+                          currentStudent={currentLabStudent}
+                          initialModule={accelerateVipSelectedModule}
+                          onSaveModuleSubmission={handleSaveVipModuleSubmission}
+                          onTypingStart={handleTypingStart}
+                          onSaveTypingScore={handleSaveTypingScore}
+                          onCompleteTypingGate={handleCompleteTypingTaskKey}
+                        />
+                      ) : isAccelerateStudent ? (
+                        <AccelerateWorkspaceView
+                          user={user}
+                          currentStudent={currentLabStudent}
+                          initialTier={accelerateSelectedTier}
+                          onSaveTierSubmission={handleSaveAccelerateTierSubmission}
+                          onTypingStart={handleTypingStart}
+                          onSaveTypingScore={handleSaveTypingScore}
+                          onCompleteTypingGate={handleCompleteTypingTaskKey}
+                        />
+                      ) : (
+                        <DashboardView
+                          user={user}
+                          currentStudent={currentLabStudent}
+                          allStudents={students}
+                          onTypingStart={handleTypingStart}
+                          onStartTask={handleStartTask}
+                          onSubmitTaskWork={handleSubmitTaskWork}
+                          onSaveTypingScore={handleSaveTypingScore}
+                          onCompleteTypingGate={handleCompleteTypingTaskKey}
+                          onSaveQuizResult={handleSaveQuizResult}
+                          onRequestMentorHelp={handleRequestMentorHelp}
+                          onOpenMentorPanel={() => setActiveLabMenu('mentor')}
+                          onOpenSchedule={() => setActiveLabMenu('schedule')}
+                          onOpenLibrary={() => setActiveLabMenu('library')}
+                        />
+                      )
                     )}
                   </>
                 )}
@@ -2618,13 +3463,15 @@ export default function App() {
                   onDeleteApplicant={handleDeleteApplicant}
                   onViewPublicReport={handleViewParentsReport}
                   onRenewSubscription={handleRenewStudentSubscription}
+                  onChangeStudentLearningTrack={handleChangeStudentLearningTrack}
                   onDeleteStudent={handleDeleteStudent}
                 />
               )}
             </Suspense>
             </main>
           </div>
-        )}
+          );
+        })()}
     </div>
   );
 }
