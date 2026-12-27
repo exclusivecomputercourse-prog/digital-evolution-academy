@@ -174,12 +174,15 @@ export const AccelerateVipWorkspaceView: React.FC<
   const existingSub = progress.modules[selectedModule];
   const unlocked = isVipModuleUnlockedForStudent(selectedModule, progress);
 
-  const studentScopeKey = currentStudent?.id || user.id;
+  const baseScopeKey = currentStudent?.id || user.id;
+  const studentScopeKey = user.isPreviewMode ? `preview:${baseScopeKey}` : baseScopeKey;
   const todayTypingKey = `VIP-DAY-${getLocalDateKey()}`;
   const isTesterAccount =
     user.batch === 'test' ||
     user.batch === 10 ||
-    user.role === 'mentor';
+    user.role === 'mentor' ||
+    Boolean(user.canUseMentorTools) ||
+    Boolean(user.isPreviewMode);
   const dailyTypingCompleted = Boolean(
     isTesterAccount ||
       currentStudent?.typingCompletedKeys?.includes(todayTypingKey)

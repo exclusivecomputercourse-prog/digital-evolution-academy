@@ -172,7 +172,8 @@ export const AccelerateWorkspaceView: React.FC<AccelerateWorkspaceViewProps> = (
     }
   }, [initialTier, progress.activeTier, currentStudent?.id]);
 
-  const studentScopeKey = currentStudent?.id ?? user.id ?? 'anon';
+  const baseScopeKey = currentStudent?.id ?? user.id ?? 'anon';
+  const studentScopeKey = user.isPreviewMode ? `preview:${baseScopeKey}` : baseScopeKey;
   const tierMeta = getAccelerateTierMeta(selectedTier);
   const existingSub = progress.tiers[selectedTier];
   const unlocked = isTierUnlockedForStudent(selectedTier, progress);

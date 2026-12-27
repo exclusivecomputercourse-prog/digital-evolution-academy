@@ -13,6 +13,7 @@ import {
   Database,
   Download,
   ExternalLink,
+  Eye,
   Filter,
   Globe,
   Mail,
@@ -65,6 +66,7 @@ interface ApplicantsViewProps {
   ) => void;
   onDeleteApplicant: (applicantId: string) => void;
   onViewPublicReport?: (studentId: string) => void;
+  onPreviewStudent?: (studentId: string) => void;
   onRenewSubscription?: (studentId: string) => void;
   onChangeStudentLearningTrack?: (studentId: string, nextTrack: LearningTrack) => void;
   onDeleteStudent?: (studentId: string) => void;
@@ -289,6 +291,7 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
   onAssignApplicantToBatch,
   onDeleteApplicant,
   onViewPublicReport,
+  onPreviewStudent,
   onRenewSubscription,
   onChangeStudentLearningTrack,
   onDeleteStudent,
@@ -1507,6 +1510,17 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                                 className="h-8 px-2.5 rounded-lg border border-emerald-300/80 dark:border-emerald-500/35 bg-emerald-50 dark:bg-emerald-950/35 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:opacity-90 cursor-pointer"
                               >
                                 +30 Days
+                              </button>
+                            )}
+                            {onPreviewStudent && (
+                              <button
+                                type="button"
+                                onClick={() => onPreviewStudent(stu.id)}
+                                title={`Preview dashboard ${stu.name} (Tanpa Penilaian)`}
+                                className="h-8 px-2.5 rounded-lg border border-amber-300/80 dark:border-[#E5B94C]/35 bg-amber-50 dark:bg-[#E5B94C]/10 hover:bg-amber-100/80 dark:hover:bg-[#E5B94C]/20 text-[11px] font-semibold text-amber-800 dark:text-[#E5B94C] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>Preview</span>
                               </button>
                             )}
                             {onViewPublicReport && (

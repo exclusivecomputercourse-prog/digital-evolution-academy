@@ -274,7 +274,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [localGraduatedLevels, setLocalGraduatedLevels] = useState<number[]>(
     []
   );
-  const advStudentScope = currentStudent?.id ?? user.id ?? 'guest';
+  const baseAdvScope = currentStudent?.id ?? user.id ?? 'guest';
+  const advStudentScope = user.isPreviewMode ? `preview:${baseAdvScope}` : baseAdvScope;
   const [captureDrafts, setCaptureDrafts] = useState<Record<string, string>>(
     {}
   );

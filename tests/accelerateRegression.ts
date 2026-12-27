@@ -37,6 +37,12 @@ import { AccelerateVipDashboardView } from '../src/components/AccelerateVipDashb
 import { AccelerateVipWorkspaceView } from '../src/components/AccelerateVipWorkspaceView';
 import { OwnerSeatPlannerView } from '../src/components/OwnerSeatPlannerView';
 import { ScreenTimeStatusAndOverlay } from '../src/components/StudentSecurityGuards';
+import { StudentPreviewBanner } from '../src/components/StudentPreviewBanner';
+import {
+  buildPreviewAuthUser,
+  cloneStudentForPreview,
+  shouldBypassCloudAssessmentWrite,
+} from '../src/utils/previewStudent';
 import {
   buildInitialSeatMap,
   checkVipMultiBatchAvailability,
@@ -1244,6 +1250,83 @@ function testScenarioGSeatPlannerVipOptionA() {
   assert.equal(vipAssignedHtml.includes('bg-[#FEF9C3]/85'), false);
 }
 
+function testScenarioHStudentPreviewMode() {
+  const original = makeSyntheticStudent({
+    id: 'stu-keysha-preview-test',
+    name: 'KEYSHA RAHMADIANTI M',
+    email: 'keysharahmadiantim@gmail.com',
+    learningTrack: 'accelerate',
+    score: 100,
+    attendanceDates: ['2026-12-13'],
+    accelerateProgress: {
+      activeTier: 1,
+      tiers: {
+        1: {
+          tier: 1,
+          status: 'submitted',
+          workUrl: VALID_URLS[1],
+        },
+      },
+    },
+  });
+
+  const cloned = cloneStudentForPreview(original);
+  // Mutating the preview clone must never mutate the original student record
+  cloned.score = 0;
+  cloned.attendanceDates!.push('2026-12-27');
+  cloned.accelerateProgress!.tiers[1]!.status = 'passed';
+  cloned.accelerateProgress!.tiers[1]!.score = 95;
+
+  assert.equal(original.score, 100);
+  assert.deepEqual(original.attendanceDates, ['2026-12-13']);
+  assert.equal(original.accelerateProgress?.tiers[1]?.status, 'submitted');
+  assert.equal(original.accelerateProgress?.tiers[1]?.score, undefined);
+
+  const ownerUser: AuthUser = {
+    id: 'owner-1',
+    name: 'Owner',
+    email: 'exclusivecomputercourse@gmail.com',
+    role: 'mentor',
+    batch: 1,
+    authProvider: 'email-code',
+    canUseMentorTools: true,
+  };
+  assert.equal(shouldBypassCloudAssessmentWrite(ownerUser), false);
+
+  const previewUser = buildPreviewAuthUser(original, ownerUser);
+  assert.equal(previewUser.role, 'student');
+  assert.equal(previewUser.isPreviewMode, true);
+  assert.equal(previewUser.canUseMentorTools, true);
+  assert.equal(previewUser.studentRecordId, original.id);
+  assert.equal(shouldBypassCloudAssessmentWrite(previewUser), true);
+
+  const realStudentUser: AuthUser = {
+    id: original.id,
+    name: original.name,
+    email: original.email,
+    role: 'student',
+    batch: original.batch,
+    authProvider: 'email-code',
+    studentRecordId: original.id,
+    canUseMentorTools: false,
+  };
+  assert.equal(shouldBypassCloudAssessmentWrite(realStudentUser), false);
+
+  const bannerHtml = renderToStaticMarkup(
+    React.createElement(StudentPreviewBanner, {
+      students: [original],
+      activeStudent: cloned,
+      onSelectPreviewStudent: () => {},
+      onResetPreviewSnapshot: () => {},
+      onExitPreviewMode: () => {},
+    })
+  );
+  assert.ok(bannerHtml.includes('MODE PREVIEW · TANPA PENILAIAN'));
+  assert.ok(bannerHtml.includes('KEYSHA RAHMADIANTI M'));
+  assert.ok(bannerHtml.includes('TIDAK disimpan ke Firestore'));
+  assert.ok(bannerHtml.includes('Keluar ke Owner'));
+}
+
 async function main() {
   testScenarioAAssessmentAndGraduation();
   await testScenarioBEvidenceAndSync();
@@ -1251,8 +1334,9 @@ async function main() {
   await testScenarioEVipTrackAndWorkbookModules();
   testScenarioFVipHomeScreenTimeGuard();
   testScenarioGSeatPlannerVipOptionA();
+  testScenarioHStudentPreviewMode();
   console.log(
-    'ALL ACCELERATE & VIP REGRESSION TESTS PASSED (Paket A Assessment, Paket B Sync/Evidence, Paket D Track Isolation, Paket E VIP 12 Modules & Formulas, Paket F VIP Home Screen Time Guard, Paket G VIP 1-Page Seat Planner verified)'
+    'ALL ACCELERATE & VIP REGRESSION TESTS PASSED (Paket A Assessment, Paket B Sync/Evidence, Paket D Track Isolation, Paket E VIP 12 Modules & Formulas, Paket F VIP Home Screen Time Guard, Paket G VIP 1-Page Seat Planner, Paket H Student Preview Mode verified)'
   );
 }
 

@@ -9,6 +9,7 @@ import {
   Clock,
   CreditCard,
   Database,
+  Eye,
   Gamepad2,
   Languages,
   LayoutDashboard,
@@ -89,6 +90,7 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
     second: '2-digit',
     hour12: false,
   });
+  const isPreviewSession = !isOwner && Boolean(user.isPreviewMode);
 
   const navItems: NavItem[] = isOwner
     ? [
@@ -265,17 +267,37 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
         {!isOwner && (
           <div className="rounded-xl px-3 py-2.5 bg-white dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                <Clock className="w-3.5 h-3.5" />
-                Screen Time Safe
+              <span
+                className={`inline-flex items-center gap-1.5 text-[11px] font-bold ${
+                  isPreviewSession
+                    ? 'text-amber-600 dark:text-[#E5B94C]'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {isPreviewSession ? (
+                  <Eye className="w-3.5 h-3.5" />
+                ) : (
+                  <Clock className="w-3.5 h-3.5" />
+                )}
+                {isPreviewSession ? 'Preview · Tanpa Nilai' : 'Screen Time Safe'}
               </span>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span
+                className={`w-2 h-2 rounded-full animate-pulse ${
+                  isPreviewSession ? 'bg-amber-500' : 'bg-emerald-500'
+                }`}
+              />
             </div>
             <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              Active session:{' '}
-              <strong className="text-slate-800 dark:text-slate-200">
-                {activeMinutes} min
-              </strong>
+              {isPreviewSession ? (
+                'Simulasi tidak masuk database'
+              ) : (
+                <>
+                  Active session:{' '}
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {activeMinutes} min
+                  </strong>
+                </>
+              )}
             </p>
           </div>
         )}
@@ -298,8 +320,16 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
             }}
             className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/5 transition-colors cursor-pointer"
           >
-            <ArrowLeftRight className="w-3.5 h-3.5" />
-            {isOwner ? 'Switch to Student Lab' : 'Switch to Owner'}
+            {isOwner ? (
+              <Eye className="w-3.5 h-3.5" />
+            ) : (
+              <ArrowLeftRight className="w-3.5 h-3.5" />
+            )}
+            {isOwner
+              ? 'Mode Preview Siswa'
+              : isPreviewSession
+                ? 'Keluar Preview -> Owner'
+                : 'Switch to Owner'}
           </button>
         )}
       </div>

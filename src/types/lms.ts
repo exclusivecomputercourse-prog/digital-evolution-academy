@@ -46,6 +46,7 @@ export interface AuthUser {
   authProvider: 'google' | 'email-code';
   studentRecordId?: string;
   canUseMentorTools?: boolean;
+  isPreviewMode?: boolean;
 }
 
 export type TaskSubmissionType = 'text' | 'url' | 'both';

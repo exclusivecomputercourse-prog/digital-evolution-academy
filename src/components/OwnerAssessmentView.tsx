@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ClipboardCheck,
   ExternalLink,
+  Eye,
   Gamepad2,
   Globe,
   Hand,
@@ -76,6 +77,7 @@ interface OwnerAssessmentViewProps {
   onBatchSetScore: (studentIds: string[], nextScore: number) => void;
   onResolveMentorHelp: (studentId: string) => void;
   onViewPublicReport: (studentId: string) => void;
+  onPreviewStudent?: (studentId: string) => void;
   onChangeStudentLearningTrack?: (studentId: string, nextTrack: LearningTrack) => void;
   onGradeAccelerateTier?: (
     studentId: string,
@@ -128,6 +130,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
   onBatchSetScore,
   onResolveMentorHelp,
   onViewPublicReport,
+  onPreviewStudent,
   onChangeStudentLearningTrack,
   onGradeAccelerateTier,
   onGradeVipModule,
@@ -1058,6 +1061,16 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                   >
                     <BookOpenCheck className="w-3.5 h-3.5" />
                     <span>Paspor Kompetensi</span>
+                  </button>
+                )}
+                {onPreviewStudent && (
+                  <button
+                    type="button"
+                    onClick={() => onPreviewStudent(selectedItem.student.id)}
+                    className="h-8 px-3 rounded-lg border border-amber-300/80 dark:border-[#E5B94C]/45 bg-amber-50 dark:bg-[#E5B94C]/10 hover:bg-amber-100 dark:hover:bg-[#E5B94C]/20 text-xs font-semibold text-amber-800 dark:text-[#E5B94C] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Preview Siswa</span>
                   </button>
                 )}
                 <button

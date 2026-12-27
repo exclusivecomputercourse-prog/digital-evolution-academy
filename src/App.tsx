@@ -7,11 +7,17 @@ import {
   SubscriptionReminderBanner,
 } from './components/StudentSecurityGuards';
 import { TopBar } from './components/TopBar';
+import { StudentPreviewBanner } from './components/StudentPreviewBanner';
 import {
   AppRouteMode,
   resolveRouteMode,
   syncDocumentForRoute,
 } from './utils/appRoute';
+import {
+  buildPreviewAuthUser,
+  cloneStudentForPreview,
+  shouldBypassCloudAssessmentWrite,
+} from './utils/previewStudent';
 import { mergeQuizAttempt } from './utils/quizHistory';
 import { sanitizePracticeTextForLogs } from './utils/projectEvidence';
 import {
@@ -506,6 +512,13 @@ export default function App() {
   const [user, setUser] = useState<AuthUser | null>(
     initialSession?.user ?? null
   );
+  const [previewStudent, setPreviewStudent] = useState<StudentRecord | null>(
+    null
+  );
+  const userRef = useRef<AuthUser | null>(user);
+  userRef.current = user;
+  const previewStudentRef = useRef<StudentRecord | null>(previewStudent);
+  previewStudentRef.current = previewStudent;
   const [activeLabMenu, setActiveLabMenu] = useState<LabMenu>(
     initialSession?.activeLabMenu ?? 'student-dashboard'
   );
@@ -792,6 +805,24 @@ export default function App() {
     updater: (student: StudentRecord) => StudentRecord,
     options?: { commitAfterCloud?: boolean }
   ): Promise<{ syncedToCloud: boolean; errorMessage?: string }> => {
+    // Mode Preview: isolasi penuh di memori sesi — jangan pernah ubah data siswa atau tulis ke Firestore
+    if (shouldBypassCloudAssessmentWrite(userRef.current)) {
+      const basePreview =
+        previewStudentRef.current?.id === studentId
+          ? previewStudentRef.current
+          : studentsRef.current.find((s) => s.id === studentId);
+      if (!basePreview) {
+        return Promise.resolve({
+          syncedToCloud: false,
+          errorMessage: 'Data siswa preview tidak ditemukan.',
+        });
+      }
+      const nextPreview = updater(basePreview);
+      previewStudentRef.current = nextPreview;
+      setPreviewStudent(nextPreview);
+      return Promise.resolve({ syncedToCloud: true });
+    }
+
     const current = studentsRef.current.find((s) => s.id === studentId);
     if (!current) {
       return Promise.resolve({
@@ -927,7 +958,13 @@ export default function App() {
     );
 
   const currentLabStudent = useMemo<StudentRecord | null>(() => {
-    if (!user || students.length === 0) return null;
+    if (!user) return null;
+    if (user.isPreviewMode && user.role === 'student') {
+      if (previewStudent && (!user.studentRecordId || previewStudent.id === user.studentRecordId)) {
+        return previewStudent;
+      }
+    }
+    if (students.length === 0) return null;
     if (user.studentRecordId) {
       const exact = students.find((s) => s.id === user.studentRecordId);
       if (exact) return exact;
@@ -943,10 +980,39 @@ export default function App() {
       );
     }
     return null;
-  }, [user, students]);
+  }, [user, students, previewStudent]);
+
+  useEffect(() => {
+    if (!user?.isPreviewMode || user.role !== 'student') {
+      if (previewStudent !== null) setPreviewStudent(null);
+      return;
+    }
+    if (
+      previewStudent &&
+      (!user.studentRecordId || previewStudent.id === user.studentRecordId)
+    ) {
+      return;
+    }
+    const target =
+      (user.studentRecordId
+        ? students.find((s) => s.id === user.studentRecordId)
+        : undefined) ??
+      students.find(
+        (s) => s.email.toLowerCase() === user.email.toLowerCase()
+      ) ??
+      students[0];
+    if (target) {
+      setPreviewStudent(cloneStudentForPreview(target));
+    }
+  }, [user, students, previewStudent]);
 
   const needsStudentOnboarding = useMemo(() => {
-    if (!user || user.role !== 'student' || isExclusiveTester(user)) {
+    if (
+      !user ||
+      user.role !== 'student' ||
+      user.isPreviewMode ||
+      isExclusiveTester(user)
+    ) {
       return false;
     }
     if (user.studentRecordId && students.some((s) => s.id === user.studentRecordId)) {
@@ -959,7 +1025,10 @@ export default function App() {
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const screenTimeStudentKey =
-    user && user.role === 'student' && !isExclusiveTester(user)
+    user &&
+    user.role === 'student' &&
+    !user.isPreviewMode &&
+    !isExclusiveTester(user)
       ? currentLabStudent?.id ?? user.id
       : '';
   const [screenTimeRecord, setScreenTimeRecord] = useState<ScreenTimeRecord>(() =>
@@ -975,6 +1044,7 @@ export default function App() {
     activePage === 'lab' &&
       user &&
       user.role === 'student' &&
+      !user.isPreviewMode &&
       !isExclusiveTester(user) &&
       !needsStudentOnboarding &&
       currentLabStudent &&
@@ -1106,28 +1176,67 @@ export default function App() {
     setUser(null);
   };
 
-  const handleSwitchRole = (nextRole: UserRole) => {
-    if (!user || !user.canUseMentorTools || user.role === nextRole) return;
-    const batchStudent =
-      [...students].reverse().find((s) => s.batch === user.batch) ??
-      students[students.length - 1];
+  const handleEnterStudentPreview = (targetStudentId?: string) => {
+    if (!user || !user.canUseMentorTools) return;
+    const pool = studentsRef.current;
+    const target =
+      (targetStudentId
+        ? pool.find((s) => s.id === targetStudentId)
+        : undefined) ??
+      pool.find((s) => resolveStudentLearningTrack(s) === 'accelerate') ??
+      [...pool].reverse().find((s) => s.batch === user.batch) ??
+      pool[0];
+    if (!target) return;
+
+    const cloned = cloneStudentForPreview(target);
+    previewStudentRef.current = cloned;
+    setPreviewStudent(cloned);
+    setUser(buildPreviewAuthUser(cloned, user));
+    const track = resolveStudentLearningTrack(cloned);
+    if (track === 'accelerate') {
+      setAccelerateSelectedTier(undefined);
+    } else if (track === 'accelerate-vip') {
+      setAccelerateVipSelectedModule(undefined);
+    }
+    setActiveLabMenu('student-dashboard');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleResetPreviewSnapshot = () => {
+    if (!user?.isPreviewMode) return;
+    const targetId = previewStudentRef.current?.id ?? user.studentRecordId;
+    const freshSource = studentsRef.current.find((s) => s.id === targetId);
+    if (!freshSource) return;
+    const cloned = cloneStudentForPreview(freshSource);
+    previewStudentRef.current = cloned;
+    setPreviewStudent(cloned);
+  };
+
+  const handleExitPreviewMode = () => {
+    if (!user || !user.canUseMentorTools) return;
+    previewStudentRef.current = null;
+    setPreviewStudent(null);
     setUser({
       ...user,
-      role: nextRole,
-      canUseMentorTools: user.canUseMentorTools,
-      name:
-        nextRole === 'mentor'
-          ? TEST_ACCOUNT.name
-          : batchStudent?.name ?? `Siswa Batch ${user.batch}`,
-      email:
-        nextRole === 'mentor'
-          ? TEST_ACCOUNT.email
-          : batchStudent?.email ?? `siswa.batch${user.batch}@idslab.id`,
-      studentRecordId: nextRole === 'student' ? batchStudent?.id : undefined,
+      role: 'mentor',
+      isPreviewMode: false,
+      canUseMentorTools: true,
+      name: TEST_ACCOUNT.name,
+      email: TEST_ACCOUNT.email,
+      studentRecordId: undefined,
     });
-    setActiveLabMenu(
-      nextRole === 'mentor' ? 'owner-dashboard' : 'student-dashboard'
-    );
+    setActiveLabMenu('owner-dashboard');
+  };
+
+  const handleSwitchRole = (nextRole: UserRole) => {
+    if (!user || !user.canUseMentorTools) return;
+    if (nextRole === 'student') {
+      handleEnterStudentPreview(user.studentRecordId);
+      return;
+    }
+    if (user.role !== 'mentor' || user.isPreviewMode) {
+      handleExitPreviewMode();
+    }
   };
 
   const getMaxLocalStudentCodeNum = () => {
@@ -1582,6 +1691,7 @@ export default function App() {
   };
 
   const handleUploadRenewalProof = (studentId: string, proofDataUrl: string) => {
+    if (shouldBypassCloudAssessmentWrite(userRef.current)) return;
     const nowIso = new Date().toISOString();
     const targetStudent = studentsRef.current.find((s) => s.id === studentId);
     updateStudentAndSync(studentId, (s) => ({
@@ -2589,9 +2699,12 @@ export default function App() {
   const handleRecordStudentBookRead = (book: DigitalBookItem) => {
     if (!currentLabStudent) return;
     const nowIso = new Date().toISOString();
+    const isPreview = shouldBypassCloudAssessmentWrite(userRef.current);
     let totalReadCount = currentLabStudent.gameProgress?.booksOpenedCount ?? 0;
     try {
-      const storageKey = `ids_books_read_v1:${currentLabStudent.id}`;
+      const storageKey = isPreview
+        ? `ids_books_read_preview_v1:${currentLabStudent.id}`
+        : `ids_books_read_v1:${currentLabStudent.id}`;
       const raw = window.localStorage.getItem(storageKey);
       const existing = raw ? (JSON.parse(raw) as unknown) : [];
       const readSet = new Set<string>(
@@ -2671,6 +2784,7 @@ export default function App() {
   };
 
   const handleSaveStudentAccessPin = (studentId: string, pin: string) => {
+    if (shouldBypassCloudAssessmentWrite(userRef.current)) return;
     updateStudentAndSync(studentId, (student) => ({
       ...student,
       accessPin: pin,
@@ -2705,7 +2819,9 @@ export default function App() {
       createdAt: new Date().toISOString(),
     };
     setChatMessages((prev) => [...prev, msg]);
-    void createChatMessageInCloud(msg).catch(() => undefined);
+    if (!shouldBypassCloudAssessmentWrite(userRef.current)) {
+      void createChatMessageInCloud(msg).catch(() => undefined);
+    }
   };
 
   const handleDeleteChatMessage = (messageId: string) => {
@@ -2740,7 +2856,9 @@ export default function App() {
       createdAt: new Date().toISOString(),
     };
     setChatMessages((prev) => [...prev, msg]);
-    void createChatMessageInCloud(msg).catch(() => undefined);
+    if (!shouldBypassCloudAssessmentWrite(userRef.current)) {
+      void createChatMessageInCloud(msg).catch(() => undefined);
+    }
   };
 
   const handleReplyForumOrtuMessage = (replyText: string) => {
@@ -2756,7 +2874,9 @@ export default function App() {
       createdAt: new Date().toISOString(),
     };
     setChatMessages((prev) => [...prev, msg]);
-    void createChatMessageInCloud(msg).catch(() => undefined);
+    if (!shouldBypassCloudAssessmentWrite(userRef.current)) {
+      void createChatMessageInCloud(msg).catch(() => undefined);
+    }
   };
 
   const handleClearChatRoom = (_roomId: string) => {
@@ -2951,7 +3071,16 @@ export default function App() {
               onToggleTheme={toggleTheme}
             />
             <main className="flex-1 min-w-0 w-full px-4 sm:px-5 lg:px-6 xl:px-8 py-5 sm:py-6">
-              {user.role === 'student' && (
+              {user.role === 'student' && user.isPreviewMode && (
+                <StudentPreviewBanner
+                  students={students}
+                  activeStudent={currentLabStudent}
+                  onSelectPreviewStudent={(sid) => handleEnterStudentPreview(sid)}
+                  onResetPreviewSnapshot={handleResetPreviewSnapshot}
+                  onExitPreviewMode={handleExitPreviewMode}
+                />
+              )}
+              {user.role === 'student' && !user.isPreviewMode && (
                 <StudentAttentionOverlay attention={labAttention} />
               )}
               {user.role === 'mentor' &&
@@ -2970,7 +3099,7 @@ export default function App() {
                     </button>
                   </div>
                 )}
-              {user.role === 'student' && !isExclusiveTester(user) && (
+              {user.role === 'student' && !user.isPreviewMode && !isExclusiveTester(user) && (
                 <>
                   <SubscriptionReminderBanner
                     subscription={currentSubscriptionState}
@@ -3050,6 +3179,7 @@ export default function App() {
                     onBatchSetScore={handleBatchSetScore}
                     onResolveMentorHelp={handleResolveMentorHelp}
                     onViewPublicReport={handleViewParentsReport}
+                    onPreviewStudent={handleEnterStudentPreview}
                     onChangeStudentLearningTrack={handleChangeStudentLearningTrack}
                     onGradeAccelerateTier={handleGradeAccelerateTier}
                     onGradeVipModule={handleGradeVipModule}
@@ -3383,6 +3513,7 @@ export default function App() {
                   onAssignApplicantToBatch={handleAssignApplicantToBatch}
                   onDeleteApplicant={handleDeleteApplicant}
                   onViewPublicReport={handleViewParentsReport}
+                  onPreviewStudent={handleEnterStudentPreview}
                   onRenewSubscription={handleRenewStudentSubscription}
                   onChangeStudentLearningTrack={handleChangeStudentLearningTrack}
                   onDeleteStudent={handleDeleteStudent}
