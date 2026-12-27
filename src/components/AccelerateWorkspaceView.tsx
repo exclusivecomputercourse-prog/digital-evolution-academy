@@ -456,15 +456,28 @@ export const AccelerateWorkspaceView: React.FC<AccelerateWorkspaceViewProps> = (
           </p>
         </div>
 
-        <a
-          href={tierMeta.primaryAppUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="h-9 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
-        >
-          <span>{tierMeta.primaryAppLabel}</span>
-          <ExternalLink className="w-3.5 h-3.5" />
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedTier === 1 && (
+            <a
+              href="https://sheets.new"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <span>Buka Google Sheets (Latihan UI)</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          )}
+          <a
+            href={tierMeta.primaryAppUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h-9 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+          >
+            <span>{tierMeta.primaryAppLabel}</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+        </div>
       </div>
 
       {/* 4 Tier Selector Tabs */}

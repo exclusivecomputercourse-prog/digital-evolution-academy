@@ -435,6 +435,7 @@ async function testScenarioBEvidenceAndSync() {
 
   // Cross-type mismatches
   assert.equal(validateAccelerateEvidenceUrl(VALID_URLS[2], 1, 'primary').valid, false);
+  assert.equal(validateAccelerateEvidenceUrl(VALID_URLS[2], 1, 'secondary').valid, true);
   assert.equal(validateAccelerateEvidenceUrl(VALID_URLS[1], 2, 'primary').valid, false);
   assert.equal(validateAccelerateEvidenceUrl(VALID_URLS[4], 3, 'primary').valid, false);
 

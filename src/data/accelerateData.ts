@@ -59,58 +59,86 @@ export const ACCELERATE_TIERS: AccelerateTierDefinition[] = [
   {
     tier: 1,
     code: 'TIER-1',
-    title: 'Administrasi Perkantoran & Google Docs',
-    shortTitle: 'Docs & Admin',
+    title: 'Fondasi Google Workspace: UI Sheets Dasar, Docs & Drive',
+    shortTitle: 'Sheets UI & Docs',
     subtitle:
-      'Susun Folder Google Drive rapi, buat CV ATS 1–2 halaman, dan Surat Resmi lengkap (Kop + Tabel + E-Sign) siap cetak PDF.',
-    workspaceTools: ['Google Docs', 'Google Drive'],
+      'Pertemuan 1: Latihan UI Google Sheets (Border, Bold, Italic, Date, Time, Currency Rp), lalu susun Folder Drive, CV ATS & Surat Resmi PDF.',
+    workspaceTools: ['Google Docs', 'Google Sheets', 'Google Drive'],
     primaryAppUrl: 'https://docs.google.com/document/',
     primaryAppLabel: 'Buka Google Docs',
     targetWpm: 30,
     certificateTitle: 'Certified Workspace & Docs Admin',
-    certificateSubtitle: 'Career & Campus Tier 1 · Google Docs & Drive',
+    certificateSubtitle: 'Career & Campus Tier 1 · Sheets UI, Docs & Drive',
     examGoal:
-      'Kumpulkan tautan Google Docs (CV Karir/Beasiswa atau Surat Resmi) dan tautan pendukung (Surat Resmi / Folder Google Drive) yang rapi ukuran A4 dan siap ekspor PDF.',
-    primaryUrlLabel: 'Tautan Google Docs CV ATS / Folder Drive Utama *',
+      'Pertemuan 1: latih UI Google Sheets dasar (Bold, Italic, Border, Format Date, Time, Currency Rp), lalu susun Folder Drive rapi, CV ATS & Surat Resmi Google Docs siap ekspor PDF.',
+    primaryUrlLabel: 'Tautan Google Docs (CV / Surat) atau Folder Drive Utama *',
     primaryUrlPlaceholder: 'https://docs.google.com/document/d/... atau https://drive.google.com/drive/folders/...',
-    secondaryUrlLabel: 'Tautan Google Docs Surat Resmi (jika dipisah dari file CV)',
-    secondaryUrlPlaceholder: 'https://docs.google.com/document/d/...',
+    secondaryUrlLabel: 'Tautan Google Sheets Latihan UI Dasar / Dokumen Kedua (Docs)',
+    secondaryUrlPlaceholder: 'https://docs.google.com/spreadsheets/d/... atau https://docs.google.com/document/d/...',
     stepByStepTasks: [
       {
         stepNumber: 1,
-        title: 'Buat Struktur Folder di Google Drive',
-        whereToDo: 'Google Drive (drive.google.com)',
+        title: 'Pertemuan 1 · Latihan UI Google Sheets yang Sering Dipakai',
+        whereToDo: 'Google Sheets (sheets.new)',
         instructions: [
-          'Buat folder baru bernama: Portofolio Accelerate - [Nama Lengkap].',
-          'Di dalamnya buat 3 subfolder: 01-CV, 02-Surat-Resmi, dan 03-PDF-Siap-Cetak.',
-          'Klik Share/Bagikan pada folder -> ubah General Access menjadi "Anyone with the link -> Viewer".',
+          'Buka Google Sheets baru -> beri judul: "Latihan-UI-Sheets-[Nama Kamu]".',
+          'Buat tabel Daftar Kas & Kehadiran berisi 6 kolom: No | Tanggal | Jam | Keterangan | Nominal | Catatan.',
+          'Praktikkan formatting teks: tebalkan judul & header tabel pakai Bold (Ctrl+B), miringkan catatan kaki/keterangan pakai Italic (Ctrl+I), dan beri warna latar header (Fill color).',
+          'Praktikkan garis tabel: blok seluruh sel tabel -> klik ikon Borders -> pilih All Borders, lalu beri Outer Border lebih tebal di pinggir luar.',
+          'Praktikkan format data (Menu Format -> Number): kolom Tanggal ubah ke Date (contoh 27/12/2026), kolom Jam ubah ke Time (contoh 13:00:00), dan kolom Nominal ubah ke Currency / Mata Uang Rupiah (contoh Rp150.000).',
+          'Rapikan perataan (Alignment): No, Tanggal & Jam rata tengah; Nominal rata kanan; aktifkan Wrap Text jika keterangan panjang. Simpan ke folder Drive lalu tempel link Sheet-nya di Kolom 2 (atau masukkan ke Folder Drive utama).',
         ],
-        expectedOutput: '1 folder utama berisi 3 subfolder dengan izin akses Viewer aktif.',
+        expectedOutput:
+          '1 tabel Google Sheets rapi dengan Bold, Italic, Border lengkap, Alignment tepat, serta format asli Date, Time, dan Currency (Rp).',
       },
       {
         stepNumber: 2,
+        title: 'Buat Struktur Folder Kerja di Google Drive',
+        whereToDo: 'Google Drive (drive.google.com)',
+        instructions: [
+          'Buat folder baru bernama: Portofolio Accelerate - [Nama Lengkap].',
+          'Di dalamnya buat 3 subfolder: 01-Sheets-Dasar (pindahkan hasil Pertemuan 1 ke sini), 02-CV-Docs, dan 03-Surat-PDF.',
+          'Klik Share/Bagikan pada folder -> ubah General Access menjadi "Anyone with the link -> Viewer".',
+        ],
+        expectedOutput: '1 folder utama berisi 3 subfolder rapi dengan izin akses Viewer aktif.',
+      },
+      {
+        stepNumber: 3,
         title: 'Buat CV Karir / Beasiswa (1–2 Halaman A4)',
-        whereToDo: 'Google Docs (simpan di folder 01-CV)',
+        whereToDo: 'Google Docs (simpan di folder 02-CV-Docs)',
         instructions: [
           'Pilih menu File -> Page setup -> ukuran kertas A4.',
           'Isi 5 bagian berurutan: (1) Nama, No HP, Email, Alamat; (2) Ringkasan Profil; (3) Riwayat Pendidikan; (4) Pengalaman Organisasi/Lomba/Proyek; (5) Keahlian.',
-          'Gunakan font bersih (Arial/Calibri/Roboto), judul 14–16pt tebal, isi 10–11pt tanpa kotak warna bertumpuk.',
+          'Gunakan font bersih (Arial/Calibri/Roboto), judul 14–16pt Bold, isi 10–11pt tanpa kotak warna bertumpuk.',
         ],
         expectedOutput: 'Dokumen CV 1–2 halaman penuh rapi tanpa teks terpotong.',
       },
       {
-        stepNumber: 3,
-        title: 'Buat Surat Resmi Lengkap (Kop + Tabel + E-Sign)',
-        whereToDo: 'Google Docs (simpan di folder 02-Surat-Resmi)',
+        stepNumber: 4,
+        title: 'Buat Surat Resmi Lengkap (Kop + Tabel + E-Sign) & PDF',
+        whereToDo: 'Google Docs (simpan di folder 03-Surat-PDF)',
         instructions: [
           'Pilih tema surat: Surat Permohonan Magang / Beasiswa / Izin Kegiatan Sekolah.',
           'Buat Kop Surat di paling atas (Nama Instansi/Sekolah, Alamat, Garis Bawah Tebal), lalu Nomor Surat, Perihal, dan Tujuan.',
-          'Masukkan minimal 1 Tabel rincian data ber-border (misal jadwal kegiatan atau daftar lampiran) dan blok Tanda Tangan + E-Sign di kanan bawah.',
+          'Masukkan minimal 1 Tabel rincian data ber-border (misal jadwal kegiatan atau daftar lampiran) dan blok Tanda Tangan + E-Sign di kanan bawah, lalu cek Print Preview A4 & ekspor PDF.',
         ],
-        expectedOutput: '1 halaman surat resmi utuh siap cetak PDF (ekspor PDF ke folder 03-PDF-Siap-Cetak).',
+        expectedOutput: '1 halaman surat resmi utuh siap cetak PDF (simpan PDF ke folder 03-Surat-PDF).',
       },
     ],
     copyableReferences: [
+      {
+        title: 'Contoh Tabel Latihan UI Google Sheets (Pertemuan 1)',
+        subtitle: 'Ketik kolom ini di Google Sheets, lalu atur Bold, Italic, All Borders, Date, Time & Currency (Rp)',
+        code: `No | Tanggal    | Jam      | Keterangan (Italic untuk catatan)     | Nominal    | Status
+1  | 27/12/2026 | 08:00:00 | Iuran Kas Kelas - Pembayaran awal     | Rp100.000  | Lunas
+2  | 27/12/2026 | 13:00:00 | Pembelian ATK Praktik Lab             | Rp45.500   | Terpakai
+3  | 28/12/2026 | 16:30:00 | Dana Kegiatan Lomba (Catatan: simpan) | Rp250.000  | Terjadwal
+
+Tips UI Wajib Dicek:
+• Header baris 1: Bold + Fill Color + Alignment Tengah
+• Baris isi: Format -> Number -> Date (kolom B), Time (kolom C), Currency Rp (kolom E)
+• Seluruh tabel: Borders -> All Borders + Wrap Text`,
+      },
       {
         title: 'Struktur Contoh CV ATS (Tinggal Salin ke Google Docs)',
         subtitle: 'Format standar lamaran kerja & beasiswa yang mudah dibaca sistem & HRD',
@@ -130,7 +158,7 @@ PENGALAMAN ORGANISASI & PROYEK
 
 KEAHLIAN
 • Administrasi Dokumen: Google Docs, Surat Resmi, Setup Cetak PDF A4
-• Pengolahan Data: Google Sheets (SUMIF, VLOOKUP/XLOOKUP), Google Drive`,
+• Pengolahan Data: Google Sheets (Formatting UI, SUMIF, VLOOKUP/XLOOKUP), Google Drive`,
       },
       {
         title: 'Kerangka Surat Resmi + Tabel Rincian',
@@ -158,32 +186,38 @@ Hormat saya,
       },
     ],
     mentorCheckpoints: [
-      'Pastikan link Google Docs / Google Drive bisa dibuka tanpa meminta izin akses lagi.',
-      'Cek dokumen CV (minimal ada identitas, pendidikan, pengalaman/skill, format A4 bersih).',
-      'Cek Surat Resmi (ada Kop di atas, isi surat jelas, ada minimal 1 tabel ber-border, dan blok tanda tangan).',
+      'Cek latihan Pertemuan 1 (Google Sheets UI di Kolom 2 / Folder Drive): pastikan menggunakan Bold, Italic, All Borders, Alignment rapi, serta format sel asli Date, Time, dan Currency (Rp).',
+      'Pastikan link Google Docs / Drive / Sheets bisa dibuka langsung (izin Viewer aktif).',
+      'Cek dokumen CV (identitas, pendidikan, pengalaman/skill, format A4 bersih) & Surat Resmi (Kop atas, tabel ber-border, dan E-Sign).',
     ],
     criteria: [
       {
+        id: 't1-sheets-ui',
+        title: '1. Pertemuan 1: UI Google Sheets (Bold, Italic, Border, Date, Time, Currency Rp)',
+        detail:
+          'Buat tabel transaksi/kas di Google Sheets memakai Bold, Italic, All Borders, Fill Color, Alignment, serta Format -> Number -> Date, Time & Currency (Rp).',
+      },
+      {
         id: 't1-drive',
-        title: '1. Folder Google Drive Terstruktur (01-CV, 02-Surat, 03-PDF)',
+        title: '2. Folder Google Drive Terstruktur (01-Sheets, 02-CV, 03-Surat-PDF)',
         detail:
           'Buat folder kerja di Google Drive dengan nama jelas dan aktifkan izin "Siapa saja yang memiliki link dapat melihat (Viewer)".',
       },
       {
         id: 't1-cv',
-        title: '2. CV Karir / Beasiswa Siap Pakai (1–2 Halaman A4)',
+        title: '3. CV Karir / Beasiswa Siap Pakai (1–2 Halaman A4)',
         detail:
           'Susun CV rapi di Google Docs berisi identitas, profil singkat, pendidikan, pengalaman organisasi/lomba, dan skill.',
       },
       {
         id: 't1-letter',
-        title: '3. Surat Resmi Lengkap (Kop, Tabel Data & E-Sign)',
+        title: '4. Surat Resmi Lengkap (Kop, Tabel Data & E-Sign)',
         detail:
           'Buat 1 surat resmi lengkap dengan Kop atas, tabel rincian ber-border, dan blok tanda tangan di bagian bawah.',
       },
       {
         id: 't1-pdf',
-        title: '4. Cek Kerapian Cetak A4 & Ekspor ke PDF',
+        title: '5. Cek Kerapian Cetak A4 & Ekspor ke PDF',
         detail:
           'Periksa halaman melalui Print Preview (Ctrl+P) agar tabel/paragraf tidak terpotong, lalu simpan hasil PDF-nya di folder Drive.',
       },
@@ -443,7 +477,7 @@ Hormat saya,
         whereToDo: 'Google Sheets -> Extensions -> Apps Script',
         instructions: [
           'Di Google Sheets hasil form, klik menu Extensions -> Apps Script.',
-          'Tempel contoh skrip pengirim email konfirmasi otomatis (ada di kotak referensi di bawah), lalu klik Triggers (ikon jam) -> Add Trigger -> Event Type: On form submit.',
+          'Tempel contoh skrip pengirim email konfirmasi otomatis (ada di kotak referensi di bawah), lalu klik Triggers (ikon jam) -> Add Trigger -> Event Type: On form submit. Jika muncul popup "Google hasn\'t verified this app", klik Advanced -> Go to project -> Allow agar skrip bisa berjalan.',
           'Uji kirim form menggunakan email milikmu sendiri untuk memastikan balasan email otomatis masuk ke inbox!',
         ],
         expectedOutput: 'Saat form dikirim, sistem otomatis mengirim email/konfirmasi tanpa ketik ulang.',
