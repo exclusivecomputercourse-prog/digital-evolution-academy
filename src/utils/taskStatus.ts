@@ -1,4 +1,9 @@
-import { MAX_LEVEL, PASSING_SCORE_THRESHOLD, getLevelMeta } from '../data/mockData';
+import {
+  MAX_LEVEL,
+  PASSING_SCORE_THRESHOLD,
+  TOTAL_LEVEL_COUNT,
+  getLevelMeta,
+} from '../data/mockData';
 import { QUIZ_PASSING_SCORE } from '../data/quizData';
 import {
   StudentRecord,
@@ -237,8 +242,41 @@ export function computeStudentAttendance(
 }
 
 /**
+ * Computes objective cumulative Lab Practice score (0–100%) divided equally
+ * across all 11 curriculum levels (Level 0–10, ~9.09% per level).
+ * A student who passed Level 0 (100%) and just entered Level 1 holds 9% instead of 0%.
+ */
+export function computeCumulativeLabPracticeScore(
+  student: StudentRecord | null | undefined
+): number {
+  if (!student) return 0;
+  const totalLevels = Math.max(1, TOTAL_LEVEL_COUNT);
+  let totalScore = 0;
+
+  for (let lvl = 0; lvl <= MAX_LEVEL; lvl++) {
+    if (student.graduated) {
+      const recorded = student.levelScores?.[lvl];
+      totalScore +=
+        typeof recorded === 'number'
+          ? Math.min(100, Math.max(PASSING_SCORE_THRESHOLD, recorded))
+          : 100;
+    } else if (lvl < student.level) {
+      const recorded = student.levelScores?.[lvl];
+      totalScore +=
+        typeof recorded === 'number'
+          ? Math.min(100, Math.max(PASSING_SCORE_THRESHOLD, recorded))
+          : 100;
+    } else if (lvl === student.level) {
+      totalScore += Math.min(100, Math.max(0, student.score ?? 0));
+    }
+  }
+
+  return Math.min(100, Math.max(0, Math.round(totalScore / totalLevels)));
+}
+
+/**
  * Computes the objective 0–100 composite average across the 5 IDS pillars:
- * Lab Level, Lab Practice, IDS Brain Game, Self-Study Quiz, and Attendance.
+ * Lab Level, Lab Practice (Cumulative L0–L10), IDS Brain Game, Self-Study Quiz, and Attendance.
  */
 export function computeStudentAverageScore(
   student: StudentRecord | null | undefined,
@@ -260,10 +298,7 @@ export function computeStudentAverageScore(
     100,
     Math.max(0, Math.round((student.level / MAX_LEVEL) * 100))
   );
-  const practicePctScore = Math.min(
-    100,
-    Math.max(0, Math.round(student.score))
-  );
+  const practicePctScore = computeCumulativeLabPracticeScore(student);
   const gamePctScore = Math.min(100, Math.max(0, Math.round(gameLevel)));
   const quizPctScore =
     quizEntries.length > 0 ? Math.min(100, Math.max(0, quizAvg)) : 0;

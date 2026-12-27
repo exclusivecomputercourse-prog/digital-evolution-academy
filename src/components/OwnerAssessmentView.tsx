@@ -42,6 +42,7 @@ import {
   MAX_LEVEL,
   ONLINE_BATCH_NUMBER,
   PASSING_SCORE_THRESHOLD,
+  TOTAL_LEVEL_COUNT,
   formatBatchLabel,
   getLevelMeta,
 } from '../data/mockData';
@@ -53,6 +54,7 @@ import {
   StudentRecord,
 } from '../types/lms';
 import {
+  computeCumulativeLabPracticeScore,
   computeStudentAttendance,
   computeStudentAverageScore,
   getStudentLevelTaskSummary,
@@ -188,6 +190,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
       const englishScorePct = student.gameProgress?.englishScorePct ?? 0;
       const booksOpenedCount = student.gameProgress?.booksOpenedCount ?? 0;
       const attendance = computeStudentAttendance(student);
+      const cumulativeLabScore = computeCumulativeLabPracticeScore(student);
       const averageScore = computeStudentAverageScore(
         student,
         attendance.percentage
@@ -231,6 +234,7 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
         englishScorePct,
         booksOpenedCount,
         attendance,
+        cumulativeLabScore,
         averageScore,
         canGraduate,
         needsVerifyCount,
@@ -660,32 +664,25 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Bar 2: Lab Practice (Active Level) OR Accelerate Tier Avg OR VIP Progress */}
+                    {/* Bar 2: Lab Practice (Cumulative L0-L10 ~9.1%/level) OR Accelerate Tier Score OR VIP Mastery */}
                     {(() => {
-                      const prevLevelScore =
-                        !item.isAccelerate && !item.isAccelerateVip && student.level > 0
-                          ? student.levelScores?.[student.level - 1]
-                          : undefined;
                       const bar2Label = item.isAccelerateVip
                         ? 'VIP Mastery'
                         : item.isAccelerate
                           ? 'Tier Score'
-                          : `Lab Practice (L${student.level})`;
+                          : 'Lab Practice';
                       const bar2Value = item.isAccelerateVip
                         ? (item.vipProgress.certificateScore ?? item.vipProgress.progressPct)
                         : item.isAccelerate
                           ? item.accSummary.averageScorePct
-                          : student.score;
+                          : item.cumulativeLabScore;
                       const bar2Text =
                         item.isAccelerate && item.accSummary.averageScorePct === 0
                           ? '-'
                           : `${bar2Value}%`;
                       const bar2Title =
-                        !item.isAccelerate &&
-                        !item.isAccelerateVip &&
-                        student.score === 0 &&
-                        typeof prevLevelScore === 'number'
-                          ? `Nilai aktif Level ${student.level} (belum ada tugas L${student.level} terkirim). Level ${student.level - 1} lulus: ${prevLevelScore}%.`
+                        !item.isAccelerate && !item.isAccelerateVip
+                          ? `Nilai kumulatif ${TOTAL_LEVEL_COUNT} level (L0–L10, ~9,1%/level): ${item.cumulativeLabScore}% · Skor Level aktif L${student.level}: ${student.score}%`
                           : undefined;
 
                       return (
@@ -1768,10 +1765,10 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 dark:text-blue-400">
                     <MonitorPlay className="w-3.5 h-3.5" />
-                    <span>1. Lab Practice</span>
+                    <span>1. Lab Practice (L{selectedItem.student.level})</span>
                   </span>
                   <span className="text-xs font-mono font-bold text-[#1E293B] dark:text-white">
-                    {selectedItem.student.score}%
+                    {selectedItem.cumulativeLabScore}% Total (L{selectedItem.student.level}: {selectedItem.student.score}%)
                   </span>
                 </div>
 

@@ -18,6 +18,7 @@ import {
   prepareStudentForCloud,
 } from '../src/services/firestoreSync';
 import { EMPTY_L3_PROJECT_STATE, computeL3ProjectProgress } from '../src/components/L3ProjectModal';
+import { computeCumulativeLabPracticeScore } from '../src/utils/taskStatus';
 import type { StorageLike } from '../src/utils/projectDraftStorage';
 import type { StudentRecord, StudentTaskSubmission } from '../src/types/lms';
 
@@ -1728,6 +1729,34 @@ function testOwnerSubscriptionAndRankLevel() {
       assert.equal(slot.maxPc, 9, `Slot ${slot.id} must have 9 PC capacity`);
     }
   }
+
+  // Objective cumulative Lab Practice score across 11 levels (L0..L10, ~9.09%/level)
+  const makeKumStu = (level: number, score: number, levelScores: Record<number, number>, graduated = false): StudentRecord => ({
+    id: 'stu-cum',
+    studentCode: 'IDS-2026-0001',
+    name: 'Uji Kumulatif',
+    birthPlace: 'Sukabumi',
+    birthDate: '2012-01-01',
+    schoolOrigin: 'SMP',
+    gradeClass: 'VII',
+    address: 'Jl Uji',
+    email: 'uji@example.edu',
+    phoneNumber: '0812',
+    batch: 1,
+    pcNumber: 1,
+    level,
+    score,
+    levelScores,
+    graduated,
+    mentorNote: '',
+    createdAt: '2026-12-01T00:00:00Z',
+  });
+  assert.equal(computeCumulativeLabPracticeScore(makeKumStu(0, 0, { 0: 0 })), 0);
+  assert.equal(computeCumulativeLabPracticeScore(makeKumStu(0, 100, { 0: 100 })), 9);
+  assert.equal(computeCumulativeLabPracticeScore(makeKumStu(1, 0, { 0: 100, 1: 0 })), 9);
+  assert.equal(computeCumulativeLabPracticeScore(makeKumStu(1, 34, { 0: 100, 1: 34 })), 12);
+  assert.equal(computeCumulativeLabPracticeScore(makeKumStu(2, 0, { 0: 100, 1: 100, 2: 0 })), 18);
+  assert.equal(computeCumulativeLabPracticeScore(makeKumStu(10, 100, {}, true)), 100);
 }
 
 async function runAllFoundationTests() {
