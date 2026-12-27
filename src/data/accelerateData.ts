@@ -1,4 +1,5 @@
 import { PASSING_SCORE_THRESHOLD } from './mockData';
+import type { GoogleSheetsSampleWorkbook } from '../components/GoogleSheetsSampleViewer';
 import {
   AccelerateStudentProgress,
   AccelerateTierNumber,
@@ -26,6 +27,7 @@ export interface AccelerateCopyableReference {
   title: string;
   subtitle: string;
   code: string;
+  copyable?: boolean;
 }
 
 export interface AccelerateTierDefinition {
@@ -47,6 +49,7 @@ export interface AccelerateTierDefinition {
   primaryUrlPlaceholder: string;
   secondaryUrlLabel: string;
   secondaryUrlPlaceholder: string;
+  sampleWorkbook?: GoogleSheetsSampleWorkbook;
   stepByStepTasks: AccelerateStepTask[];
   copyableReferences: AccelerateCopyableReference[];
   mentorCheckpoints: string[];
@@ -75,6 +78,55 @@ export const ACCELERATE_TIERS: AccelerateTierDefinition[] = [
     primaryUrlPlaceholder: 'https://docs.google.com/document/d/... atau https://drive.google.com/drive/folders/...',
     secondaryUrlLabel: 'Tautan Google Sheets Latihan UI Dasar / Dokumen Kedua (Docs)',
     secondaryUrlPlaceholder: 'https://docs.google.com/spreadsheets/d/... atau https://docs.google.com/document/d/...',
+    sampleWorkbook: {
+      fileName: 'Latihan-UI-Sheets_[NamaKamu]',
+      subtitle: 'Pertemuan 1 · Klik tiap sel untuk melihat Toolbar & bar fx (Bold, Italic, Border, Date, Time, Currency Rp)',
+      tabs: [
+        {
+          id: 't1-ui-tab',
+          name: '01_Latihan_UI_Dasar',
+          colCount: 6,
+          rowCount: 6,
+          colWidths: { 0: 46, 1: 96, 2: 84, 3: 210, 4: 112, 5: 90 },
+          initialSelected: { row: 5, col: 4 },
+          visualSummaryNote:
+            'Tips: Klik sel A1 (Bold + Fill), B2 (Format Date), C2 (Format Time), D2 (Italic + Wrap), E2 (Currency Rp), dan E5 (=SUM) lalu tiru langsung di Google Sheets kamu.',
+          cells: [
+            { row: 1, col: 0, displayValue: 'No', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'], note: 'Header baris 1: aktifkan Bold (Ctrl+B), Fill Color, All Borders, dan rata tengah.' },
+            { row: 1, col: 1, displayValue: 'Tanggal', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+            { row: 1, col: 2, displayValue: 'Jam', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+            { row: 1, col: 3, displayValue: 'Keterangan', bold: true, headerFill: true, align: 'left', formatTags: ['Bold', 'Fill', 'All Borders'] },
+            { row: 1, col: 4, displayValue: 'Nominal', bold: true, headerFill: true, align: 'right', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Right'] },
+            { row: 1, col: 5, displayValue: 'Status', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+
+            { row: 2, col: 0, displayValue: '1', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 2, col: 1, displayValue: '27/12/2026', align: 'center', formatTags: ['Date', 'All Borders', 'Align Center'], note: 'Menu Format -> Number -> Date agar tanggal dikenali sistem spreadsheet.' },
+            { row: 2, col: 2, displayValue: '08:00:00', align: 'center', formatTags: ['Time', 'All Borders', 'Align Center'], note: 'Menu Format -> Number -> Time untuk format jam.' },
+            { row: 2, col: 3, displayValue: 'Iuran Kas Kelas (awal bulan)', italic: true, formatTags: ['Italic', 'Wrap', 'All Borders'], note: 'Tekan Ctrl+I (Italic) & aktifkan Wrap Text bila teks panjang.' },
+            { row: 2, col: 4, displayValue: 'Rp100.000', align: 'right', formatTags: ['Currency Rp', 'All Borders', 'Align Right'], note: 'Ketik angka 100000 tanpa titik, lalu Format -> Number -> Currency (Rp).' },
+            { row: 2, col: 5, displayValue: 'Lunas', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+
+            { row: 3, col: 0, displayValue: '2', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 3, col: 1, displayValue: '27/12/2026', align: 'center', formatTags: ['Date', 'All Borders', 'Align Center'] },
+            { row: 3, col: 2, displayValue: '13:00:00', align: 'center', formatTags: ['Time', 'All Borders', 'Align Center'] },
+            { row: 3, col: 3, displayValue: 'Pembelian ATK Praktik Lab', italic: true, formatTags: ['Italic', 'All Borders'] },
+            { row: 3, col: 4, displayValue: 'Rp45.500', align: 'right', formatTags: ['Currency Rp', 'All Borders', 'Align Right'] },
+            { row: 3, col: 5, displayValue: 'Terpakai', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+
+            { row: 4, col: 0, displayValue: '3', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 4, col: 1, displayValue: '28/12/2026', align: 'center', formatTags: ['Date', 'All Borders', 'Align Center'] },
+            { row: 4, col: 2, displayValue: '16:30:00', align: 'center', formatTags: ['Time', 'All Borders', 'Align Center'] },
+            { row: 4, col: 3, displayValue: 'Dana Kegiatan Lomba', italic: true, formatTags: ['Italic', 'All Borders'] },
+            { row: 4, col: 4, displayValue: 'Rp250.000', align: 'right', formatTags: ['Currency Rp', 'All Borders', 'Align Right'] },
+            { row: 4, col: 5, displayValue: 'Terjadwal', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+
+            { row: 5, col: 3, displayValue: 'TOTAL NOMINAL', bold: true, headerFill: true, align: 'right', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Right'] },
+            { row: 5, col: 4, displayValue: 'Rp395.500', formula: '=SUM(E2:E4)', bold: true, align: 'right', highlightFormula: true, formatTags: ['Bold', 'Currency Rp', 'All Borders', 'Align Right'], note: 'Ketik =SUM(E2:E4) di sel E5 agar total Rupiah terhitung otomatis.' },
+            { row: 5, col: 5, displayValue: '3 Baris', formula: '=COUNTA(A2:A4)&" Baris"', align: 'center', highlightFormula: true, formatTags: ['All Borders', 'Align Center'], note: 'Bonus rumus penghitung jumlah baris.' },
+          ],
+        },
+      ],
+    },
     stepByStepTasks: [
       {
         stepNumber: 1,
@@ -127,21 +179,22 @@ export const ACCELERATE_TIERS: AccelerateTierDefinition[] = [
     ],
     copyableReferences: [
       {
-        title: 'Contoh Tabel Latihan UI Google Sheets (Pertemuan 1)',
-        subtitle: 'Ketik kolom ini di Google Sheets, lalu atur Bold, Italic, All Borders, Date, Time & Currency (Rp)',
-        code: `No | Tanggal    | Jam      | Keterangan (Italic untuk catatan)     | Nominal    | Status
-1  | 27/12/2026 | 08:00:00 | Iuran Kas Kelas - Pembayaran awal     | Rp100.000  | Lunas
-2  | 27/12/2026 | 13:00:00 | Pembelian ATK Praktik Lab             | Rp45.500   | Terpakai
-3  | 28/12/2026 | 16:30:00 | Dana Kegiatan Lomba (Catatan: simpan) | Rp250.000  | Terjadwal
-
-Tips UI Wajib Dicek:
-• Header baris 1: Bold + Fill Color + Alignment Tengah
-• Baris isi: Format -> Number -> Date (kolom B), Time (kolom C), Currency Rp (kolom E)
-• Seluruh tabel: Borders -> All Borders + Wrap Text`,
+        title: 'Sample Struktur Folder Google Drive (Pohon Folder)',
+        subtitle: 'Buat susunan persis seperti ini di drive.google.com lalu atur Share -> Viewer',
+        copyable: false,
+        code: `📁 Portofolio Accelerate - [Nama Lengkap]  (Share: Anyone with link -> Viewer)
+ ├── 📁 01-Sheets-Dasar
+ │    └── 📊 Latihan-UI-Sheets-[Nama]
+ ├── 📁 02-CV-Docs
+ │    └── 📄 CV-ATS-[Nama]
+ └── 📁 03-Surat-PDF
+      ├── 📄 Surat-Resmi-[Nama]
+      └── 📕 Surat-Resmi-[Nama].pdf`,
       },
       {
-        title: 'Struktur Contoh CV ATS (Tinggal Salin ke Google Docs)',
+        title: 'Struktur Contoh CV ATS (Baca & Tiru ke Google Docs)',
         subtitle: 'Format standar lamaran kerja & beasiswa yang mudah dibaca sistem & HRD',
+        copyable: false,
         code: `[NAMA LENGKAP HURUF KAPITAL]
 Kota, Provinsi | No. WhatsApp | Email Aktif | Link Portofolio
 
@@ -163,6 +216,7 @@ KEAHLIAN
       {
         title: 'Kerangka Surat Resmi + Tabel Rincian',
         subtitle: 'Gunakan Kop di baris atas lalu sisipkan tabel 3–4 kolom via Insert -> Table',
+        copyable: false,
         code: `KOP INSTANSI / ORGANISASI SISWA
 Jl. Alamat Lengkap No. 12 · Telp/WA · Email Resmi
 ============================================================
@@ -244,6 +298,177 @@ Hormat saya,
     primaryUrlPlaceholder: 'https://docs.google.com/spreadsheets/d/.../edit',
     secondaryUrlLabel: 'Tautan Pendukung / Folder Drive (Opsional)',
     secondaryUrlPlaceholder: 'https://drive.google.com/...',
+    sampleWorkbook: {
+      fileName: 'Contoh_Toko_Karya_Tier2',
+      subtitle: 'Tampilan 100% Google Sheets Read-Only · Klik tab sheet di bawah & klik sel hijau (fx) untuk melihat rumus lalu ketik sendiri',
+      tabs: [
+        {
+          id: 't2-kontak',
+          name: 'Kontak',
+          colCount: 4,
+          rowCount: 4,
+          colWidths: { 0: 155, 1: 145, 2: 115, 3: 115 },
+          initialSelected: { row: 2, col: 1 },
+          visualSummaryNote:
+            'Tab Kontak: Klik sel B2 dan D2 lalu tiru ketik rumus di bar fx ke workbook Toko Karya kamu (jangan edit data mentah secara manual).',
+          cells: [
+            { row: 1, col: 0, displayValue: 'Nama Kotor (A)', bold: true, headerFill: true, formatTags: ['Bold', 'Fill', 'All Borders'] },
+            { row: 1, col: 1, displayValue: 'Nama Bersih (B)', bold: true, headerFill: true, formatTags: ['Bold', 'Fill', 'All Borders'] },
+            { row: 1, col: 2, displayValue: 'No HP (C)', bold: true, headerFill: true, formatTags: ['Bold', 'Fill', 'All Borders'] },
+            { row: 1, col: 3, displayValue: 'Cek Duplikat (D)', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+
+            { row: 2, col: 0, displayValue: '  budi   santoso ', formatTags: ['All Borders'] },
+            { row: 2, col: 1, displayValue: 'Budi Santoso', formula: '=PROPER(TRIM(CLEAN(A2)))', highlightFormula: true, formatTags: ['All Borders'], note: 'CLEAN+TRIM buang spasi ganda, PROPER ubah huruf awal jadi kapital.' },
+            { row: 2, col: 2, displayValue: '08123456789', formatTags: ['All Borders'] },
+            { row: 2, col: 3, displayValue: 'Unik', formula: '=IF(COUNTIF($C$2:$C$100,C2)>1,"Duplikat","Unik")', align: 'center', highlightFormula: true, formatTags: ['All Borders', 'Align Center'], note: 'Kunci range pakai tanda $ ($C$2:$C$100) agar tidak bergeser saat ditarik.' },
+
+            { row: 3, col: 0, displayValue: 'SITI  RAHMA ', formatTags: ['All Borders'] },
+            { row: 3, col: 1, displayValue: 'Siti Rahma', formula: '=PROPER(TRIM(CLEAN(A3)))', highlightFormula: true, formatTags: ['All Borders'] },
+            { row: 3, col: 2, displayValue: '08561112223', formatTags: ['All Borders'] },
+            { row: 3, col: 3, displayValue: 'Unik', formula: '=IF(COUNTIF($C$2:$C$100,C3)>1,"Duplikat","Unik")', align: 'center', highlightFormula: true, formatTags: ['All Borders', 'Align Center'] },
+
+            { row: 4, col: 0, displayValue: '  budi santoso', formatTags: ['All Borders'] },
+            { row: 4, col: 1, displayValue: 'Budi Santoso', formula: '=PROPER(TRIM(CLEAN(A4)))', highlightFormula: true, formatTags: ['All Borders'] },
+            { row: 4, col: 2, displayValue: '08123456789', formatTags: ['All Borders'] },
+            { row: 4, col: 3, displayValue: 'Duplikat', formula: '=IF(COUNTIF($C$2:$C$100,C4)>1,"Duplikat","Unik")', align: 'center', highlightFormula: true, formatTags: ['All Borders', 'Align Center'] },
+          ],
+        },
+        {
+          id: 't2-penjualan',
+          name: 'Penjualan',
+          colCount: 6,
+          rowCount: 4,
+          colWidths: { 0: 85, 1: 110, 2: 85, 3: 115, 4: 60, 5: 120 },
+          initialSelected: { row: 2, col: 3 },
+          visualSummaryNote:
+            'Tab Penjualan: Klik sel D2 (VLOOKUP), D3 (XLOOKUP), dan F2 (Subtotal) untuk melihat cara kerja fx dan menirunya.',
+          cells: [
+            { row: 1, col: 0, displayValue: 'ID Transaksi', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+            { row: 1, col: 1, displayValue: 'Cabang', bold: true, headerFill: true, formatTags: ['Bold', 'Fill', 'All Borders'] },
+            { row: 1, col: 2, displayValue: 'Kode Brg', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+            { row: 1, col: 3, displayValue: 'Harga Satuan', bold: true, headerFill: true, align: 'right', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Right'] },
+            { row: 1, col: 4, displayValue: 'Qty', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+            { row: 1, col: 5, displayValue: 'Subtotal', bold: true, headerFill: true, align: 'right', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Right'] },
+
+            { row: 2, col: 0, displayValue: 'TRX-001', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 2, col: 1, displayValue: 'Bandung', formatTags: ['All Borders'] },
+            { row: 2, col: 2, displayValue: 'BRG-01', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 2, col: 3, displayValue: 'Rp45.000', formula: '=IFERROR(VLOOKUP(C2,Produk!$A$2:$D$50,3,FALSE),0)', align: 'right', highlightFormula: true, formatTags: ['Currency Rp', 'All Borders', 'Align Right'], note: 'Ambil harga dari kolom ke-3 sheet Produk; jika kode tidak ada tampilkan 0.' },
+            { row: 2, col: 4, displayValue: '4', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 2, col: 5, displayValue: 'Rp180.000', formula: '=D2*E2', bold: true, align: 'right', highlightFormula: true, formatTags: ['Bold', 'Currency Rp', 'All Borders', 'Align Right'], note: 'Kalikan Harga Satuan (D2) dengan Qty (E2).' },
+
+            { row: 3, col: 0, displayValue: 'TRX-002', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 3, col: 1, displayValue: 'Sukabumi', formatTags: ['All Borders'] },
+            { row: 3, col: 2, displayValue: 'BRG-02', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 3, col: 3, displayValue: 'Rp60.000', formula: '=IFERROR(XLOOKUP(C3,Produk!$A$2:$A$50,Produk!$C$2:$C$50,0),0)', align: 'right', highlightFormula: true, formatTags: ['Currency Rp', 'All Borders', 'Align Right'], note: 'Alternatif modern pakai XLOOKUP (cari C3 di kolom A, kembalikan kolom C).' },
+            { row: 3, col: 4, displayValue: '2', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 3, col: 5, displayValue: 'Rp120.000', formula: '=D3*E3', bold: true, align: 'right', highlightFormula: true, formatTags: ['Bold', 'Currency Rp', 'All Borders', 'Align Right'] },
+
+            { row: 4, col: 4, displayValue: 'Total', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+            { row: 4, col: 5, displayValue: 'Rp300.000', formula: '=SUM(F2:F3)', bold: true, align: 'right', highlightFormula: true, formatTags: ['Bold', 'Currency Rp', 'All Borders', 'Align Right'] },
+          ],
+        },
+        {
+          id: 't2-stok-rekap',
+          name: 'Stok & Rekap',
+          colCount: 6,
+          rowCount: 4,
+          colWidths: { 0: 95, 1: 120, 2: 85, 3: 70, 4: 75, 5: 120 },
+          initialSelected: { row: 2, col: 1 },
+          visualSummaryNote:
+            'Tab Stok & Rekap: Klik sel B2 (SUMIFS), C2 (COUNTIFS), dan F2 (IF restock) untuk melihat rumus rekap cabang.',
+          cells: [
+            { row: 1, col: 0, displayValue: 'Cabang', bold: true, headerFill: true, formatTags: ['Bold', 'Fill', 'All Borders'] },
+            { row: 1, col: 1, displayValue: 'Omzet (SUMIFS)', bold: true, headerFill: true, align: 'right', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Right'] },
+            { row: 1, col: 2, displayValue: 'Jml Transaksi', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+            { row: 1, col: 3, displayValue: 'Sisa Stok', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+            { row: 1, col: 4, displayValue: 'Min Stok', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+            { row: 1, col: 5, displayValue: 'Status Restock', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+
+            { row: 2, col: 0, displayValue: 'Bandung', bold: true, formatTags: ['Bold', 'All Borders'] },
+            { row: 2, col: 1, displayValue: 'Rp42.500.000', formula: '=SUMIFS(Penjualan!$F$2:$F$200,Penjualan!$B$2:$B$200,A2)', align: 'right', highlightFormula: true, formatTags: ['Currency Rp', 'All Borders', 'Align Right'], note: 'Menjumlahkan omzet Penjualan khusus cabang sesuai sel A2.' },
+            { row: 2, col: 2, displayValue: '64', formula: '=COUNTIFS(Penjualan!$B$2:$B$200,A2,Penjualan!$G$2:$G$200,"Selesai")', align: 'center', highlightFormula: true, formatTags: ['All Borders', 'Align Center'], note: 'Menghitung transaksi selesai untuk cabang A2.' },
+            { row: 2, col: 3, displayValue: '8', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 2, col: 4, displayValue: '10', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 2, col: 5, displayValue: 'Perlu Restock', formula: '=IF(D2<=E2,"Perlu Restock","Aman")', align: 'center', highlightFormula: true, formatTags: ['All Borders', 'Align Center'], note: 'Otomatis memberi label "Perlu Restock" jika Sisa Stok <= Min Stok.' },
+
+            { row: 3, col: 0, displayValue: 'Sukabumi', bold: true, formatTags: ['Bold', 'All Borders'] },
+            { row: 3, col: 1, displayValue: 'Rp31.200.000', formula: '=SUMIFS(Penjualan!$F$2:$F$200,Penjualan!$B$2:$B$200,A3)', align: 'right', highlightFormula: true, formatTags: ['Currency Rp', 'All Borders', 'Align Right'] },
+            { row: 3, col: 2, displayValue: '52', formula: '=COUNTIFS(Penjualan!$B$2:$B$200,A3,Penjualan!$G$2:$G$200,"Selesai")', align: 'center', highlightFormula: true, formatTags: ['All Borders', 'Align Center'] },
+            { row: 3, col: 3, displayValue: '24', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 3, col: 4, displayValue: '10', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 3, col: 5, displayValue: 'Aman', formula: '=IF(D3<=E3,"Perlu Restock","Aman")', align: 'center', highlightFormula: true, formatTags: ['All Borders', 'Align Center'] },
+          ],
+        },
+        {
+          id: 't2-pivot-dasbor',
+          name: 'Pivot & Dasbor',
+          colCount: 4,
+          rowCount: 5,
+          colWidths: { 0: 120, 1: 125, 2: 95, 3: 140 },
+          initialSelected: { row: 2, col: 2 },
+          visualSummaryNote:
+            'Di tab Dasbor: letakkan tabel Pivot Cabang di kiri, lalu sisipkan 2 Grafik (Column Chart Omzet Cabang + Pie Chart Share %) dan atur Print Setup A4 Landscape 1 halaman.',
+          cells: [
+            { row: 1, col: 0, displayValue: 'Cabang (Pivot)', bold: true, headerFill: true, formatTags: ['Bold', 'Fill', 'All Borders'] },
+            { row: 1, col: 1, displayValue: 'SUM of Omzet', bold: true, headerFill: true, align: 'right', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Right'] },
+            { row: 1, col: 2, displayValue: 'Kontribusi %', bold: true, headerFill: true, align: 'right', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Right'] },
+            { row: 1, col: 3, displayValue: 'Grafik Dasbor', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+
+            { row: 2, col: 0, displayValue: 'Bandung', formatTags: ['All Borders'] },
+            { row: 2, col: 1, displayValue: 'Rp42.500.000', align: 'right', formatTags: ['Currency Rp', 'All Borders', 'Align Right'] },
+            { row: 2, col: 2, displayValue: '42,5%', formula: '=B2/$B$5', align: 'right', highlightFormula: true, formatTags: ['All Borders', 'Align Right'], note: 'Hitung persentase share cabang terhadap Grand Total ($B$5).' },
+            { row: 2, col: 3, displayValue: '[Grafik 1: Batang Omzet]', italic: true, align: 'center', formatTags: ['Italic', 'All Borders', 'Align Center'] },
+
+            { row: 3, col: 0, displayValue: 'Sukabumi', formatTags: ['All Borders'] },
+            { row: 3, col: 1, displayValue: 'Rp31.200.000', align: 'right', formatTags: ['Currency Rp', 'All Borders', 'Align Right'] },
+            { row: 3, col: 2, displayValue: '31,2%', formula: '=B3/$B$5', align: 'right', highlightFormula: true, formatTags: ['All Borders', 'Align Right'] },
+            { row: 3, col: 3, displayValue: '[Grafik 2: Pie Share %]', italic: true, align: 'center', formatTags: ['Italic', 'All Borders', 'Align Center'] },
+
+            { row: 4, col: 0, displayValue: 'Bogor', formatTags: ['All Borders'] },
+            { row: 4, col: 1, displayValue: 'Rp26.300.000', align: 'right', formatTags: ['Currency Rp', 'All Borders', 'Align Right'] },
+            { row: 4, col: 2, displayValue: '26,3%', formula: '=B4/$B$5', align: 'right', highlightFormula: true, formatTags: ['All Borders', 'Align Right'] },
+            { row: 4, col: 3, displayValue: 'Print: A4 Landscape', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+
+            { row: 5, col: 0, displayValue: 'Grand Total', bold: true, headerFill: true, formatTags: ['Bold', 'Fill', 'All Borders'] },
+            { row: 5, col: 1, displayValue: 'Rp100.000.000', formula: '=SUM(B2:B4)', bold: true, align: 'right', highlightFormula: true, formatTags: ['Bold', 'Currency Rp', 'All Borders', 'Align Right'] },
+            { row: 5, col: 2, displayValue: '100%', formula: '=SUM(C2:C4)', bold: true, align: 'right', highlightFormula: true, formatTags: ['Bold', 'All Borders', 'Align Right'] },
+            { row: 5, col: 3, displayValue: 'Fit to 1 Page ✓', bold: true, align: 'center', formatTags: ['Bold', 'All Borders', 'Align Center'] },
+          ],
+        },
+        {
+          id: 't2-uji',
+          name: 'Uji (24 Cek)',
+          colCount: 4,
+          rowCount: 4,
+          colWidths: { 0: 55, 1: 185, 2: 145, 3: 95 },
+          initialSelected: { row: 2, col: 3 },
+          visualSummaryNote:
+            'Tab Uji memeriksa otomatis dengan ISFORMULA(...) apakah sel rumusmu benar-benar memakai tanda "=" (bukan hasil ketik angka). Pastikan ke-24 baris bertanda "Ya ✓".',
+          cells: [
+            { row: 1, col: 0, displayValue: 'Cek #', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+            { row: 1, col: 1, displayValue: 'Target Pemeriksaan', bold: true, headerFill: true, formatTags: ['Bold', 'Fill', 'All Borders'] },
+            { row: 1, col: 2, displayValue: 'Rumus Wajib', bold: true, headerFill: true, formatTags: ['Bold', 'Fill', 'All Borders'] },
+            { row: 1, col: 3, displayValue: 'Status Uji', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+
+            { row: 2, col: 0, displayValue: '01', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 2, col: 1, displayValue: 'Nama Bersih (Kontak!B2)', formatTags: ['All Borders'] },
+            { row: 2, col: 2, displayValue: 'PROPER / TRIM / CLEAN', formatTags: ['All Borders'] },
+            { row: 2, col: 3, displayValue: 'Ya ✓', formula: '=IF(ISFORMULA(Kontak!B2),"Ya ✓","Belum")', bold: true, align: 'center', highlightFormula: true, formatTags: ['Bold', 'All Borders', 'Align Center'], note: 'Otomatis bernilai "Ya ✓" bila sel target berisi rumus (=).' },
+
+            { row: 3, col: 0, displayValue: '08', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 3, col: 1, displayValue: 'Harga Produk (Penjualan!D2)', formatTags: ['All Borders'] },
+            { row: 3, col: 2, displayValue: 'VLOOKUP / XLOOKUP', formatTags: ['All Borders'] },
+            { row: 3, col: 3, displayValue: 'Ya ✓', formula: '=IF(ISFORMULA(Penjualan!D2),"Ya ✓","Belum")', bold: true, align: 'center', highlightFormula: true, formatTags: ['Bold', 'All Borders', 'Align Center'] },
+
+            { row: 4, col: 0, displayValue: '16', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+            { row: 4, col: 1, displayValue: 'Omzet Cabang (Rekap!B2)', formatTags: ['All Borders'] },
+            { row: 4, col: 2, displayValue: 'SUMIFS', formatTags: ['All Borders'] },
+            { row: 4, col: 3, displayValue: 'Ya ✓', formula: '=IF(ISFORMULA(\'Stok & Rekap\'!B2),"Ya ✓","Belum")', bold: true, align: 'center', highlightFormula: true, formatTags: ['Bold', 'All Borders', 'Align Center'] },
+          ],
+        },
+      ],
+    },
     stepByStepTasks: [
       {
         stepNumber: 1,
@@ -287,27 +512,7 @@ Hormat saya,
         expectedOutput: 'Dasbor rapi 1 halaman dan 24/24 cek rumus di tab Uji terpenuhi.',
       },
     ],
-    copyableReferences: [
-      {
-        title: 'Rumus Pembersihan Teks & Duplikat (Tab Kontak)',
-        subtitle: 'Klik Salin lalu ganti A2 sesuai sel data kamu',
-        code: `=PROPER(TRIM(CLEAN(A2)))
-=IF(COUNTIF($B$2:$B$100, B2)>1, "Duplikat", "Unik")`,
-      },
-      {
-        title: 'Rumus Ambil Harga & Anti-Error (Tab Penjualan)',
-        subtitle: 'Ambil data referensi produk dan cegah error #N/A',
-        code: `=IFERROR(VLOOKUP(C2, Produk!$A$2:$D$50, 3, FALSE), 0)
-=IFERROR(XLOOKUP(C2, Produk!$A$2:$A$50, Produk!$C$2:$C$50, 0), 0)`,
-      },
-      {
-        title: 'Rumus Rekap Cabang & Cek Stok (Tab Stok & Rekap)',
-        subtitle: 'Hitung total omzet per cabang dan status pesan ulang stok',
-        code: `=SUMIFS(Penjualan!$G$2:$G$200, Penjualan!$B$2:$B$200, A2)
-=COUNTIFS(Penjualan!$B$2:$B$200, A2, Penjualan!$H$2:$H$200, "Selesai")
-=IF(D2<=E2, "Perlu Restock", "Aman")`,
-      },
-    ],
+    copyableReferences: [],
     mentorCheckpoints: [
       'Buka link Google Sheets siswa, langsung cek tab "Uji" apakah 24 indikator ISFORMULA bernilai "Ya ✓".',
       'Klik beberapa sel di tab Kontak, Penjualan, Stok, Rekap untuk memastikan berisi rumus (=TRIM, =VLOOKUP/=XLOOKUP, =SUMIFS), bukan angka ketikan.',
@@ -393,19 +598,53 @@ Hormat saya,
     ],
     copyableReferences: [
       {
-        title: 'Template Prompt RCTF (Siap Salin ke Gemini)',
+        title: 'Template Prompt RCTF (Baca & Sesuaikan ke Gemini)',
         subtitle: 'Ganti bagian dalam tanda kurung siku dengan angka dari Sheet Toko Karya milikmu',
+        copyable: true,
         code: `[Role] Bertindaklah sebagai Analis Bisnis ritel berpengalaman.
 [Context] Berikut data ringkasan penjualan Toko Karya kami: Cabang A omzet Rp [isi angka], Cabang B omzet Rp [isi angka], dan produk stok menipis: [isi nama barang].
 [Task] Analisis cabang paling produktif, jelaskan penyebab potensi kehilangan penjualan, dan beri 2 saran strategi stok bulan depan.
 [Format] Tampilkan dalam bentuk 3 poin temuan utama dan 1 draf Memo Keputusan singkat maksimum 200 kata.`,
       },
       {
-        title: 'Format Tabel Cek Fakta (Buat di Google Docs)',
+        title: 'Sample Tabel Cek Fakta (Buat di Google Docs)',
         subtitle: 'Sisipkan tabel 4 kolom untuk mengaudit apakah angka AI sesuai dengan Spreadsheet',
+        copyable: false,
         code: `No | Pernyataan / Angka dari AI       | Angka Asli Sheet | Status & Koreksi
 1  | Total omzet Cabang A Rp 45 jt    | Rp 42.500.000    | Perlu Koreksi (AI membulatkan salah)
 2  | Barang paling laku adalah Buku X | Buku X (120 pcs) | Cocok ✓`,
+      },
+      {
+        title: 'Sample Memo Keputusan Manajer 1 Halaman (Google Docs)',
+        subtitle: 'Tulis tepat di bawah Tabel Cek Fakta pada dokumen Google Docs yang sama',
+        copyable: false,
+        code: `MEMO KEPUTUSAN MANAJERIAL — EVALUASI TOKO KARYA
+Kepada  : Pimpinan Operasional Toko Karya
+Dari    : [Nama Siswa] (Accelerate Tier 3)
+Tanggal : 27 Desember 2026
+Perihal : Ringkasan Kinerja Cabang & Rencana Restock Bulan Depan
+
+1. TEMUAN UTAMA (Berdasarkan Data Google Sheets Terverifikasi)
+   • Cabang Bandung menyumbang omzet tertinggi Rp42.500.000 (42,5% dari total).
+   • Terdapat 3 produk unggulan dengan stok di bawah batas minimum.
+2. DUA REKOMENDASI AKSI NYATA
+   • Prioritaskan anggaran restock minggu pertama ke item fast-moving di Cabang Bandung.
+   • Terapkan promo bundling untuk item stok lambat di Cabang Bogor.
+3. RISIKO YANG DIWASPADAI
+   • Keterlambatan kirim pemasok >3 hari berisiko menurunkan omzet akhir pekan.`,
+      },
+      {
+        title: 'Sample Kerangka Isi 8 Slide Google Slides (Prinsip C-R-A-P)',
+        subtitle: 'Gunakan 1 ide utama per slide, ukuran huruf judul ≥ 28pt & isi ≥ 16pt',
+        copyable: false,
+        code: `Slide 1 (Judul)       : Evaluasi Penjualan & Strategi Stok Toko Karya (Nama & Kelas)
+Slide 2 (Masalah)     : Mengapa stok sering habis di cabang ramai & menumpuk di cabang lain?
+Slide 3 (Data Utama)  : Grafik Perbandingan Omzet per Cabang (Screenshot dari Dasbor Tier 2)
+Slide 4 (Audit AI)    : Ringkasan Cek Fakta AI vs Angka Asli Spreadsheet
+Slide 5 (Saran 1)     : Alokasi Ulang Budget Restock Berbasis Margin Tertinggi
+Slide 6 (Saran 2)     : Strategi Promo Barang Slow-Moving
+Slide 7 (Risiko)      : Mitigasi Keterlambatan Pemasok
+Slide 8 (Penutup)     : Ringkasan Dampak & Tanya Jawab (5 Menit Pitch)`,
       },
     ],
     mentorCheckpoints: [
@@ -459,6 +698,45 @@ Hormat saya,
     primaryUrlPlaceholder: 'https://docs.google.com/forms/d/... atau https://docs.google.com/spreadsheets/d/...',
     secondaryUrlLabel: 'Tautan Web Portofolio Vibe Coding (atau AI Studio / GitHub)',
     secondaryUrlPlaceholder: 'https://nama-web-kamu.vercel.app/... atau https://aistudio.google.com/...',
+    sampleWorkbook: {
+      fileName: 'Form_Responses_Otomasi_Tier4',
+      subtitle: 'Sample tampilan Google Sheets yang otomatis terisi dari Google Forms + trigger email Apps Script',
+      tabs: [
+        {
+          id: 't4-form-resp',
+          name: 'Form Responses 1',
+          colCount: 5,
+          rowCount: 4,
+          colWidths: { 0: 130, 1: 125, 2: 160, 3: 115, 4: 130 },
+          initialSelected: { row: 4, col: 3 },
+          visualSummaryNote:
+            'Setiap kali form dikirim, baris baru otomatis masuk ke kolom A–E dan memicu Apps Script membaca Kolom B (Nama), C (Email), dan D (Paket).',
+          cells: [
+            { row: 1, col: 0, displayValue: 'Timestamp', bold: true, headerFill: true, formatTags: ['Bold', 'Fill', 'All Borders'] },
+            { row: 1, col: 1, displayValue: 'Nama (Kolom B)', bold: true, headerFill: true, formatTags: ['Bold', 'Fill', 'All Borders'] },
+            { row: 1, col: 2, displayValue: 'Email (Kolom C)', bold: true, headerFill: true, formatTags: ['Bold', 'Fill', 'All Borders'] },
+            { row: 1, col: 3, displayValue: 'Paket (Kolom D)', bold: true, headerFill: true, formatTags: ['Bold', 'Fill', 'All Borders'] },
+            { row: 1, col: 4, displayValue: 'Status Email', bold: true, headerFill: true, align: 'center', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Center'] },
+
+            { row: 2, col: 0, displayValue: '27/12/2026 10:05', formatTags: ['Date', 'All Borders'] },
+            { row: 2, col: 1, displayValue: 'Nadia Putri', formatTags: ['All Borders'] },
+            { row: 2, col: 2, displayValue: 'nadia@example.com', formatTags: ['All Borders'] },
+            { row: 2, col: 3, displayValue: 'Reguler', formatTags: ['All Borders'] },
+            { row: 2, col: 4, displayValue: 'Terkirim Otomatis ✓', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+
+            { row: 3, col: 0, displayValue: '27/12/2026 10:12', formatTags: ['Date', 'All Borders'] },
+            { row: 3, col: 1, displayValue: 'Rizky Pratama', formatTags: ['All Borders'] },
+            { row: 3, col: 2, displayValue: 'rizky@example.com', formatTags: ['All Borders'] },
+            { row: 3, col: 3, displayValue: 'VIP', formatTags: ['All Borders'] },
+            { row: 3, col: 4, displayValue: 'Terkirim Otomatis ✓', align: 'center', formatTags: ['All Borders', 'Align Center'] },
+
+            { row: 4, col: 2, displayValue: 'Total Pendaftar VIP:', bold: true, headerFill: true, align: 'right', formatTags: ['Bold', 'Fill', 'All Borders', 'Align Right'] },
+            { row: 4, col: 3, displayValue: '1', formula: '=COUNTIF(D2:D3,"VIP")', bold: true, align: 'center', highlightFormula: true, formatTags: ['Bold', 'All Borders', 'Align Center'], note: 'Hitung otomatis jumlah pendaftar yang memilih paket VIP.' },
+            { row: 4, col: 4, displayValue: 'Total: 2', formula: '="Total: "&COUNTA(B2:B3)', align: 'center', highlightFormula: true, formatTags: ['All Borders', 'Align Center'] },
+          ],
+        },
+      ],
+    },
     stepByStepTasks: [
       {
         stepNumber: 1,
@@ -505,8 +783,20 @@ Hormat saya,
     ],
     copyableReferences: [
       {
+        title: 'Sample 5 Pertanyaan Google Form (Buat di forms.new)',
+        subtitle: 'Susun 5 isian berikut lalu klik Responses -> Link to Sheets',
+        copyable: false,
+        code: `Judul Form: Formulir Pendaftaran Workshop Digital & Order Layanan
+1. Nama Lengkap          (Short answer · Wajib diisi)
+2. Alamat Email Aktif    (Short answer · Aktifkan validasi Email)
+3. Nomor WhatsApp        (Short answer · Wajib diisi)
+4. Pilihan Paket         (Multiple choice: Reguler / VIP / Konsultasi)
+5. Catatan Kebutuhan     (Paragraph · Opsional)`,
+      },
+      {
         title: 'Contoh Skrip Otomasi Kirim Email Saat Form Masuk (Apps Script)',
         subtitle: 'Salin ke Extensions -> Apps Script di Google Sheets hasil Form, lalu pasang Trigger "On form submit"',
+        copyable: true,
         code: `function kirimKonfirmasiOtomatis(e) {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
   var lastRow = sheet.getLastRow();
@@ -521,6 +811,25 @@ Hormat saya,
     body: "Halo " + nama + ",\\n\\nData pendaftaran Anda untuk paket (" + paket + ") sudah kami terima otomatis.\\nTerima kasih!"
   });
 }`,
+      },
+      {
+        title: 'Sample Prompt Web Portofolio Vibe Coding (Siap Salin ke AI Studio / Gemini)',
+        subtitle: 'Gunakan prompt ini agar AI membuat web portofolio modern yang rapi di laptop & HP',
+        copyable: true,
+        code: `Buatkan 1 halaman Website Portofolio Pribadi modern (HTML/CSS/React responsif untuk HP & Desktop) untuk siswa SMA lulusan IDS Lab:
+- Header: Nama saya [Nama], subtitle "Digital Office, Data Analytics & Workspace Automation".
+- Bagian 1 (Tentang Saya): Ringkasan keahlian Google Docs, Google Sheets, AI Fact-Checking, dan Apps Script.
+- Bagian 2 (3 Proyek Unggulan): Kartu untuk Proyek Tier 1 (CV & Surat Resmi), Proyek Tier 2 (Dashboard Analisis Toko Karya), dan Proyek Tier 3 (Slide Pitch Bisnis).
+- Bagian 3 (Kontak & Form): Tombol link menuju Google Form pendaftaran saya & kontak email.`,
+      },
+      {
+        title: 'Checklist Urutan Demo Lisan 3 Menit ke Mentor',
+        subtitle: 'Latih urutan ini sebelum dipanggil presentasi akhir Tier 4',
+        copyable: false,
+        code: `Menit 0:00–0:45 -> Tunjukkan pengisian Google Form -> data langsung muncul di baris baru Google Sheets.
+Menit 0:45–1:45 -> Tunjukkan bukti email konfirmasi otomatis masuk inbox + jelaskan fungsi baris di Apps Script.
+Menit 1:45–2:45 -> Buka Web Portofolio di desktop/HP dan tunjukkan tautan karya Tier 1–3.
+Menit 2:45–3:00 -> Tunjukkan skor mengetik ≥ 35 WPM & jawab pertanyaan Mentor.`,
       },
     ],
     mentorCheckpoints: [

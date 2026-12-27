@@ -46,6 +46,7 @@ import {
   validateAccelerateEvidenceUrl,
 } from '../utils/accelerateLogic';
 import { compressTaskCapture } from '../utils/imageUtils';
+import { GoogleSheetsSampleViewer } from './GoogleSheetsSampleViewer';
 import { TypingWarmupSection } from './TypingWarmupSection';
 
 export type PersistAccelerateTierResult =
@@ -739,59 +740,91 @@ export const AccelerateWorkspaceView: React.FC<AccelerateWorkspaceViewProps> = (
               </div>
             </div>
 
-            {/* Copyable Examples / Formulas / Templates */}
+            {/* 100%-Authentic Interactive Google Sheets Sample (Click cells -> View fx -> Imitate manually) */}
+            {tierMeta.sampleWorkbook && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-[#1E293B] dark:text-white flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-[#0F9D58]" />
+                    <span>
+                      Simulasi Sample Google Sheets Identik — Tier {selectedTier}
+                    </span>
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-neutral-400">
+                    {tierMeta.sampleWorkbook.subtitle}
+                  </span>
+                </div>
+                <GoogleSheetsSampleViewer workbook={tierMeta.sampleWorkbook} />
+              </div>
+            )}
+
+            {/* Examples / Templates / Prompts (Read & Imitate; Copy only for scripts/prompts) */}
             {tierMeta.copyableReferences.length > 0 && (
               <div className="space-y-2.5">
                 <div className="text-xs font-bold text-[#1E293B] dark:text-white flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-[#E5B94C]" />
-                  <span>Contoh Template &amp; Rumus Siap Salin (Tier {selectedTier})</span>
+                  <span>Contoh Template &amp; Panduan Kerja (Tier {selectedTier})</span>
                 </div>
                 <div className="grid grid-cols-1 gap-2.5">
-                  {tierMeta.copyableReferences.map((refItem, refIdx) => (
-                    <div
-                      key={`t${selectedTier}-ref-${refIdx}`}
-                      className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-[#131314] p-3.5 space-y-2"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <div className="text-xs font-bold text-[#1E293B] dark:text-white">
-                            {refItem.title}
+                  {tierMeta.copyableReferences.map((refItem, refIdx) => {
+                    const allowCopy = refItem.copyable === true;
+                    return (
+                      <div
+                        key={`t${selectedTier}-ref-${refIdx}`}
+                        className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-[#131314] p-3.5 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-xs font-bold text-[#1E293B] dark:text-white">
+                              {refItem.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-neutral-400">
+                              {refItem.subtitle}
+                            </div>
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-neutral-400">
-                            {refItem.subtitle}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              await navigator.clipboard.writeText(refItem.code);
-                              setCopiedRefIdx(refIdx);
-                              window.setTimeout(() => setCopiedRefIdx(null), 2000);
-                            } catch {
-                              // Ignore clipboard errors
-                            }
-                          }}
-                          className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1A1E26] text-[11px] font-semibold text-slate-700 dark:text-neutral-200 inline-flex items-center gap-1 cursor-pointer hover:border-[#C81E1E] dark:hover:border-[#E5B94C]"
-                        >
-                          {copiedRefIdx === refIdx ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-600" />
-                              <span className="text-emerald-600">Tersalin</span>
-                            </>
+                          {allowCopy ? (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(refItem.code);
+                                  setCopiedRefIdx(refIdx);
+                                  window.setTimeout(() => setCopiedRefIdx(null), 2000);
+                                } catch {
+                                  // Ignore clipboard errors
+                                }
+                              }}
+                              className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1A1E26] text-[11px] font-semibold text-slate-700 dark:text-neutral-200 inline-flex items-center gap-1 cursor-pointer hover:border-[#C81E1E] dark:hover:border-[#E5B94C]"
+                            >
+                              {copiedRefIdx === refIdx ? (
+                                <>
+                                  <Check className="w-3 h-3 text-emerald-600" />
+                                  <span className="text-emerald-600">Tersalin</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  <span>Salin</span>
+                                </>
+                              )}
+                            </button>
                           ) : (
-                            <>
-                              <Copy className="w-3 h-3" />
-                              <span>Salin</span>
-                            </>
+                            <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-[#E5B94C]/30 text-[10px] font-semibold text-[#92400E] dark:text-[#FCD34D]">
+                              Baca &amp; Tiru Sendiri
+                            </span>
                           )}
-                        </button>
+                        </div>
+                        <pre
+                          onCopy={allowCopy ? undefined : (e) => e.preventDefault()}
+                          className={`p-2.5 rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200/80 dark:border-white/10 text-[11px] font-mono text-slate-700 dark:text-neutral-200 overflow-x-auto whitespace-pre-wrap leading-relaxed ${
+                            allowCopy ? '' : 'select-none'
+                          }`}
+                        >
+                          {refItem.code}
+                        </pre>
                       </div>
-                      <pre className="p-2.5 rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200/80 dark:border-white/10 text-[11px] font-mono text-slate-700 dark:text-neutral-200 overflow-x-auto whitespace-pre-wrap leading-relaxed">
-                        {refItem.code}
-                      </pre>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}

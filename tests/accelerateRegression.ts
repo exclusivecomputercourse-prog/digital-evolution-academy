@@ -784,7 +784,13 @@ function testScenarioDTrackIsolationAndRendering() {
   assert.ok(accelWorkHtml.includes('Toko Karya'));
   assert.ok(accelWorkHtml.includes('Ujian Kompetensi Berjenjang'));
   assert.ok(accelWorkHtml.includes('Panduan Langkah Praktik'));
-  assert.ok(accelWorkHtml.includes('Contoh Template &amp; Rumus Siap Salin'));
+  assert.ok(accelWorkHtml.includes('Simulasi Sample Google Sheets Identik'));
+  assert.ok(accelWorkHtml.includes('Kontak'));
+  assert.ok(accelWorkHtml.includes('Penjualan'));
+  assert.ok(accelWorkHtml.includes('Stok &amp; Rekap'));
+  assert.ok(accelWorkHtml.includes('Pivot &amp; Dasbor'));
+  // Tier 2 formulas must NOT expose a Copy/Salin button; students read `fx` & type manually
+  assert.equal(accelWorkHtml.includes('>Salin<'), false);
 
   for (const tierDef of ACCELERATE_TIERS) {
     assert.ok(
@@ -792,8 +798,8 @@ function testScenarioDTrackIsolationAndRendering() {
       `Tier ${tierDef.tier} must include at least 3 step-by-step tasks`
     );
     assert.ok(
-      tierDef.copyableReferences.length >= 1,
-      `Tier ${tierDef.tier} must include copyable examples/templates`
+      tierDef.copyableReferences.length >= 1 || Boolean(tierDef.sampleWorkbook),
+      `Tier ${tierDef.tier} must include copyable examples or an interactive Sheets sample`
     );
     assert.ok(
       tierDef.mentorCheckpoints.length >= 3,
