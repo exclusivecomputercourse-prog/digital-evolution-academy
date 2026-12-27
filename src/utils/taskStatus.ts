@@ -172,18 +172,46 @@ export function applySessionRolloverPendingCheck(
 }
 
 /**
- * Records a unique local date ('YYYY-MM-DD') into `attendanceDates` whenever a student logs in.
+ * Returns true when running on a mobile phone (narrow viewport < 640px,
+ * phone user-agent, or the mobile Public Portal `/public`).
+ * Logins or activity from HP/phones must NOT be counted toward lab attendance.
  */
-export function recordStudentLoginAttendance(
-  student: StudentRecord,
-  todayKey: string = getLocalDateKey()
-): StudentRecord {
-  const existing = new Set<string>(student.attendanceDates ?? []);
-  if (existing.size === 0) {
-    const startKey = student.createdAt?.slice(0, 10);
-    if (startKey) existing.add(startKey);
-    if (student.lastSessionDate) existing.add(student.lastSessionDate);
+export function isPhoneDeviceForAttendance(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return false;
   }
+  const path = window.location.pathname.toLowerCase();
+  if (path === '/public' || path.startsWith('/public/')) {
+    return true;
+  }
+  if (
+    /Android.*Mobile|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+      navigator.userAgent
+    )
+  ) {
+    return true;
+  }
+  return window.innerWidth > 0 && window.innerWidth < 640;
+}
+
+/**
+ * Records a unique local date ('YYYY-MM-DD') into `attendanceDates` strictly when
+ * a student actually works on a lab task (and NEVER from HP/mobile phone devices).
+ */
+export function recordStudentTaskAttendance(
+  student: StudentRecord,
+  todayKey: string = getLocalDateKey(),
+  options?: { isPhoneDevice?: boolean }
+): StudentRecord {
+  const onPhone = options?.isPhoneDevice ?? isPhoneDeviceForAttendance();
+  if (onPhone) {
+    return student;
+  }
+  const existing = new Set<string>(
+    (student.attendanceDates ?? []).filter(
+      (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
+    )
+  );
   existing.add(todayKey);
 
   return {
@@ -194,8 +222,20 @@ export function recordStudentLoginAttendance(
 }
 
 /**
- * Computes student attendance percentage strictly from recorded login dates
+ * Legacy login hook kept as a no-op for attendance: plain login without task work
+ * must NOT add dates to `attendanceDates`.
+ */
+export function recordStudentLoginAttendance(
+  student: StudentRecord,
+  _todayKey: string = getLocalDateKey()
+): StudentRecord {
+  return student;
+}
+
+/**
+ * Computes student attendance percentage strictly from recorded task-work dates
  * relative to weekly scheduled sessions (1 session/week since registration).
+ * New or inactive students with zero recorded sessions return 0 (never inflated to 100%).
  */
 export function computeStudentAttendance(
   student: StudentRecord | null | undefined,
@@ -209,14 +249,13 @@ export function computeStudentAttendance(
     return { attendedSessions: 0, expectedSessions: 0, percentage: 0 };
   }
 
-  const dates = new Set<string>(student.attendanceDates ?? []);
-  if (dates.size === 0) {
-    const createdKey = student.createdAt?.slice(0, 10);
-    if (createdKey) dates.add(createdKey);
-    if (student.lastSessionDate) dates.add(student.lastSessionDate);
-  }
+  const dates = new Set<string>(
+    (student.attendanceDates ?? []).filter(
+      (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
+    )
+  );
 
-  const attendedSessions = Math.max(1, dates.size);
+  const attendedSessions = dates.size;
   const startKey = student.createdAt?.slice(0, 10) ?? getLocalDateKey(now);
   const startDate = new Date(`${startKey}T00:00:00`);
   const todayMidnight = new Date(`${getLocalDateKey(now)}T00:00:00`);
@@ -229,6 +268,14 @@ export function computeStudentAttendance(
       );
 
   const expectedSessions = Math.floor(diffDays / 7) + 1;
+  if (attendedSessions === 0) {
+    return {
+      attendedSessions: 0,
+      expectedSessions,
+      percentage: 0,
+    };
+  }
+
   const percentage = Math.min(
     100,
     Math.round((attendedSessions / Math.max(1, expectedSessions)) * 100)

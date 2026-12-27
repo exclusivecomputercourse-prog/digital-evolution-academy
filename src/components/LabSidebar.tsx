@@ -10,7 +10,9 @@ import {
   CreditCard,
   Database,
   Eye,
+  FileSpreadsheet,
   Gamepad2,
+  Keyboard,
   Languages,
   LayoutDashboard,
   LogOut,
@@ -18,6 +20,8 @@ import {
   MessageCircle,
   MessageSquare,
   MonitorPlay,
+  PanelLeftClose,
+  PanelLeftOpen,
   ScrollText,
   Trophy,
   UserPlus,
@@ -66,7 +70,34 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
   onToggleTheme,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [desktopHidden, setDesktopHidden] = useState<boolean>(() => {
+    try {
+      return (
+        typeof window !== 'undefined' &&
+        window.localStorage.getItem('ids_lab_sidebar_hidden_v1') === '1'
+      );
+    } catch {
+      return false;
+    }
+  });
   const [now, setNow] = useState<Date>(() => new Date());
+
+  const toggleDesktopHidden = () => {
+    setDesktopHidden((prev) => {
+      const next = !prev;
+      try {
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(
+            'ids_lab_sidebar_hidden_v1',
+            next ? '1' : '0'
+          );
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
   const isOwner = user.role === 'mentor';
   const isAccelerateStudent = !isOwner && learningTrack === 'accelerate';
   const isAccelerateVipStudent = !isOwner && learningTrack === 'accelerate-vip';
@@ -129,6 +160,7 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
               : undefined,
         },
         { id: 'rank-level', label: 'Rank Level', icon: Trophy },
+        { id: 'modul-vip', label: 'Modul VIP', icon: FileSpreadsheet },
         { id: 'subscription', label: 'Subscription', icon: CreditCard },
         { id: 'cash-journal', label: 'Cash In Journal', icon: Wallet },
         { id: 'wa-center', label: 'WA Center', icon: MessageCircle },
@@ -150,6 +182,7 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
       : isAccelerateStudent
         ? [
             { id: 'student-dashboard', label: 'Dashboard', icon: LayoutDashboard },
+            { id: 'typing', label: 'Mengetik 10 Menit', icon: Keyboard },
             { id: 'practice', label: 'Tiered Tests (1–4)', icon: MonitorPlay },
             { id: 'english', label: 'English Interview Lab', icon: Languages },
             { id: 'library', label: 'SMA Textbooks', icon: BookOpen },
@@ -200,8 +233,17 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
             </div>
           </div>
         </div>
-        <div className="hidden md:block">
+        <div className="hidden md:flex items-center gap-1 shrink-0">
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+          <button
+            type="button"
+            onClick={toggleDesktopHidden}
+            title="Sembunyikan menu"
+            aria-label="Sembunyikan menu"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <PanelLeftClose className="w-4 h-4" />
+          </button>
         </div>
       </div>
 
@@ -338,10 +380,25 @@ export const LabSidebar: React.FC<LabSidebarProps> = ({
 
   return (
     <>
-      {/* Desktop & Tablet 11" Sticky Sidebar */}
-      <aside className="hidden md:flex md:flex-col w-52 lg:w-56 xl:w-64 shrink-0 h-screen sticky top-0 z-30 border-r border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#0D1119]/95 backdrop-blur-md">
-        {sidebarBody}
-      </aside>
+      {/* Desktop & Tablet 11" Sticky Sidebar (Collapsible) */}
+      {desktopHidden ? (
+        <aside className="hidden md:flex md:flex-col items-center w-12 shrink-0 h-screen sticky top-0 z-30 py-3 gap-2 border-r border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#0D1119]/95 backdrop-blur-md">
+          <button
+            type="button"
+            onClick={toggleDesktopHidden}
+            title="Tampilkan menu"
+            aria-label="Tampilkan menu"
+            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer shadow-xs"
+          >
+            <PanelLeftOpen className="w-4 h-4" />
+          </button>
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        </aside>
+      ) : (
+        <aside className="hidden md:flex md:flex-col w-52 lg:w-56 xl:w-64 shrink-0 h-screen sticky top-0 z-30 border-r border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#0D1119]/95 backdrop-blur-md">
+          {sidebarBody}
+        </aside>
+      )}
 
       {/* Compact Fallback Header + Drawer (<768px) */}
       <header className="md:hidden sticky top-0 z-40 w-full border-b border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#0D1119]/95 backdrop-blur-md">

@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   ExternalLink,
   Hand,
+  Keyboard,
   Languages,
   Lock,
   Sparkles,
@@ -30,6 +31,7 @@ import {
   PASSING_SCORE_THRESHOLD,
   formatBatchLabel,
 } from '../data/mockData';
+import { TypingProgressPanel } from './TypingProgressPanel';
 import { AccelerateTierNumber, AuthUser, LabMenu, StudentRecord } from '../types/lms';
 
 interface AccelerateDashboardViewProps {
@@ -138,16 +140,27 @@ export const AccelerateDashboardView: React.FC<AccelerateDashboardViewProps> = (
           </p>
         </div>
 
-        {currentStudent && onRequestMentorHelp && (
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={handleQuickMentorHelp}
-            className="h-9 px-3.5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-colors cursor-pointer shrink-0"
+            onClick={() => onOpenMenu('typing')}
+            className="h-9 px-3.5 rounded-xl bg-amber-500/15 dark:bg-[#E5B94C]/15 border border-amber-500/35 dark:border-[#E5B94C]/40 hover:bg-amber-500/25 dark:hover:bg-[#E5B94C]/25 text-[#92400E] dark:text-[#E5B94C] text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer"
           >
-            <Hand className="w-3.5 h-3.5" />
-            <span>{helpSentNotice ? 'Help Request Sent ✓' : 'Ask Mentor'}</span>
+            <Keyboard className="w-3.5 h-3.5" />
+            <span>Mengetik 10 Menit</span>
           </button>
-        )}
+
+          {currentStudent && onRequestMentorHelp && (
+            <button
+              type="button"
+              onClick={handleQuickMentorHelp}
+              className="h-9 px-3.5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-colors cursor-pointer shrink-0"
+            >
+              <Hand className="w-3.5 h-3.5" />
+              <span>{helpSentNotice ? 'Help Request Sent ✓' : 'Ask Mentor'}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Hero Profile Card + 4 Competency Certificates */}
@@ -445,6 +458,14 @@ export const AccelerateDashboardView: React.FC<AccelerateDashboardViewProps> = (
           })}
         </div>
       </section>
+
+      {/* Progres Latihan Mengetik */}
+      <TypingProgressPanel
+        student={currentStudent}
+        targetWpmOverride={activeTierMeta.targetWpm}
+        actionLabel="Buka Mengetik 10 Menit"
+        onAction={() => onOpenMenu('typing')}
+      />
 
       {/* Secondary Career Support: English Interview Lab + SMA Textbooks + Schedule */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

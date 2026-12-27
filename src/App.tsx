@@ -30,6 +30,11 @@ const AccelerateDashboardView = lazy(() =>
     default: m.AccelerateDashboardView,
   }))
 );
+const AccelerateTypingView = lazy(() =>
+  import('./components/AccelerateTypingView').then((m) => ({
+    default: m.AccelerateTypingView,
+  }))
+);
 const AccelerateWorkspaceView = lazy(() =>
   import('./components/AccelerateWorkspaceView').then((m) => ({
     default: m.AccelerateWorkspaceView,
@@ -92,6 +97,11 @@ const OwnerOverviewView = lazy(() =>
 const OwnerRankLevelView = lazy(() =>
   import('./components/OwnerRankLevelView').then((m) => ({
     default: m.OwnerRankLevelView,
+  }))
+);
+const OwnerModulVipView = lazy(() =>
+  import('./components/OwnerModulVipView').then((m) => ({
+    default: m.OwnerModulVipView,
   }))
 );
 const OwnerSeatPlannerView = lazy(() =>
@@ -160,12 +170,14 @@ import {
   getLatestMaxStudentCodeFromCloud,
   RegistrationMode,
   saveLabAttentionInCloud,
+  saveModulVipChecklistInCloud,
   saveRegistrationModeInCloud,
   saveVipScreenTimeSettingsInCloud,
   subscribeApplicantsFromCloud,
   subscribeCashEntriesFromCloud,
   subscribeChatMessagesFromCloud,
   subscribeLabAttentionFromCloud,
+  subscribeModulVipChecklistFromCloud,
   subscribeRegistrationModeFromCloud,
   subscribeStudentsFromCloud,
   subscribeVipScreenTimeSettingsFromCloud,
@@ -203,6 +215,7 @@ import {
   LabMenu,
   LearningTrack,
   LevelQuizResult,
+  ModulVipChecklistState,
   NewStudentInput,
   PublicSectionKey,
   StudentProjectEvidence,
@@ -218,9 +231,10 @@ import {
   applySessionRolloverPendingCheck,
   getLocalDateKey,
   getStudentLevelTaskSummary,
+  isPhoneDeviceForAttendance,
   markUnpassedTasksAsPending,
   normalizeTaskStatus,
-  recordStudentLoginAttendance,
+  recordStudentTaskAttendance,
 } from './utils/taskStatus';
 import {
   addDaysIso,
@@ -251,6 +265,7 @@ const WHITELIST_LOCK_STORAGE_KEY = 'dea_whitelist_only_v1';
 const CHAT_MESSAGES_STORAGE_KEY = 'dea_chat_messages_v1';
 const CASH_ENTRIES_STORAGE_KEY = 'dea_cash_entries_v1';
 const VIP_SCREENTIME_STORAGE_KEY = 'dea_vip_screentime_v1';
+const MODUL_VIP_CHECKLIST_STORAGE_KEY = 'dea_modul_vip_checklist_v1';
 const SESSION_USER_KEY = 'dea_active_session_v1';
 const CLOUD_MIGRATED_APPLICANTS_KEY = 'dea_cloud_migrated_applicants_v1';
 const CLOUD_MIGRATED_STUDENTS_KEY = 'dea_cloud_migrated_students_v1';
@@ -498,6 +513,35 @@ export default function App() {
       }
       return DEFAULT_VIP_SCREEN_TIME_SETTINGS;
     });
+  const [modulVipChecklist, setModulVipChecklist] =
+    useState<ModulVipChecklistState>(() => {
+      try {
+        const raw = window.localStorage.getItem(MODUL_VIP_CHECKLIST_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<ModulVipChecklistState>;
+          return {
+            checkedItems:
+              parsed.checkedItems && typeof parsed.checkedItems === 'object'
+                ? parsed.checkedItems
+                : {},
+            notes:
+              parsed.notes && typeof parsed.notes === 'object'
+                ? parsed.notes
+                : {},
+            updatedAt:
+              typeof parsed.updatedAt === 'string'
+                ? parsed.updatedAt
+                : new Date().toISOString(),
+            updatedBy:
+              typeof parsed.updatedBy === 'string' ? parsed.updatedBy : undefined,
+          };
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      return { checkedItems: {}, notes: {}, updatedAt: '' };
+    });
+  const modulVipSaveTimerRef = useRef<number | null>(null);
 
   const studentsRef = useRef<StudentRecord[]>(students);
   studentsRef.current = students;
@@ -530,6 +574,13 @@ export default function App() {
   >(undefined);
   const [accelerateVipSelectedModule, setAccelerateVipSelectedModule] =
     useState<AccelerateVipModuleNumber | undefined>(undefined);
+  const [accelerateTypingOpenCount, setAccelerateTypingOpenCount] = useState(0);
+
+  useEffect(() => {
+    if (activeLabMenu === 'typing') {
+      setAccelerateTypingOpenCount((prev) => prev + 1);
+    }
+  }, [activeLabMenu]);
 
   const navigateAppRoute = (nextMode: AppRouteMode) => {
     const targetPath = nextMode === 'public-portal' ? '/public' : '/';
@@ -789,6 +840,20 @@ export default function App() {
       });
     });
 
+    const unsubModulVipChecklist = subscribeModulVipChecklistFromCloud(
+      (cloudChecklist) => {
+        setModulVipChecklist(cloudChecklist);
+        try {
+          window.localStorage.setItem(
+            MODUL_VIP_CHECKLIST_STORAGE_KEY,
+            JSON.stringify(cloudChecklist)
+          );
+        } catch {
+          // Ignore storage quota issues
+        }
+      }
+    );
+
     return () => {
       unsubApplicants();
       unsubStudents();
@@ -797,6 +862,7 @@ export default function App() {
       unsubAttention();
       unsubVipScreenTime();
       unsubCashEntries();
+      unsubModulVipChecklist();
     };
   }, []);
 
@@ -942,6 +1008,70 @@ export default function App() {
       setCloudSyncWarning(
         'Pengaturan Screen Time VIP disimpan lokal; gagal menyinkronkan ke Cloud Firestore.'
       );
+    });
+  };
+
+  const persistModulVipChecklist = (
+    nextState: ModulVipChecklistState,
+    debounceCloud = false
+  ) => {
+    try {
+      window.localStorage.setItem(
+        MODUL_VIP_CHECKLIST_STORAGE_KEY,
+        JSON.stringify(nextState)
+      );
+    } catch {
+      // Ignore storage quota issues
+    }
+    if (modulVipSaveTimerRef.current !== null) {
+      window.clearTimeout(modulVipSaveTimerRef.current);
+      modulVipSaveTimerRef.current = null;
+    }
+    if (debounceCloud) {
+      modulVipSaveTimerRef.current = window.setTimeout(() => {
+        modulVipSaveTimerRef.current = null;
+        void saveModulVipChecklistInCloud(nextState).catch(() => undefined);
+      }, 450);
+    } else {
+      void saveModulVipChecklistInCloud(nextState).catch(() => undefined);
+    }
+  };
+
+  const handleToggleModulVipChecklistItem = (itemNo: string) => {
+    setModulVipChecklist((prev) => {
+      const nextChecked = { ...prev.checkedItems };
+      if (nextChecked[itemNo]) {
+        delete nextChecked[itemNo];
+      } else {
+        nextChecked[itemNo] = true;
+      }
+      const nextState: ModulVipChecklistState = {
+        ...prev,
+        checkedItems: nextChecked,
+        updatedAt: new Date().toISOString(),
+        updatedBy: userRef.current?.name ?? 'Owner',
+      };
+      persistModulVipChecklist(nextState, false);
+      return nextState;
+    });
+  };
+
+  const handleUpdateModulVipNote = (itemNo: string, note: string) => {
+    setModulVipChecklist((prev) => {
+      const nextNotes = { ...prev.notes };
+      if (note.length === 0) {
+        delete nextNotes[itemNo];
+      } else {
+        nextNotes[itemNo] = note;
+      }
+      const nextState: ModulVipChecklistState = {
+        ...prev,
+        notes: nextNotes,
+        updatedAt: new Date().toISOString(),
+        updatedBy: userRef.current?.name ?? 'Owner',
+      };
+      persistModulVipChecklist(nextState, true);
+      return nextState;
     });
   };
 
@@ -1129,13 +1259,10 @@ export default function App() {
           )
         : undefined;
 
-    if (matched) {
+    if (matched && !isPhoneDeviceForAttendance()) {
       const todayKey = getLocalDateKey();
       updateStudentAndSync(matched.id, (s) =>
-        recordStudentLoginAttendance(
-          applySessionRolloverPendingCheck(s, todayKey),
-          todayKey
-        )
+        applySessionRolloverPendingCheck(s, todayKey)
       );
     }
 
@@ -1150,6 +1277,9 @@ export default function App() {
         : authenticatedUser
     );
     setActivePage('lab');
+    setLoginRoleIntent('student');
+    setLoginPortalIntent(undefined);
+    setPreselectedLoginStudent(null);
     const resolvedTarget = pendingLabMenuAfterLogin;
     setPendingLabMenuAfterLogin(null);
     setActiveLabMenu(
@@ -1173,6 +1303,11 @@ export default function App() {
     } catch {
       // Ignore storage errors
     }
+    previewStudentRef.current = null;
+    setPreviewStudent(null);
+    setLoginRoleIntent('student');
+    setLoginPortalIntent(undefined);
+    setPreselectedLoginStudent(null);
     setUser(null);
   };
 
@@ -1357,8 +1492,8 @@ export default function App() {
       score: 0,
       levelScores,
       mentorNote: `Siswa baru terdaftar pada Level ${input.initialLevel} (${startMeta.title}). Siap memulai sesi praktik mingguan.`,
-      lastSessionDate: getLocalDateKey(),
-      attendanceDates: [getLocalDateKey()],
+      lastSessionDate: '',
+      attendanceDates: [],
       createdAt: createdAtIso,
     };
 
@@ -1953,7 +2088,7 @@ export default function App() {
           ...current.tiers,
           [persistedSubmission.tier]: persistedSubmission,
         };
-        return {
+        return recordStudentTaskAttendance({
           ...s,
           liveActivity: submitForReview
             ? {
@@ -1975,7 +2110,7 @@ export default function App() {
             updatedAt: nowIso,
             tiers: nextTiers,
           },
-        };
+        });
       },
       { commitAfterCloud: true }
     );
@@ -2034,7 +2169,7 @@ export default function App() {
           ...current.modules,
           [persistedSubmission.moduleNumber]: persistedSubmission,
         };
-        return {
+        return recordStudentTaskAttendance({
           ...s,
           liveActivity: submitForReview
             ? {
@@ -2056,7 +2191,7 @@ export default function App() {
             updatedAt: nowIso,
             modules: nextModules,
           },
-        };
+        });
       },
       { commitAfterCloud: true }
     );
@@ -2227,13 +2362,34 @@ export default function App() {
     studentId: string,
     result: TypingSessionResult
   ) => {
-    updateStudentAndSync(studentId, (student) => ({
-      ...student,
-      bestTypingWpm: Math.max(student.bestTypingWpm ?? 0, result.wpm),
-      bestTypingScore: Math.max(student.bestTypingScore ?? 0, result.score),
-      lastTypingSession: result,
-      typingHistoryCount: (student.typingHistoryCount ?? 0) + 1,
-    }));
+    updateStudentAndSync(studentId, (student) => {
+      const track = resolveStudentLearningTrack(student);
+      const sessionLabel =
+        track === 'accelerate'
+          ? `Accelerate Tier ${normalizeAccelerateProgress(student).activeTier}`
+          : track === 'accelerate-vip'
+            ? `VIP Modul ${normalizeVipProgress(student).activeModule}`
+            : `Level ${student.level}`;
+      const nextHistory = [
+        {
+          wpm: result.wpm,
+          score: result.score,
+          accuracy: result.accuracy,
+          predicate: result.predicate,
+          completedAt: result.completedAt,
+          label: sessionLabel,
+        },
+        ...(student.typingHistory ?? []),
+      ].slice(0, 20);
+      return recordStudentTaskAttendance({
+        ...student,
+        bestTypingWpm: Math.max(student.bestTypingWpm ?? 0, result.wpm),
+        bestTypingScore: Math.max(student.bestTypingScore ?? 0, result.score),
+        lastTypingSession: result,
+        typingHistoryCount: (student.typingHistoryCount ?? 0) + 1,
+        typingHistory: nextHistory,
+      });
+    });
     setTrackedStudentId(studentId);
   };
 
@@ -2244,16 +2400,15 @@ export default function App() {
       const nextKeys = existing.includes(taskKey)
         ? existing
         : [...existing, taskKey];
-      return {
+      return recordStudentTaskAttendance({
         ...student,
         typingCompletedKeys: nextKeys,
-        lastSessionDate: getLocalDateKey(),
         liveActivity: {
           kind: 'idle',
           label: `Latihan Ketik Selesai (${taskKey}) ✓`,
           updatedAt: now,
         },
-      };
+      });
     });
   };
 
@@ -2284,7 +2439,7 @@ export default function App() {
           )
         : student.score;
 
-      return {
+      return recordStudentTaskAttendance({
         ...student,
         score: nextScore,
         levelScores: shouldApplyScore
@@ -2301,7 +2456,7 @@ export default function App() {
           label: `Kuis Level ${result.level} Selesai (${result.score}%)`,
           updatedAt: result.completedAt,
         },
-      };
+      });
     });
     setTrackedStudentId(studentId);
   };
@@ -2336,9 +2491,8 @@ export default function App() {
         curStatus === 'pending_minggu_lalu'
           ? curStatus
           : 'sedang_dikerjakan';
-      return {
+      return recordStudentTaskAttendance({
         ...student,
-        lastSessionDate: getLocalDateKey(),
         liveActivity: {
           kind: 'working',
           level: params.level,
@@ -2360,7 +2514,7 @@ export default function App() {
             workUrl: existing?.workUrl,
           },
         },
-      };
+      });
     });
   };
 
@@ -2453,9 +2607,8 @@ export default function App() {
         const nextScore = shouldApplyScore
           ? Math.min(100, Math.max(student.score, autoTaskScore + quizBonus))
           : student.score;
-        return {
+        return recordStudentTaskAttendance({
           ...student,
-          lastSessionDate: getLocalDateKey(),
           score: nextScore,
           levelScores: shouldApplyScore
             ? { ...student.levelScores, [params.level]: nextScore }
@@ -2471,7 +2624,7 @@ export default function App() {
             updatedAt: now,
           },
           taskSubmissions: updatedSubmissions,
-        };
+        });
       },
       { commitAfterCloud: Boolean(params.awaitCloudCommit) }
     );
@@ -3221,6 +3374,14 @@ export default function App() {
                   <OwnerRankLevelView students={students} />
                 )}
 
+                {activeLabMenu === 'modul-vip' && (
+                  <OwnerModulVipView
+                    checklistState={modulVipChecklist}
+                    onToggleItem={handleToggleModulVipChecklistItem}
+                    onUpdateNote={handleUpdateModulVipNote}
+                  />
+                )}
+
                 {activeLabMenu === 'seat-planner' && (
                   <OwnerSeatPlannerView
                     students={students}
@@ -3407,6 +3568,18 @@ export default function App() {
                     )}
                   </>
                 )}
+
+              {activeLabMenu === 'typing' && isAccelerateStudent && (
+                <AccelerateTypingView
+                  user={user}
+                  currentStudent={currentLabStudent}
+                  sessionOpenCount={accelerateTypingOpenCount}
+                  onTypingStart={handleTypingStart}
+                  onSaveTypingScore={handleSaveTypingScore}
+                  onCompleteTypingGate={handleCompleteTypingTaskKey}
+                  onProceedToModules={() => setActiveLabMenu('practice')}
+                />
+              )}
 
               {activeLabMenu === 'games' && (
                 <LogicGameView

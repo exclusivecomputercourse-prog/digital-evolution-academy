@@ -20,7 +20,9 @@ export type LabMenu =
   | 'cash-journal'
   | 'wa-center'
   | 'rank-level'
+  | 'modul-vip'
   | 'seat-planner'
+  | 'typing'
   | 'practice'
   | 'games'
   | 'library'
@@ -47,6 +49,13 @@ export interface AuthUser {
   studentRecordId?: string;
   canUseMentorTools?: boolean;
   isPreviewMode?: boolean;
+}
+
+export interface ModulVipChecklistState {
+  checkedItems: Record<string, boolean>;
+  notes: Record<string, string>;
+  updatedAt: string;
+  updatedBy?: string;
 }
 
 export type TaskSubmissionType = 'text' | 'url' | 'both';
@@ -420,6 +429,15 @@ export interface TypingSessionResult {
   completedAt: string;
 }
 
+export interface TypingHistoryEntry {
+  wpm: number;
+  score: number;
+  accuracy: number;
+  predicate: TypingPredicate;
+  completedAt: string;
+  label?: string;
+}
+
 export interface QuizQuestion {
   id: string;
   relatedTask: string;
@@ -684,6 +702,7 @@ export interface StudentRecord {
   lastTypingSession?: TypingSessionResult;
   typingHistoryCount?: number;
   typingCompletedKeys?: string[];
+  typingHistory?: TypingHistoryEntry[];
   liveActivity?: StudentLiveActivity;
   helpRequest?: StudentHelpRequest;
   taskSubmissions?: Record<string, StudentTaskSubmission>;

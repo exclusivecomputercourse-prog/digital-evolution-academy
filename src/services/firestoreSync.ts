@@ -14,6 +14,7 @@ import {
   CashJournalEntry,
   ChatRoomMessage,
   LabAttentionState,
+  ModulVipChecklistState,
   ProjectEvidenceSlot,
   StudentRecord,
   StudentTaskSubmission,
@@ -43,6 +44,7 @@ const SETTINGS_COL = 'settings';
 const REGISTRATION_DOC_ID = 'registration';
 const ATTENTION_DOC_ID = 'attention';
 const VIP_SCREENTIME_DOC_ID = 'vipScreenTime';
+const MODUL_VIP_CHECKLIST_DOC_ID = 'modulVipChecklist';
 export const MAX_CLOUD_STUDENT_JSON_BYTES = 850_000;
 const MAX_PHOTO_DATA_URL_LENGTH = 380_000;
 const utf8Encoder = new TextEncoder();
@@ -738,6 +740,34 @@ export async function saveVipScreenTimeSettingsInCloud(
   await setDoc(doc(db, SETTINGS_COL, VIP_SCREENTIME_DOC_ID), payload);
 }
 
+export async function saveModulVipChecklistInCloud(
+  state: ModulVipChecklistState
+): Promise<void> {
+  const db = getFirestoreDb();
+  const checkedItems: Record<string, boolean> = {};
+  Object.entries(state.checkedItems || {}).forEach(([k, v]) => {
+    const cleanKey = String(k).trim().slice(0, 24);
+    if (cleanKey && v === true && Object.keys(checkedItems).length < 150) {
+      checkedItems[cleanKey] = true;
+    }
+  });
+  const notes: Record<string, string> = {};
+  Object.entries(state.notes || {}).forEach(([k, v]) => {
+    const cleanKey = String(k).trim().slice(0, 24);
+    const cleanNote = typeof v === 'string' ? v.slice(0, 2000) : '';
+    if (cleanKey && cleanNote.trim().length > 0 && Object.keys(notes).length < 150) {
+      notes[cleanKey] = cleanNote;
+    }
+  });
+  const payload = {
+    checkedItems,
+    notes,
+    updatedAt: (state.updatedAt || new Date().toISOString()).slice(0, 64),
+    updatedBy: state.updatedBy?.trim().slice(0, 120) || null,
+  };
+  await setDoc(doc(db, SETTINGS_COL, MODUL_VIP_CHECKLIST_DOC_ID), payload);
+}
+
 export function subscribeApplicantsFromCloud(
   onData: (items: ApplicantRecord[], isInitialSnapshot: boolean) => void,
   onError?: (err: Error) => void
@@ -889,6 +919,49 @@ export function subscribeVipScreenTimeSettingsFromCloud(
           typeof data.eyeReminderIntervalMinutes === 'number'
             ? data.eyeReminderIntervalMinutes
             : 20,
+        updatedAt:
+          typeof data.updatedAt === 'string'
+            ? data.updatedAt
+            : new Date().toISOString(),
+        updatedBy:
+          typeof data.updatedBy === 'string' ? data.updatedBy : undefined,
+      });
+    },
+    (err) => {
+      onError?.(err);
+    }
+  );
+}
+
+export function subscribeModulVipChecklistFromCloud(
+  onData: (state: ModulVipChecklistState) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const db = getFirestoreDb();
+  return onSnapshot(
+    doc(db, SETTINGS_COL, MODUL_VIP_CHECKLIST_DOC_ID),
+    (snap) => {
+      const data = snap.data();
+      if (!data) return;
+      const checkedItems: Record<string, boolean> = {};
+      if (data.checkedItems && typeof data.checkedItems === 'object') {
+        Object.entries(data.checkedItems as Record<string, unknown>).forEach(
+          ([k, v]) => {
+            if (v === true) checkedItems[k] = true;
+          }
+        );
+      }
+      const notes: Record<string, string> = {};
+      if (data.notes && typeof data.notes === 'object') {
+        Object.entries(data.notes as Record<string, unknown>).forEach(
+          ([k, v]) => {
+            if (typeof v === 'string') notes[k] = v;
+          }
+        );
+      }
+      onData({
+        checkedItems,
+        notes,
         updatedAt:
           typeof data.updatedAt === 'string'
             ? data.updatedAt

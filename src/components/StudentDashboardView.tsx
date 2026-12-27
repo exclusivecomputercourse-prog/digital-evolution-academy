@@ -32,6 +32,7 @@ import {
   getStudentLevelTaskSummary,
   getStudentPendingTasks,
 } from '../utils/taskStatus';
+import { TypingProgressPanel } from './TypingProgressPanel';
 
 interface StudentDashboardViewProps {
   user: AuthUser;
@@ -532,6 +533,13 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
           </button>
         </article>
       </div>
+
+      {/* Progres Latihan Mengetik */}
+      <TypingProgressPanel
+        student={currentStudent}
+        actionLabel="Buka Latihan Mengetik"
+        onAction={() => onOpenMenu('practice')}
+      />
 
       {/* Bottom Strip: Learning Schedule */}
       <section className="rounded-2xl bg-white dark:bg-[#1A1E26] border border-slate-200/80 dark:border-white/[0.08] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

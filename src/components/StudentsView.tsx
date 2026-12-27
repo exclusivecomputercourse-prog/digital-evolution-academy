@@ -911,7 +911,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                             {isGraduated ? 'Graduated (10/10)' : `Level ${student.level}`}
                           </div>
                           <div className="text-[11px] font-normal text-slate-500 dark:text-neutral-400">
-                            Attendance {computeStudentAttendance(student).percentage}% ({computeStudentAttendance(student).attendedSessions}× login)
+                            Attendance {computeStudentAttendance(student).percentage}% ({computeStudentAttendance(student).attendedSessions}× hadir)
                           </div>
                         </td>
 

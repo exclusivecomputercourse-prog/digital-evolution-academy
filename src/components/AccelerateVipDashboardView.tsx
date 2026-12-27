@@ -34,6 +34,7 @@ import {
   ONLINE_BATCH_NUMBER,
   formatBatchLabel,
 } from '../data/mockData';
+import { TypingProgressPanel } from './TypingProgressPanel';
 import {
   AccelerateVipModuleNumber,
   AuthUser,
@@ -566,6 +567,14 @@ export const AccelerateVipDashboardView: React.FC<
           </p>
         </button>
       </section>
+
+      {/* Progres Latihan Mengetik */}
+      <TypingProgressPanel
+        student={currentStudent}
+        targetWpmOverride={30}
+        actionLabel="Mulai Mengetik 10m & Modul"
+        onAction={() => openWorkspaceModule(progress.activeModule)}
+      />
 
       {/* Collapsible Syllabus 24 Meetings + Rubric */}
       <section className="rounded-2xl bg-white dark:bg-[#1A1E26] border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">

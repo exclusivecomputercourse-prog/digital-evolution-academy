@@ -99,9 +99,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       ? initialPortalMode
       : !hideMentorMode && initialRole === 'mentor'
         ? 'mentor'
-        : allowNewRegistration && students.length === 0
-          ? 'applicant'
-          : 'active-student'
+        : 'active-student'
   );
 
   useEffect(() => {
@@ -174,12 +172,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
   useEffect(() => {
     setPortalMode(
-      initialPortalMode ??
-        (initialRole === 'mentor'
+      initialPortalMode && !(hideMentorMode && initialPortalMode === 'mentor')
+        ? initialPortalMode
+        : !hideMentorMode && initialRole === 'mentor'
           ? 'mentor'
-          : allowNewRegistration && students.length === 0
-            ? 'applicant'
-            : 'active-student')
+          : 'active-student'
     );
     if (preselectedStudent) {
       setSelectedStudentId(preselectedStudent.id);

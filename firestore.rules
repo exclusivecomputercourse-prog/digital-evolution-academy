@@ -95,6 +95,7 @@ rules_version = '2';
 //      - lastTypingSession: map | null (optional, <= 15 entries)
 //      - typingHistoryCount: int | null (optional, 0..100000)
 //      - typingCompletedKeys: list | null (optional, <= 300 entries)
+//      - typingHistory: list | null (optional, <= 30 entries)
 //      - liveActivity: map | null (optional, <= 10 entries)
 //      - helpRequest: map | null (optional, <= 10 entries)
 //      - taskSubmissions: map | null (optional, <= 250 entries)
@@ -145,7 +146,14 @@ rules_version = '2';
 //      - updatedAt: string (required, 1..64 chars)
 //      - updatedBy: string | null (optional, <= 120 chars)
 //
-// 7. Collection: cashEntries
+// 7. Document: settings/modulVipChecklist
+//    Fields:
+//      - checkedItems: map (required, <= 150 entries)
+//      - notes: map (required, <= 150 entries)
+//      - updatedAt: string (required, 1..64 chars)
+//      - updatedBy: string | null (optional, <= 120 chars)
+//
+// 8. Collection: cashEntries
 //    Document ID: {entryId}
 //    Fields:
 //      - id: string (required, 1..128 chars, immutable on update)
@@ -311,6 +319,7 @@ service cloud.firestore {
                'lastTypingSession',
                'typingHistoryCount',
                'typingCompletedKeys',
+               'typingHistory',
                'liveActivity',
                'helpRequest',
                'taskSubmissions',
@@ -388,6 +397,8 @@ service cloud.firestore {
               (data.typingHistoryCount is int && data.typingHistoryCount >= 0 && data.typingHistoryCount <= 100000)) &&
              (data.get('typingCompletedKeys', null) == null ||
               (data.typingCompletedKeys is list && data.typingCompletedKeys.size() <= 300)) &&
+             (data.get('typingHistory', null) == null ||
+              (data.typingHistory is list && data.typingHistory.size() <= 30)) &&
              (data.get('liveActivity', null) == null ||
               (data.liveActivity is map && data.liveActivity.size() <= 10)) &&
              (data.get('helpRequest', null) == null ||
@@ -500,6 +511,24 @@ service cloud.firestore {
              (!('updatedBy' in data) || data.updatedBy == null || (data.updatedBy is string && data.updatedBy.size() <= 120));
     }
 
+    function isValidModulVipChecklist(data) {
+      return data.keys().hasOnly([
+               'checkedItems',
+               'notes',
+               'updatedAt',
+               'updatedBy'
+             ]) &&
+             data.keys().hasAll([
+               'checkedItems',
+               'notes',
+               'updatedAt'
+             ]) &&
+             data.checkedItems is map && data.checkedItems.size() <= 150 &&
+             data.notes is map && data.notes.size() <= 150 &&
+             data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64 &&
+             (!('updatedBy' in data) || data.updatedBy == null || (data.updatedBy is string && data.updatedBy.size() <= 120));
+    }
+
     function isValidCashEntry(data) {
       return data.keys().hasOnly([
                'id',
@@ -591,6 +620,12 @@ service cloud.firestore {
     match /settings/vipScreenTime {
       allow read: if true;
       allow create, update: if isValidVipScreenTimeSettings(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /settings/modulVipChecklist {
+      allow read: if true;
+      allow create, update: if isValidModulVipChecklist(request.resource.data);
       allow delete: if false;
     }
 

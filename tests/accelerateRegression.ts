@@ -36,6 +36,23 @@ import { AccelerateWorkspaceView } from '../src/components/AccelerateWorkspaceVi
 import { AccelerateVipDashboardView } from '../src/components/AccelerateVipDashboardView';
 import { AccelerateVipWorkspaceView } from '../src/components/AccelerateVipWorkspaceView';
 import { OwnerSeatPlannerView } from '../src/components/OwnerSeatPlannerView';
+import { OwnerModulVipView } from '../src/components/OwnerModulVipView';
+import { LoginView } from '../src/components/LoginView';
+import { LabSidebar } from '../src/components/LabSidebar';
+import { AccelerateTypingView } from '../src/components/AccelerateTypingView';
+import {
+  computeStudentAttendance,
+  recordStudentLoginAttendance,
+  recordStudentTaskAttendance,
+} from '../src/utils/taskStatus';
+import {
+  MODUL_VIP_CURRICULUM_ITEMS,
+  MODUL_VIP_DAFTAR_TUGAS_ITEMS,
+  MODUL_VIP_HEADERS,
+  MODUL_VIP_LATIHAN_GUIDES,
+  MODUL_VIP_RUBRIK_ITEMS,
+  MODUL_VIP_SIMULASI_ITEMS,
+} from '../src/data/modulVipCurriculumData';
 import { ScreenTimeStatusAndOverlay } from '../src/components/StudentSecurityGuards';
 import { StudentPreviewBanner } from '../src/components/StudentPreviewBanner';
 import {
@@ -1327,6 +1344,263 @@ function testScenarioHStudentPreviewMode() {
   assert.ok(bannerHtml.includes('Keluar ke Owner'));
 }
 
+function testScenarioIOwnerModulVipMenu() {
+  assert.deepEqual([...MODUL_VIP_HEADERS], [
+    'No.',
+    'Kompetensi',
+    'Materi',
+    'Detail yang diajarkan',
+  ]);
+  const mainItems = MODUL_VIP_CURRICULUM_ITEMS.filter(
+    (i) => i.section === 'kurikulum'
+  );
+  const opsItems = MODUL_VIP_CURRICULUM_ITEMS.filter(
+    (i) => i.section === 'operasional'
+  );
+  assert.equal(mainItems.length, 48);
+  assert.equal(opsItems.length, 25);
+  assert.equal(MODUL_VIP_CURRICULUM_ITEMS.length, 73);
+  assert.equal(MODUL_VIP_CURRICULUM_ITEMS[0].no, '01');
+  assert.equal(MODUL_VIP_CURRICULUM_ITEMS[1].no, '02');
+  assert.equal(MODUL_VIP_CURRICULUM_ITEMS[2].no, '03');
+  assert.equal(MODUL_VIP_CURRICULUM_ITEMS[47].no, '12');
+  assert.equal(MODUL_VIP_CURRICULUM_ITEMS[48].no, 'P01');
+  assert.equal(MODUL_VIP_CURRICULUM_ITEMS[72].no, 'P25');
+
+  // Verify complete workbook extraction: 37 Daftar Tugas, 37 Latihan Guides (3 steps + checks each), 17 Simulasi Admin, 10 Rubrik
+  assert.equal(MODUL_VIP_DAFTAR_TUGAS_ITEMS.length, 37);
+  assert.equal(MODUL_VIP_DAFTAR_TUGAS_ITEMS[0].kurikulumKey, '07.01');
+  for (let n = 1; n <= 37; n++) {
+    const guide = MODUL_VIP_LATIHAN_GUIDES[n];
+    assert.ok(guide, `Missing guide for Latihan ${n}`);
+    assert.equal(guide.steps.length, 3);
+    assert.ok(guide.cekHasil.length > 0);
+    assert.ok(guide.petunjuk.length > 0);
+  }
+  assert.equal(MODUL_VIP_SIMULASI_ITEMS.length, 17);
+  assert.equal(MODUL_VIP_RUBRIK_ITEMS.length, 10);
+  assert.deepEqual(
+    MODUL_VIP_RUBRIK_ITEMS.filter((r) => r.wajib).map((r) => r.num),
+    ['01', '03', '06']
+  );
+
+  const html = renderToStaticMarkup(
+    React.createElement(OwnerModulVipView, {
+      checklistState: {
+        checkedItems: {
+          '01': true,
+          P01: true,
+          'SIM-01': true,
+          'RUB-01': true,
+        },
+        notes: { '01': 'Sudah dipraktikkan batch VIP' },
+        updatedAt: '2026-12-27T00:00:00.000Z',
+      },
+      onToggleItem: () => {},
+      onUpdateNote: () => {},
+    })
+  );
+  assert.ok(html.includes('MODUL VIP'));
+  assert.ok(html.includes('No.'));
+  assert.ok(html.includes('Kompetensi'));
+  assert.ok(html.includes('Materi'));
+  assert.ok(html.includes('Detail yang diajarkan'));
+  assert.ok(html.includes('Checklist'));
+  assert.ok(html.includes('Note'));
+  assert.ok(html.includes('Checklist: 2 / 73'));
+  assert.ok(html.includes('Simulasi: 1 / 17'));
+  assert.ok(html.includes('Rubrik Ujian 37 (1/10)'));
+  assert.ok(html.includes('Note: 1'));
+  assert.ok(html.includes('Sudah dipraktikkan batch VIP'));
+  assert.ok(html.includes('PRAKTIK OPERASIONAL'));
+  assert.ok(html.includes('IDS LAB / Kurikulum Admin'));
+  assert.equal(
+    html.includes('IDS-Lab-Excel-Admin-37-Kurikulum-Operasional.xlsx'),
+    false
+  );
+
+  // Cold-start opening of LoginView with empty cached students must NEVER auto-open registration form ("Formulir Pendaftaran Siswa Baru")
+  const coldStartLoginHtml = renderToStaticMarkup(
+    React.createElement(LoginView, {
+      students: [],
+      existingApplicantEmails: [],
+      allowNewRegistration: true,
+      registrationLocked: false,
+      onAuthenticated: () => {},
+      onSubmitApplicant: async () => {
+        throw new Error('unused');
+      },
+      onBackToPublic: () => {},
+    })
+  );
+  assert.equal(coldStartLoginHtml.includes('Formulir Pendaftaran Siswa Baru'), false);
+  assert.ok(coldStartLoginHtml.includes('Sign In'));
+
+  // Verify collapsible hidden-menu toggle renders in Owner sidebar
+  const sidebarHtml = renderToStaticMarkup(
+    React.createElement(LabSidebar, {
+      user: {
+        id: 'owner-1',
+        name: 'Owner',
+        email: 'exclusivecomputercourse@gmail.com',
+        role: 'mentor',
+        batch: 1,
+        authProvider: 'email-code',
+        canUseMentorTools: true,
+      },
+      activeLabMenu: 'modul-vip',
+      theme: 'dark',
+      onSelectLabMenu: () => {},
+      onLogout: () => {},
+      onToggleTheme: () => {},
+    })
+  );
+  assert.ok(sidebarHtml.includes('Sembunyikan menu'));
+  assert.ok(sidebarHtml.includes('Modul VIP'));
+
+  // Verify Attendance rules:
+  // 1) New student with empty attendanceDates reports 0% (0x) instead of fake 100% (1x)
+  const freshStudent = makeSyntheticStudent({
+    createdAt: '2026-12-26T10:00:00.000Z',
+    attendanceDates: [],
+    lastSessionDate: '',
+  });
+  const freshAtt = computeStudentAttendance(
+    freshStudent,
+    new Date('2026-12-27T10:00:00.000Z')
+  );
+  assert.equal(freshAtt.attendedSessions, 0);
+  assert.equal(freshAtt.percentage, 0);
+
+  // 2) Plain login without task work NEVER records attendance
+  const afterLoginOnly = recordStudentLoginAttendance(freshStudent, '2026-12-27');
+  assert.deepEqual(afterLoginOnly.attendanceDates, []);
+
+  // 3) Task work from HP/mobile phone NEVER records attendance
+  const afterPhoneTask = recordStudentTaskAttendance(freshStudent, '2026-12-27', {
+    isPhoneDevice: true,
+  });
+  assert.deepEqual(afterPhoneTask.attendanceDates, []);
+
+  // 4) Task work from Lab PC/desktop DOES record attendance (100% 1x)
+  const afterLabTask = recordStudentTaskAttendance(freshStudent, '2026-12-27', {
+    isPhoneDevice: false,
+  });
+  assert.deepEqual(afterLabTask.attendanceDates, ['2026-12-27']);
+  const labAtt = computeStudentAttendance(
+    afterLabTask,
+    new Date('2026-12-27T10:00:00.000Z')
+  );
+  assert.equal(labAtt.attendedSessions, 1);
+  assert.equal(labAtt.percentage, 100);
+
+  // Verify Accelerate sidebar exposes "Mengetik 10 Menit" menu & AccelerateTypingView renders fresh 10-minute session
+  const accelStudentRecord = makeSyntheticStudent({
+    id: 'stu-accel-typing-menu',
+    name: 'Siswa Accelerate',
+    learningTrack: 'accelerate',
+  });
+  const accelStudentAuth: AuthUser = {
+    id: accelStudentRecord.id,
+    name: accelStudentRecord.name,
+    email: accelStudentRecord.email,
+    role: 'student',
+    batch: 2,
+    authProvider: 'email-code',
+    studentRecordId: accelStudentRecord.id,
+    canUseMentorTools: false,
+  };
+  const accelSidebarHtml = renderToStaticMarkup(
+    React.createElement(LabSidebar, {
+      user: accelStudentAuth,
+      activeLabMenu: 'typing',
+      learningTrack: 'accelerate',
+      theme: 'dark',
+      onSelectLabMenu: () => {},
+      onLogout: () => {},
+      onToggleTheme: () => {},
+    })
+  );
+  assert.ok(accelSidebarHtml.includes('Mengetik 10 Menit'));
+  assert.ok(accelSidebarHtml.includes('Tiered Tests (1–4)'));
+
+  const accelTypingHtml = renderToStaticMarkup(
+    React.createElement(AccelerateTypingView, {
+      user: accelStudentAuth,
+      currentStudent: accelStudentRecord,
+      sessionOpenCount: 1,
+      onProceedToModules: () => {},
+    })
+  );
+  assert.ok(accelTypingHtml.includes('Menu Khusus Mengetik 10 Menit'));
+  assert.ok(accelTypingHtml.includes('10:00'));
+  assert.ok(accelTypingHtml.includes('SESI MENGETIK 10 MENIT'));
+  assert.ok(accelTypingHtml.includes('Buka Modul (Tier 1–4)'));
+
+  // Verify TypingProgressPanel renders across all 3 student dashboards (Regular, Accelerate, Accelerate VIP)
+  const studentWithTypingHistory = makeSyntheticStudent({
+    id: 'stu-typing-dash-check',
+    name: 'Siswa Typing Progres',
+    bestTypingWpm: 36,
+    bestTypingScore: 95,
+    typingHistoryCount: 2,
+    typingCompletedKeys: ['L0-S1', 'L0-S2'],
+    typingHistory: [
+      {
+        wpm: 36,
+        score: 95,
+        accuracy: 98,
+        predicate: 'Sangat Baik',
+        completedAt: '2026-12-27T14:00:00.000Z',
+        label: 'Accelerate Tier 1',
+      },
+      {
+        wpm: 29,
+        score: 84,
+        accuracy: 94,
+        predicate: 'Baik',
+        completedAt: '2026-12-20T14:00:00.000Z',
+        label: 'Level 0',
+      },
+    ],
+  });
+  for (const track of ['regular', 'accelerate', 'accelerate-vip'] as const) {
+    const stuTrack = { ...studentWithTypingHistory, learningTrack: track };
+    const authUser: AuthUser = {
+      id: stuTrack.id,
+      name: stuTrack.name,
+      email: stuTrack.email,
+      role: 'student',
+      batch: 1,
+      authProvider: 'email-code',
+      studentRecordId: stuTrack.id,
+      canUseMentorTools: false,
+    };
+    const dashMarkup = renderToStaticMarkup(
+      track === 'regular'
+        ? React.createElement(StudentDashboardView, {
+            user: authUser,
+            currentStudent: stuTrack,
+            onOpenMenu: () => {},
+          })
+        : track === 'accelerate'
+          ? React.createElement(AccelerateDashboardView, {
+              user: authUser,
+              currentStudent: stuTrack,
+              onOpenMenu: () => {},
+            })
+          : React.createElement(AccelerateVipDashboardView, {
+              user: authUser,
+              currentStudent: stuTrack,
+              onOpenMenu: () => {},
+            })
+    );
+    assert.ok(dashMarkup.includes('Progres Latihan Mengetik'));
+    assert.ok(dashMarkup.includes('36 WPM'));
+    assert.ok(dashMarkup.includes('29 WPM'));
+  }
+}
+
 async function main() {
   testScenarioAAssessmentAndGraduation();
   await testScenarioBEvidenceAndSync();
@@ -1335,8 +1609,9 @@ async function main() {
   testScenarioFVipHomeScreenTimeGuard();
   testScenarioGSeatPlannerVipOptionA();
   testScenarioHStudentPreviewMode();
+  testScenarioIOwnerModulVipMenu();
   console.log(
-    'ALL ACCELERATE & VIP REGRESSION TESTS PASSED (Paket A Assessment, Paket B Sync/Evidence, Paket D Track Isolation, Paket E VIP 12 Modules & Formulas, Paket F VIP Home Screen Time Guard, Paket G VIP 1-Page Seat Planner, Paket H Student Preview Mode verified)'
+    'ALL ACCELERATE & VIP REGRESSION TESTS PASSED (Paket A Assessment, Paket B Sync/Evidence, Paket D Track Isolation, Paket E VIP 12 Modules & Formulas, Paket F VIP Home Screen Time Guard, Paket G VIP 1-Page Seat Planner, Paket H Student Preview Mode, Paket I Owner Modul VIP Menu verified)'
   );
 }
 
