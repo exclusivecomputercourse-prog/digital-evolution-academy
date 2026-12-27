@@ -756,10 +756,16 @@ export function buildStudentAccelerateSubmissionPatch(params: {
     };
   }
 
+  const nextStatus = params.submitForReview
+    ? 'submitted'
+    : existing?.status === 'submitted' || existing?.status === 'needs_revision'
+      ? existing.status
+      : 'in_progress';
+
   return {
     ...(existing ?? { tier: params.tier }),
     tier: params.tier,
-    status: params.submitForReview ? 'submitted' : 'in_progress',
+    status: nextStatus,
     syncStatus: 'saving',
     syncError: undefined,
     storageConfirmed: false,

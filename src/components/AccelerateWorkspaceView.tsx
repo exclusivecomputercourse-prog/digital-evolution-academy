@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
+  Check,
   CheckCircle2,
   ClipboardCheck,
+  Copy,
   Download,
   ExternalLink,
   ImagePlus,
@@ -186,6 +189,7 @@ export const AccelerateWorkspaceView: React.FC<AccelerateWorkspaceViewProps> = (
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [lastSubmitAction, setLastSubmitAction] = useState<boolean>(true);
   const [manualTypingOpen, setManualTypingOpen] = useState(false);
+  const [copiedRefIdx, setCopiedRefIdx] = useState<number | null>(null);
 
   const editedRevisionRef = useRef(1);
   const isSubmittingRef = useRef(false);
@@ -415,8 +419,10 @@ export const AccelerateWorkspaceView: React.FC<AccelerateWorkspaceViewProps> = (
             ? `Revisi baru Tier ${selectedTier} berhasil dikirim untuk tinjauan Mentor. Bukti kelulusan sebelumnya tetap terkunci aman.`
             : `Draf revisi Tier ${selectedTier} tersimpan lokal & terpisah dari bukti kelulusan yang disahkan.`
           : submitForReview
-            ? `Tier ${selectedTier} berhasil dikirim & dikonfirmasi server — Menunggu verifikasi Mentor.`
-            : `Draf Tier ${selectedTier} berhasil disimpan & tersinkron ke server.`
+            ? `Tier ${selectedTier} berhasil dikirim & tersinkron ke server — Mentor sekarang dapat melihat link & memberi nilai.`
+            : existingSub?.status === 'submitted'
+              ? `Pembaruan Tier ${selectedTier} tersimpan & tetap berstatus menunggu verifikasi Mentor.`
+              : `Draf Tier ${selectedTier} tersimpan ke server. Jika pekerjaan sudah lengkap, klik tombol merah "Kirim Ujian Tier ${selectedTier}" untuk dinilai Mentor.`
       );
     } finally {
       isSubmittingRef.current = false;
@@ -672,6 +678,111 @@ export const AccelerateWorkspaceView: React.FC<AccelerateWorkspaceViewProps> = (
               </div>
             )}
 
+            {/* Step-by-Step Practical Guide (Clear Sequence for Students & Mentors) */}
+            <div className="rounded-xl border border-sky-200/80 dark:border-sky-500/25 bg-sky-50/50 dark:bg-sky-950/15 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-sky-900 dark:text-sky-200">
+                  <BookOpen className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                  <span>
+                    Panduan Langkah Praktik — Tier {selectedTier} (Kerjakan Berurutan)
+                  </span>
+                </div>
+                <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                  {tierMeta.stepByStepTasks.length} Langkah Terarah
+                </span>
+              </div>
+
+              <div className="space-y-2.5">
+                {tierMeta.stepByStepTasks.map((step) => (
+                  <div
+                    key={`t${selectedTier}-step-${step.stepNumber}`}
+                    className="rounded-xl border border-sky-200/70 dark:border-white/10 bg-white dark:bg-[#131314] p-3.5 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="w-6 h-6 rounded-lg bg-sky-600 text-white text-[11px] font-mono font-bold flex items-center justify-center shrink-0">
+                          {step.stepNumber}
+                        </span>
+                        <h3 className="text-xs sm:text-sm font-bold text-[#1E293B] dark:text-white">
+                          {step.title}
+                        </h3>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/[0.06] text-[10px] font-semibold text-slate-600 dark:text-neutral-300">
+                        Kerjakan di: {step.whereToDo}
+                      </span>
+                    </div>
+
+                    <ol className="space-y-1 pl-4 list-decimal text-xs text-slate-600 dark:text-neutral-300 leading-relaxed">
+                      {step.instructions.map((ins, iIdx) => (
+                        <li key={iIdx}>{ins}</li>
+                      ))}
+                    </ol>
+
+                    <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-500/25 rounded-lg px-2.5 py-1.5">
+                      Hasil yang Diharapkan: {step.expectedOutput}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Copyable Examples / Formulas / Templates */}
+            {tierMeta.copyableReferences.length > 0 && (
+              <div className="space-y-2.5">
+                <div className="text-xs font-bold text-[#1E293B] dark:text-white flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-[#E5B94C]" />
+                  <span>Contoh Template &amp; Rumus Siap Salin (Tier {selectedTier})</span>
+                </div>
+                <div className="grid grid-cols-1 gap-2.5">
+                  {tierMeta.copyableReferences.map((refItem, refIdx) => (
+                    <div
+                      key={`t${selectedTier}-ref-${refIdx}`}
+                      className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-[#131314] p-3.5 space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-bold text-[#1E293B] dark:text-white">
+                            {refItem.title}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-neutral-400">
+                            {refItem.subtitle}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(refItem.code);
+                              setCopiedRefIdx(refIdx);
+                              window.setTimeout(() => setCopiedRefIdx(null), 2000);
+                            } catch {
+                              // Ignore clipboard errors
+                            }
+                          }}
+                          className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1A1E26] text-[11px] font-semibold text-slate-700 dark:text-neutral-200 inline-flex items-center gap-1 cursor-pointer hover:border-[#C81E1E] dark:hover:border-[#E5B94C]"
+                        >
+                          {copiedRefIdx === refIdx ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              <span className="text-emerald-600">Tersalin</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Salin</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      <pre className="p-2.5 rounded-lg bg-white dark:bg-[#1A1E26] border border-slate-200/80 dark:border-white/10 text-[11px] font-mono text-slate-700 dark:text-neutral-200 overflow-x-auto whitespace-pre-wrap leading-relaxed">
+                        {refItem.code}
+                      </pre>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* 4 Criteria Self-Checklist */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between text-xs">
@@ -726,11 +837,16 @@ export const AccelerateWorkspaceView: React.FC<AccelerateWorkspaceViewProps> = (
 
             {/* Evidence Submission Form */}
             <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#131314] p-4 space-y-3.5">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-neutral-300">
-                {isPassed
-                  ? `Kirim Versi Revisi Terpisah (Tier ${selectedTier})`
-                  : `Kumpulkan Bukti Ujian Google Workspace (Tier ${selectedTier})`}
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-neutral-300">
+                  {isPassed
+                    ? `Kirim Versi Revisi Terpisah (Tier ${selectedTier})`
+                    : `Kumpulkan Bukti Ujian Google Workspace (Tier ${selectedTier})`}
+                </h3>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300">
+                  Pastikan Link Share = Viewer (Siapa saja yg punya link dapat melihat)
+                </span>
+              </div>
 
               {selectedTier === 2 && (
                 <p className="text-[11px] text-amber-800 dark:text-amber-200 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-[#E5B94C]/30 rounded-lg px-3 py-2">
@@ -741,7 +857,7 @@ export const AccelerateWorkspaceView: React.FC<AccelerateWorkspaceViewProps> = (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="text-[11px] font-semibold text-slate-600 dark:text-neutral-300 block">
-                    Tautan Utama ({tierMeta.workspaceTools[0]}) *
+                    {tierMeta.primaryUrlLabel}
                   </label>
                   <input
                     type="url"
@@ -749,11 +865,7 @@ export const AccelerateWorkspaceView: React.FC<AccelerateWorkspaceViewProps> = (
                     onChange={(e) =>
                       handleFieldChange({ workUrl: e.target.value })
                     }
-                    placeholder={
-                      selectedTier === 2
-                        ? 'https://docs.google.com/spreadsheets/d/...'
-                        : 'https://docs.google.com/...'
-                    }
+                    placeholder={tierMeta.primaryUrlPlaceholder}
                     className="w-full h-9 px-3 rounded-xl bg-white dark:bg-[#1A1E26] border border-slate-200 dark:border-white/10 text-xs text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
                   />
                   {urlPreviewCheck?.warning && (
@@ -765,7 +877,7 @@ export const AccelerateWorkspaceView: React.FC<AccelerateWorkspaceViewProps> = (
 
                 <div className="space-y-1">
                   <label className="text-[11px] font-semibold text-slate-600 dark:text-neutral-300 block">
-                    Tautan Pendukung (Opsional · Slides / Docs / Portfolio)
+                    {tierMeta.secondaryUrlLabel}
                   </label>
                   <input
                     type="url"
@@ -773,7 +885,7 @@ export const AccelerateWorkspaceView: React.FC<AccelerateWorkspaceViewProps> = (
                     onChange={(e) =>
                       handleFieldChange({ secondaryUrl: e.target.value })
                     }
-                    placeholder="https://..."
+                    placeholder={tierMeta.secondaryUrlPlaceholder}
                     className="w-full h-9 px-3 rounded-xl bg-white dark:bg-[#1A1E26] border border-slate-200 dark:border-white/10 text-xs text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
                   />
                 </div>

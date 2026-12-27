@@ -782,6 +782,45 @@ function testScenarioDTrackIsolationAndRendering() {
   );
   assert.ok(accelWorkHtml.includes('Toko Karya'));
   assert.ok(accelWorkHtml.includes('Ujian Kompetensi Berjenjang'));
+  assert.ok(accelWorkHtml.includes('Panduan Langkah Praktik'));
+  assert.ok(accelWorkHtml.includes('Contoh Template &amp; Rumus Siap Salin'));
+
+  for (const tierDef of ACCELERATE_TIERS) {
+    assert.ok(
+      tierDef.stepByStepTasks.length >= 3,
+      `Tier ${tierDef.tier} must include at least 3 step-by-step tasks`
+    );
+    assert.ok(
+      tierDef.copyableReferences.length >= 1,
+      `Tier ${tierDef.tier} must include copyable examples/templates`
+    );
+    assert.ok(
+      tierDef.mentorCheckpoints.length >= 3,
+      `Tier ${tierDef.tier} must include mentor verification checkpoints`
+    );
+    assert.ok(tierDef.primaryUrlLabel.trim().length > 0);
+    assert.ok(tierDef.secondaryUrlLabel.trim().length > 0);
+  }
+
+  // Saving a draft after already submitting for review must NOT downgrade 'submitted' back to 'in_progress'
+  const draftAfterSubmit = buildStudentAccelerateSubmissionPatch({
+    existingSub: {
+      tier: 1,
+      status: 'submitted',
+      submittedAt: '2026-12-27T09:27:01.585Z',
+      workUrl: VALID_URLS[1],
+    },
+    tier: 1,
+    workUrl: VALID_URLS[1],
+    secondaryUrl: '',
+    notes: 'Updated notes after submit',
+    checklistDone: ['t1-drive', 't1-cv', 't1-letter', 't1-pdf'],
+    submitForReview: false,
+    submissionId: 'keep-sub-1',
+    nowIso: '2026-12-27T09:27:10.000Z',
+  });
+  assert.equal(draftAfterSubmit.status, 'submitted');
+  assert.equal(draftAfterSubmit.submittedAt, '2026-12-27T09:27:01.585Z');
 
   const regDashHtml = renderToStaticMarkup(
     React.createElement(StudentDashboardView, {

@@ -14,6 +14,20 @@ export interface AccelerateCriterionItem {
   detail: string;
 }
 
+export interface AccelerateStepTask {
+  stepNumber: number;
+  title: string;
+  whereToDo: string;
+  instructions: string[];
+  expectedOutput: string;
+}
+
+export interface AccelerateCopyableReference {
+  title: string;
+  subtitle: string;
+  code: string;
+}
+
 export interface AccelerateTierDefinition {
   tier: AccelerateTierNumber;
   code: string;
@@ -29,6 +43,13 @@ export interface AccelerateTierDefinition {
   certificateTitle: string;
   certificateSubtitle: string;
   examGoal: string;
+  primaryUrlLabel: string;
+  primaryUrlPlaceholder: string;
+  secondaryUrlLabel: string;
+  secondaryUrlPlaceholder: string;
+  stepByStepTasks: AccelerateStepTask[];
+  copyableReferences: AccelerateCopyableReference[];
+  mentorCheckpoints: string[];
   criteria: AccelerateCriterionItem[];
 }
 
@@ -38,170 +59,465 @@ export const ACCELERATE_TIERS: AccelerateTierDefinition[] = [
   {
     tier: 1,
     code: 'TIER-1',
-    title: 'Office & Google Docs Administration',
+    title: 'Administrasi Perkantoran & Google Docs',
     shortTitle: 'Docs & Admin',
     subtitle:
-      'Drive File Architecture, Official Letters, ATS Career CV/Resume & Print-Ready PDF.',
-    workspaceTools: ['Google Drive', 'Google Docs'],
+      'Susun Folder Google Drive rapi, buat CV ATS 1–2 halaman, dan Surat Resmi lengkap (Kop + Tabel + E-Sign) siap cetak PDF.',
+    workspaceTools: ['Google Docs', 'Google Drive'],
     primaryAppUrl: 'https://docs.google.com/document/',
-    primaryAppLabel: 'Open Google Docs',
+    primaryAppLabel: 'Buka Google Docs',
     targetWpm: 30,
     certificateTitle: 'Certified Workspace & Docs Admin',
     certificateSubtitle: 'Career & Campus Tier 1 · Google Docs & Drive',
     examGoal:
-      'Submit a verified Google Docs link containing a 1-page ATS Career CV/Resume and an official letter with header banner, structured table, and E-Sign ready for PDF print.',
+      'Kumpulkan tautan Google Docs (CV Karir/Beasiswa atau Surat Resmi) dan tautan pendukung (Surat Resmi / Folder Google Drive) yang rapi ukuran A4 dan siap ekspor PDF.',
+    primaryUrlLabel: 'Tautan Google Docs CV ATS / Folder Drive Utama *',
+    primaryUrlPlaceholder: 'https://docs.google.com/document/d/... atau https://drive.google.com/drive/folders/...',
+    secondaryUrlLabel: 'Tautan Google Docs Surat Resmi (jika dipisah dari file CV)',
+    secondaryUrlPlaceholder: 'https://docs.google.com/document/d/...',
+    stepByStepTasks: [
+      {
+        stepNumber: 1,
+        title: 'Buat Struktur Folder di Google Drive',
+        whereToDo: 'Google Drive (drive.google.com)',
+        instructions: [
+          'Buat folder baru bernama: Portofolio Accelerate - [Nama Lengkap].',
+          'Di dalamnya buat 3 subfolder: 01-CV, 02-Surat-Resmi, dan 03-PDF-Siap-Cetak.',
+          'Klik Share/Bagikan pada folder -> ubah General Access menjadi "Anyone with the link -> Viewer".',
+        ],
+        expectedOutput: '1 folder utama berisi 3 subfolder dengan izin akses Viewer aktif.',
+      },
+      {
+        stepNumber: 2,
+        title: 'Buat CV Karir / Beasiswa (1–2 Halaman A4)',
+        whereToDo: 'Google Docs (simpan di folder 01-CV)',
+        instructions: [
+          'Pilih menu File -> Page setup -> ukuran kertas A4.',
+          'Isi 5 bagian berurutan: (1) Nama, No HP, Email, Alamat; (2) Ringkasan Profil; (3) Riwayat Pendidikan; (4) Pengalaman Organisasi/Lomba/Proyek; (5) Keahlian.',
+          'Gunakan font bersih (Arial/Calibri/Roboto), judul 14–16pt tebal, isi 10–11pt tanpa kotak warna bertumpuk.',
+        ],
+        expectedOutput: 'Dokumen CV 1–2 halaman penuh rapi tanpa teks terpotong.',
+      },
+      {
+        stepNumber: 3,
+        title: 'Buat Surat Resmi Lengkap (Kop + Tabel + E-Sign)',
+        whereToDo: 'Google Docs (simpan di folder 02-Surat-Resmi)',
+        instructions: [
+          'Pilih tema surat: Surat Permohonan Magang / Beasiswa / Izin Kegiatan Sekolah.',
+          'Buat Kop Surat di paling atas (Nama Instansi/Sekolah, Alamat, Garis Bawah Tebal), lalu Nomor Surat, Perihal, dan Tujuan.',
+          'Masukkan minimal 1 Tabel rincian data ber-border (misal jadwal kegiatan atau daftar lampiran) dan blok Tanda Tangan + E-Sign di kanan bawah.',
+        ],
+        expectedOutput: '1 halaman surat resmi utuh siap cetak PDF (ekspor PDF ke folder 03-PDF-Siap-Cetak).',
+      },
+    ],
+    copyableReferences: [
+      {
+        title: 'Struktur Contoh CV ATS (Tinggal Salin ke Google Docs)',
+        subtitle: 'Format standar lamaran kerja & beasiswa yang mudah dibaca sistem & HRD',
+        code: `[NAMA LENGKAP HURUF KAPITAL]
+Kota, Provinsi | No. WhatsApp | Email Aktif | Link Portofolio
+
+RINGKASAN PROFIL
+Siswa/Lulusan SMA jurusan [IPA/IPS] dengan kemampuan olah dokumen Google Workspace, analisis data dasar Google Sheets, dan komunikasi administrasi perkantoran.
+
+PENDIDIKAN
+SMAN / SMK [Nama Sekolah] (2024–2027)
+• Nilai rata-rata / Prestasi akademik atau ekstrakurikuler unggulan.
+
+PENGALAMAN ORGANISASI & PROYEK
+• [Jabatan] — [Nama Organisasi / Kepanitiaan] (Tahun)
+  - Mencatat/mengelola data peserta atau menyusun proposal kegiatan tepat waktu.
+
+KEAHLIAN
+• Administrasi Dokumen: Google Docs, Surat Resmi, Setup Cetak PDF A4
+• Pengolahan Data: Google Sheets (SUMIF, VLOOKUP/XLOOKUP), Google Drive`,
+      },
+      {
+        title: 'Kerangka Surat Resmi + Tabel Rincian',
+        subtitle: 'Gunakan Kop di baris atas lalu sisipkan tabel 3–4 kolom via Insert -> Table',
+        code: `KOP INSTANSI / ORGANISASI SISWA
+Jl. Alamat Lengkap No. 12 · Telp/WA · Email Resmi
+============================================================
+Nomor    : 001/PAN-IDS/XII/2026                Sukabumi, 27 Desember 2026
+Lampiran : 1 Berkas
+Perihal  : Permohonan Praktik Kerja / Beasiswa
+
+Kepada Yth.
+Bapak/Ibu Pimpinan [Nama Instansi]
+di Tempat
+
+Dengan hormat,
+Melalui surat ini kami mengajukan permohonan dengan rincian data berikut:
+[Sisipkan Tabel Google Docs: No | Nama Lengkap | Asal Sekolah | Keterangan]
+
+Demikian surat permohonan ini kami sampaikan. Atas perhatiannya kami ucapkan terima kasih.
+
+Hormat saya,
+(Tanda Tangan / E-Sign)
+[Nama Lengkap]`,
+      },
+    ],
+    mentorCheckpoints: [
+      'Pastikan link Google Docs / Google Drive bisa dibuka tanpa meminta izin akses lagi.',
+      'Cek dokumen CV (minimal ada identitas, pendidikan, pengalaman/skill, format A4 bersih).',
+      'Cek Surat Resmi (ada Kop di atas, isi surat jelas, ada minimal 1 tabel ber-border, dan blok tanda tangan).',
+    ],
     criteria: [
       {
         id: 't1-drive',
-        title: 'Google Drive Career Folder Structure',
+        title: '1. Folder Google Drive Terstruktur (01-CV, 02-Surat, 03-PDF)',
         detail:
-          'Organize ISO-named folders (CV, Letters, Certificates, Portfolio) with clean Viewer/Editor permission discipline.',
+          'Buat folder kerja di Google Drive dengan nama jelas dan aktifkan izin "Siapa saja yang memiliki link dapat melihat (Viewer)".',
       },
       {
         id: 't1-cv',
-        title: 'ATS-Ready Career / Scholarship CV',
+        title: '2. CV Karir / Beasiswa Siap Pakai (1–2 Halaman A4)',
         detail:
-          'Build a crisp 1–2 page CV in Google Docs with clear headings, scannable metrics, and zero layout overflow.',
+          'Susun CV rapi di Google Docs berisi identitas, profil singkat, pendidikan, pengalaman organisasi/lomba, dan skill.',
       },
       {
         id: 't1-letter',
-        title: 'Official Letter with Header, Table & E-Sign',
+        title: '3. Surat Resmi Lengkap (Kop, Tabel Data & E-Sign)',
         detail:
-          'Draft a complete formal letter (Application / Internship / Admin) including letterhead, bordered table, and signature block.',
+          'Buat 1 surat resmi lengkap dengan Kop atas, tabel rincian ber-border, dan blok tanda tangan di bagian bawah.',
       },
       {
         id: 't1-pdf',
-        title: 'A4 Print & PDF Export Verification',
+        title: '4. Cek Kerapian Cetak A4 & Ekspor ke PDF',
         detail:
-          'Verify margins, page breaks, and exported PDF readability without clipped tables or awkward splits.',
+          'Periksa halaman melalui Print Preview (Ctrl+P) agar tabel/paragraf tidak terpotong, lalu simpan hasil PDF-nya di folder Drive.',
       },
     ],
   },
   {
     tier: 2,
     code: 'TIER-2',
-    title: 'Google Sheets & Business Data Analytics',
+    title: 'Google Sheets & Analisis Data Bisnis (Toko Karya)',
     shortTitle: 'Sheets & Data',
     subtitle:
-      'Toko Karya Case Study: Data Cleaning, VLOOKUP/XLOOKUP, SUMIFS, Inventory, Pivot & Dashboard.',
+      'Studi kasus Toko Karya: rapikan data kontak, rumus harga/stok cabang, Pivot Table, Dasbor grafik, dan cek tab Uji (24 rumus).',
     workspaceTools: ['Google Sheets', 'Google Drive'],
     primaryAppUrl: 'https://docs.google.com/spreadsheets/',
-    primaryAppLabel: 'Open Google Sheets',
+    primaryAppLabel: 'Buka Google Sheets',
     workbookDownloadUrl: '/downloads/IDS-Lab-Mahir-Spreadsheet-6-Bulan.xlsx',
-    workbookDownloadLabel: 'Download Toko Karya Workbook (.xlsx)',
+    workbookDownloadLabel: 'Download Workbook Toko Karya (.xlsx)',
     targetWpm: 32,
     certificateTitle: 'Certified Business Spreadsheet Analyst',
     certificateSubtitle: 'Career & Campus Tier 2 · Google Sheets & Analytics',
     examGoal:
-      'Unggah workbook Toko Karya ke Google Drive lalu buka di Google Sheets. Selesaikan latihan inti pada Kontak, Penjualan, Stok, Rekap, Pivot, Dasbor (cetak 1 halaman), dan 24 tantangan rumus di tab Uji (ISFORMULA = "Ya ✓"). Wajib kirim tautan Google Sheets agar Mentor dapat memeriksa rumus secara langsung (aplikasi web tidak membaca isi spreadsheet otomatis; screenshot hanya bukti pendukung).',
+      'Unduh workbook Toko Karya, upload ke Google Drive lalu buka dengan Google Sheets. Kerjakan rumus di tab Kontak, Penjualan, Stok, Rekap, buat Pivot & Dasbor, hingga tab Uji menunjukkan 24/24 "Ya ✓". Kumpulkan link Google Sheets-nya.',
+    primaryUrlLabel: 'Tautan Google Sheets Workbook Toko Karya *',
+    primaryUrlPlaceholder: 'https://docs.google.com/spreadsheets/d/.../edit',
+    secondaryUrlLabel: 'Tautan Pendukung / Folder Drive (Opsional)',
+    secondaryUrlPlaceholder: 'https://drive.google.com/...',
+    stepByStepTasks: [
+      {
+        stepNumber: 1,
+        title: 'Unduh & Konversi Workbook ke Google Sheets',
+        whereToDo: 'Google Drive -> Buka dengan Google Sheets',
+        instructions: [
+          'Klik tombol hijau "Download Workbook Toko Karya (.xlsx)" di atas.',
+          'Buka drive.google.com -> klik "+ Baru / New" -> File upload -> pilih file .xlsx tadi.',
+          'Buka file di Drive lalu klik menu File -> Save as Google Sheets (Simpan sebagai Google Spreadsheet) dan atur Share menjadi Viewer.',
+        ],
+        expectedOutput: 'Link Google Sheets aktif (/spreadsheets/d/...) milik siswa sendiri.',
+      },
+      {
+        stepNumber: 2,
+        title: 'Tab "Kontak" — Rapikan Data Teks & Cek Duplikat',
+        whereToDo: 'Sheet "Kontak"',
+        instructions: [
+          'Jangan mengetik ulang data satu per satu! Gunakan rumus di kolom bantu untuk merapikan spasi berlebih dan huruf kapital.',
+          'Gunakan =TRIM(CLEAN(...)) untuk menghapus spasi ganda, =PROPER(...) untuk huruf awal kapital, dan =COUNTIF(...) untuk mendeteksi nomor/data ganda.',
+        ],
+        expectedOutput: 'Seluruh baris Kontak rapi otomatis dengan rumus tanpa ketik manual.',
+      },
+      {
+        stepNumber: 3,
+        title: 'Tab "Penjualan", "Stok" & "Rekap" — Lookup & Rekap Cabang',
+        whereToDo: 'Sheet "Penjualan", "Stok", dan "Rekap"',
+        instructions: [
+          'Di tab Penjualan: ambil harga/nama produk otomatis pakai =VLOOKUP(...) atau =XLOOKUP(...), bungkus dengan =IFERROR(..., 0) agar tidak muncul #N/A.',
+          'Di tab Stok & Rekap: hitung total omzet/qty per cabang & status stok ulang memakai =SUMIFS(...), =COUNTIFS(...), dan =IF(...).',
+        ],
+        expectedOutput: 'Semua kolom total, margin laba, dan peringatan restock terhitung otomatis.',
+      },
+      {
+        stepNumber: 4,
+        title: 'Tab "Pivot", "Dasbor" & Cek 24 Indikator di Tab "Uji"',
+        whereToDo: 'Sheet "Pivot", "Dasbor", dan "Uji"',
+        instructions: [
+          'Buat Pivot Table penjualan per cabang (Insert -> Pivot table), lalu buat 2 grafik di tab Dasbor (atur Print Setup A4 Landscape 1 halaman).',
+          'Buka tab terakhir bernama "Uji" — pastikan ke-24 baris pengecekan ISFORMULA sudah menampilkan "Ya ✓".',
+        ],
+        expectedOutput: 'Dasbor rapi 1 halaman dan 24/24 cek rumus di tab Uji terpenuhi.',
+      },
+    ],
+    copyableReferences: [
+      {
+        title: 'Rumus Pembersihan Teks & Duplikat (Tab Kontak)',
+        subtitle: 'Klik Salin lalu ganti A2 sesuai sel data kamu',
+        code: `=PROPER(TRIM(CLEAN(A2)))
+=IF(COUNTIF($B$2:$B$100, B2)>1, "Duplikat", "Unik")`,
+      },
+      {
+        title: 'Rumus Ambil Harga & Anti-Error (Tab Penjualan)',
+        subtitle: 'Ambil data referensi produk dan cegah error #N/A',
+        code: `=IFERROR(VLOOKUP(C2, Produk!$A$2:$D$50, 3, FALSE), 0)
+=IFERROR(XLOOKUP(C2, Produk!$A$2:$A$50, Produk!$C$2:$C$50, 0), 0)`,
+      },
+      {
+        title: 'Rumus Rekap Cabang & Cek Stok (Tab Stok & Rekap)',
+        subtitle: 'Hitung total omzet per cabang dan status pesan ulang stok',
+        code: `=SUMIFS(Penjualan!$G$2:$G$200, Penjualan!$B$2:$B$200, A2)
+=COUNTIFS(Penjualan!$B$2:$B$200, A2, Penjualan!$H$2:$H$200, "Selesai")
+=IF(D2<=E2, "Perlu Restock", "Aman")`,
+      },
+    ],
+    mentorCheckpoints: [
+      'Buka link Google Sheets siswa, langsung cek tab "Uji" apakah 24 indikator ISFORMULA bernilai "Ya ✓".',
+      'Klik beberapa sel di tab Kontak, Penjualan, Stok, Rekap untuk memastikan berisi rumus (=TRIM, =VLOOKUP/=XLOOKUP, =SUMIFS), bukan angka ketikan.',
+      'Cek tab Pivot & Dasbor (grafik muncul dan rapi saat Print Preview A4 Landscape).',
+    ],
     criteria: [
       {
         id: 't2-clean',
-        title: 'Data Cleaning & Text Functions (Kontak)',
+        title: '1. Tab Kontak: Rumus TRIM, CLEAN, PROPER & Cek Duplikat',
         detail:
-          'Apply CLEAN, TRIM, PROPER, LEFT/RIGHT/FIND, COUNTIF duplicates audit, and zero hardcoded cleaning edits.',
+          'Rapikan data pelanggan dengan rumus teks (=TRIM, =CLEAN, =PROPER) dan cek duplikat =COUNTIF (tanpa ketik manual).',
       },
       {
         id: 't2-lookup',
-        title: 'Sales, COGS & Lookup Formulas (Penjualan)',
+        title: '2. Tab Penjualan: VLOOKUP/XLOOKUP, IFERROR & Logika Diskon',
         detail:
-          'Complete VLOOKUP, XLOOKUP/INDEX-MATCH, IFERROR, discount & cancellation logic across 180 transaction rows.',
+          'Lengkapi 180 baris transaksi dengan rumus lookup harga/produk, penangkal error IFERROR, dan status batal/diskon.',
       },
       {
         id: 't2-stok',
-        title: 'Stock Reorder & Branch Summary (Stok & Rekap)',
+        title: '3. Tab Stok & Rekap: SUMIFS, COUNTIFS & Status Restock',
         detail:
-          'Compute SUMIFS, COUNTIFS, gross margin %, under-target flags, and automated restock budget with zero control discrepancy.',
+          'Hitung total penjualan per cabang, persentase margin kotor, dan penanda otomatis stok menipis tanpa selisih total.',
       },
       {
         id: 't2-pivot',
-        title: 'Pivot Table, Dynamic Dashboard & 24 Uji Checks',
+        title: '4. Pivot Table, 2 Grafik Dasbor & 24/24 Cek Tab Uji',
         detail:
-          'Build branch Pivot + 2 executive charts on Dasbor (landscape 1-page print) and pass all 24 automated formula checks in Uji.',
+          'Buat Pivot cabang + 2 grafik ringkas di tab Dasbor (siap cetak Landscape 1 halaman) hingga tab Uji berstatus "Ya ✓".',
       },
     ],
   },
   {
     tier: 3,
     code: 'TIER-3',
-    title: 'AI Collaboration & Presentation Pitch',
+    title: 'Kolaborasi AI & Presentasi Pitch (Docs + Slides)',
     shortTitle: 'AI & Slides',
     subtitle:
-      'Structured RCTF Prompting, Anti-Hallucination Fact-Check Brief & 5-Minute Google Slides Pitch.',
+      'Gunakan AI dengan metode RCTF, buat tabel cek fakta anti-halusinasi + Memo 1 halaman di Docs, lalu rancang 6–8 slide di Google Slides.',
     workspaceTools: ['Google Slides', 'Google Docs', 'Gemini / AI'],
     primaryAppUrl: 'https://docs.google.com/presentation/',
-    primaryAppLabel: 'Open Google Slides',
+    primaryAppLabel: 'Buka Google Slides',
     targetWpm: 34,
     certificateTitle: 'Certified AI & Presentation Specialist',
     certificateSubtitle: 'Career & Campus Tier 3 · Critical AI & Slides',
     examGoal:
-      'Submit both your fact-checked Executive Brief in Google Docs and a clean 6–8 slide C-R-A-P Presentation Deck in Google Slides prepared for a 5-minute campus/work pitch.',
+      'Buat Presentasi 6–8 slide di Google Slides (Kolom 1) dan Dokumen Google Docs berisi Log Prompt RCTF + Tabel Cek Fakta + Memo Keputusan 1 halaman (Kolom 2) berdasarkan data Toko Karya atau topik pilihanmu.',
+    primaryUrlLabel: 'Tautan Presentasi Google Slides / Canva (6–8 Slide) *',
+    primaryUrlPlaceholder: 'https://docs.google.com/presentation/d/.../edit',
+    secondaryUrlLabel: 'Tautan Google Docs (Log Prompt RCTF + Cek Fakta + Memo)',
+    secondaryUrlPlaceholder: 'https://docs.google.com/document/d/.../edit',
+    stepByStepTasks: [
+      {
+        stepNumber: 1,
+        title: 'Susun Prompt AI Metode R-C-T-F',
+        whereToDo: 'Gemini / ChatGPT -> salin hasilnya ke Google Docs',
+        instructions: [
+          'Tulis prompt ke AI dengan rumus RCTF: Role (peran AI), Context (data ringkasan penjualan/stok dari Tier 2), Task (minta ringkasan & saran), Format (buatkan poin & memo).',
+          'Salin teks prompt asli kamu ke bagian atas dokumen Google Docs sebagai bukti "Log Prompt".',
+        ],
+        expectedOutput: '1 dokumentasi prompt RCTF lengkap beserta jawaban mentah AI di Google Docs.',
+      },
+      {
+        stepNumber: 2,
+        title: 'Buat Tabel Cek Fakta (Anti-Halusinasi) & Memo 1 Halaman',
+        whereToDo: 'Google Docs (dokumen yang sama)',
+        instructions: [
+          'Buat tabel 4 kolom: Klaim/Angka dari AI | Angka Asli di Spreadsheet | Status (Cocok/Salah) | Koreksi.',
+          'Tulis Memo Keputusan 1 halaman di bawahnya berisi: 1) Temuan Utama, 2) 2 Rekomendasi Aksi Nyata, 3) 1 Risiko yang Perlu Diwaspadai.',
+        ],
+        expectedOutput: 'Tabel cek fakta terisi dan Memo 1 halaman berbasis angka asli.',
+      },
+      {
+        stepNumber: 3,
+        title: 'Rancang Dek Presentasi 6–8 Slide Prinsip C-R-A-P',
+        whereToDo: 'Google Slides (docs.google.com/presentation)',
+        instructions: [
+          'Susun 6–8 slide ringkas: Slide 1 Judul, Slide 2 Masalah/Tujuan, Slide 3–4 Data & Grafik dari Tier 2, Slide 5–6 Rekomendasi Aksi, Slide 7 Risiko, Slide 8 Penutup.',
+          'Terapkan C-R-A-P: Contrast (teks gelap di latar terang atau sebaliknya), Repetition (warna & font konsisten tiap slide), Alignment (rata kiri/tengah rapi), Proximity (tiap ide dikelompokkan, jangan penuh teks).',
+        ],
+        expectedOutput: '6–8 slide presentasi siap dipresentasikan dalam 5 menit.',
+      },
+    ],
+    copyableReferences: [
+      {
+        title: 'Template Prompt RCTF (Siap Salin ke Gemini)',
+        subtitle: 'Ganti bagian dalam tanda kurung siku dengan angka dari Sheet Toko Karya milikmu',
+        code: `[Role] Bertindaklah sebagai Analis Bisnis ritel berpengalaman.
+[Context] Berikut data ringkasan penjualan Toko Karya kami: Cabang A omzet Rp [isi angka], Cabang B omzet Rp [isi angka], dan produk stok menipis: [isi nama barang].
+[Task] Analisis cabang paling produktif, jelaskan penyebab potensi kehilangan penjualan, dan beri 2 saran strategi stok bulan depan.
+[Format] Tampilkan dalam bentuk 3 poin temuan utama dan 1 draf Memo Keputusan singkat maksimum 200 kata.`,
+      },
+      {
+        title: 'Format Tabel Cek Fakta (Buat di Google Docs)',
+        subtitle: 'Sisipkan tabel 4 kolom untuk mengaudit apakah angka AI sesuai dengan Spreadsheet',
+        code: `No | Pernyataan / Angka dari AI       | Angka Asli Sheet | Status & Koreksi
+1  | Total omzet Cabang A Rp 45 jt    | Rp 42.500.000    | Perlu Koreksi (AI membulatkan salah)
+2  | Barang paling laku adalah Buku X | Buku X (120 pcs) | Cocok ✓`,
+      },
+    ],
+    mentorCheckpoints: [
+      'Buka link Google Slides (Kolom 1): cek jumlah 6–8 slide, teks tidak penuh menumpuk, grafik terbaca.',
+      'Buka link Google Docs (Kolom 2): cek ada Log Prompt RCTF, tabel perbandingan klaim AI vs angka asli, dan Memo 1 halaman.',
+      'Minta siswa mempresentasikan inti slide secara singkat (3–5 menit) saat sesi lab.',
+    ],
     criteria: [
       {
         id: 't3-prompt',
-        title: 'RCTF Prompt Engineering Log',
+        title: '1. Log Prompt RCTF (Role, Context, Task, Format)',
         detail:
-          'Document structured Role-Context-Task-Format prompts for business memo drafting or university/scholarship research.',
+          'Dokumentasikan prompt terstruktur (Role, Context, Task, Format) yang dipakai di AI ke dalam Google Docs.',
       },
       {
         id: 't3-factcheck',
-        title: 'Anti-Hallucination Data Verification Table',
+        title: '2. Tabel Cek Fakta Anti-Halusinasi',
         detail:
-          'Cross-check every AI numeric claim against your verified Toko Karya / source numbers in a Google Docs verification log.',
+          'Bandingkan minimal 3 klaim/angka dari AI dengan data Spreadsheet asli di dalam tabel verifikasi Google Docs.',
       },
       {
         id: 't3-slides',
-        title: '6–8 Slide Executive Pitch Deck (C-R-A-P)',
+        title: '3. Dek Presentasi 6–8 Slide Rapi (Prinsip C-R-A-P)',
         detail:
-          'Design consistent typography, visual hierarchy, and data charts in Google Slides with clean, non-crowded slides.',
+          'Buat 6–8 slide di Google Slides dengan warna kontras, font konsisten, tata letak sejajar, dan grafik data yang jelas.',
       },
       {
         id: 't3-memo',
-        title: '1-Page Manager Decision Memo (Google Docs)',
+        title: '4. Memo Keputusan Manajer (1 Halaman Google Docs)',
         detail:
-          'Deliver concise findings, 2 actionable recommendations, and 1 quantified risk grounded in real spreadsheet figures.',
+          'Tulis memo ringkas berisi temuan utama, 2 rekomendasi aksi nyata, dan 1 risiko berbasis data terverifikasi.',
       },
     ],
   },
   {
     tier: 4,
     code: 'TIER-4',
-    title: 'Workflow Automation & Career Capstone',
+    title: 'Otomasi Kerja & Web Portofolio (Capstone Akhir)',
     shortTitle: 'Capstone & Auto',
     subtitle:
-      'Forms → Sheets → PDF/Gmail Automation, Vibe Coding Web Portfolio & Final Readiness Test.',
+      'Hubungkan Google Forms ke Sheets + buat otomasi PDF/Email, bangun Web Portofolio via Vibe Coding, dan capai ≥ 35 WPM.',
     workspaceTools: ['Google Forms', 'Google Sheets', 'Gmail / Apps Script'],
     primaryAppUrl: 'https://docs.google.com/forms/',
-    primaryAppLabel: 'Open Google Forms',
+    primaryAppLabel: 'Buka Google Forms',
     targetWpm: 35,
     certificateTitle: 'IDS Career & University Ready Graduate',
     certificateSubtitle: 'Career & Campus Tier 4 · Automation & Capstone',
     examGoal:
-      'Demonstrate an end-to-end Google Workspace automation (Forms → Sheets → Docs/Email) plus a functional Vibe Coding career/campus web portfolio and achieve ≥ 35 WPM.',
+      'Buat sistem otomasi Google Forms -> Google Sheets -> Email/Dokumen otomatis (Kolom 1), buat 1 Web Portofolio karir/bisnis hasil Vibe Coding (Kolom 2), capai kecepatan ketik ≥ 35 WPM, dan lakukan demo singkat ke Mentor.',
+    primaryUrlLabel: 'Tautan Google Forms / Sheets / Apps Script Otomasi *',
+    primaryUrlPlaceholder: 'https://docs.google.com/forms/d/... atau https://docs.google.com/spreadsheets/d/...',
+    secondaryUrlLabel: 'Tautan Web Portofolio Vibe Coding (atau AI Studio / GitHub)',
+    secondaryUrlPlaceholder: 'https://nama-web-kamu.vercel.app/... atau https://aistudio.google.com/...',
+    stepByStepTasks: [
+      {
+        stepNumber: 1,
+        title: 'Buat Google Form & Sambungkan ke Google Sheets',
+        whereToDo: 'Google Forms -> Responses -> Link to Sheets',
+        instructions: [
+          'Buat Google Form (contoh: Form Pendaftaran Workshop / Order Produk / Buku Tamu) berisi 5 isian: Nama, Email, No WA, Pilihan Paket, Catatan.',
+          'Buka tab Responses -> klik ikon hijau "Link to Sheets" -> Create a new spreadsheet.',
+          'Uji isi form 1–2 kali dan pastikan data langsung masuk otomatis ke baris baru di Google Sheets.',
+        ],
+        expectedOutput: '1 Google Form aktif terhubung langsung ke Google Sheets.',
+      },
+      {
+        stepNumber: 2,
+        title: 'Pasang Otomasi Trigger -> Action (Apps Script)',
+        whereToDo: 'Google Sheets -> Extensions -> Apps Script',
+        instructions: [
+          'Di Google Sheets hasil form, klik menu Extensions -> Apps Script.',
+          'Tempel contoh skrip pengirim email konfirmasi otomatis (ada di kotak referensi di bawah), lalu klik Triggers (ikon jam) -> Add Trigger -> Event Type: On form submit.',
+          'Uji kirim form menggunakan email milikmu sendiri untuk memastikan balasan email otomatis masuk ke inbox!',
+        ],
+        expectedOutput: 'Saat form dikirim, sistem otomatis mengirim email/konfirmasi tanpa ketik ulang.',
+      },
+      {
+        stepNumber: 3,
+        title: 'Bangun Web Portofolio (Vibe Coding bersama AI)',
+        whereToDo: 'Google AI Studio / Gemini Canvas -> Publish / Deploy',
+        instructions: [
+          'Minta AI (dengan prompt terstruktur) membuatkan halaman Web Portofolio 1 halaman berisi: Profil Diri, Link CV (Tier 1), Ringkasan Dashboard Data (Tier 2), dan Slide Presentasi (Tier 3).',
+          'Uji tampilan di ukuran laptop & HP agar rapi, lalu tempel link web atau link proyeknya di Kolom 2.',
+        ],
+        expectedOutput: 'Web portofolio berfungsi yang merangkum hasil karya Tier 1–3.',
+      },
+      {
+        stepNumber: 4,
+        title: 'Target Ketik ≥ 35 WPM & Demo Singkat di Depan Mentor',
+        whereToDo: 'Panel Mengetik + Sesi Lab',
+        instructions: [
+          'Latih ketik 10 jari di panel atas sampai menembus minimal 35 WPM.',
+          'Siapkan demo singkat di depan Mentor (tunjukkan form masuk ke sheet, email otomatis terkirim, dan buka web portofolio).',
+        ],
+        expectedOutput: 'Kecepatan ketik ≥ 35 WPM & lulus uji tanya-jawab demo bersama Mentor.',
+      },
+    ],
+    copyableReferences: [
+      {
+        title: 'Contoh Skrip Otomasi Kirim Email Saat Form Masuk (Apps Script)',
+        subtitle: 'Salin ke Extensions -> Apps Script di Google Sheets hasil Form, lalu pasang Trigger "On form submit"',
+        code: `function kirimKonfirmasiOtomatis(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  var lastRow = sheet.getLastRow();
+  var nama = sheet.getRange(lastRow, 2).getValue();   // Kolom B: Nama
+  var email = sheet.getRange(lastRow, 3).getValue();  // Kolom C: Email
+  var paket = sheet.getRange(lastRow, 4).getValue();  // Kolom D: Pilihan
+
+  if (!email) return;
+  MailApp.sendEmail({
+    to: email,
+    subject: "Konfirmasi Pendaftaran Diterima - " + nama,
+    body: "Halo " + nama + ",\\n\\nData pendaftaran Anda untuk paket (" + paket + ") sudah kami terima otomatis.\\nTerima kasih!"
+  });
+}`,
+      },
+    ],
+    mentorCheckpoints: [
+      'Cek Kolom 1: Form terhubung ke Sheets dan ada bukti respons / skrip Apps Script Trigger aktif.',
+      'Cek Kolom 2 atau Screenshot: Web portofolio Vibe Coding bisa dibuka dan menampilkan karya siswa.',
+      'Cek kecepatan mengetik siswa (target ≥ 35 WPM) dan minta siswa menjelaskan alur kerja otomasi secara lisan.',
+    ],
     criteria: [
       {
         id: 't4-forms',
-        title: 'Google Forms → Sheets Live Data Pipeline',
+        title: '1. Alur Data Live: Google Forms -> Google Sheets',
         detail:
-          'Build a structured intake form connected cleanly to a normalized Google Sheets response ledger.',
+          'Buat Google Form rapi dan sambungkan langsung ke Google Sheets sehingga setiap kiriman tercatat otomatis.',
       },
       {
         id: 't4-auto',
-        title: 'Trigger → Action Workflow Automation',
+        title: '2. Otomasi Trigger -> Action (Apps Script / Email)',
         detail:
-          'Implement automated PDF/document generation or personalized Gmail confirmation triggered from spreadsheet data.',
+          'Pasang otomasi agar saat form diisi langsung mengirim email balasan atau membuat dokumen PDF otomatis.',
       },
       {
         id: 't4-web',
-        title: 'Career / Campus Web Portfolio (Vibe Coding)',
+        title: '3. Web Portofolio Karir/Kampus (Vibe Coding)',
         detail:
-          'Build and test a responsive personal portfolio or business web mini-app showcasing Tier 1–3 deliverables.',
+          'Bangun halaman web portofolio responsif berisi profil dan karya terbaik dari Tier 1–3 bersama AI.',
       },
       {
         id: 't4-demo',
-        title: '35 WPM Typing & Live Demo Defense',
+        title: '4. Target Ketik 35 WPM & Demo Lisan ke Mentor',
         detail:
-          'Pass final Mentor Q&A walkthrough, explain formula fixes live, and meet the 35 WPM workplace typing benchmark.',
+          'Tunjukkan alur otomasi berjalan nyata, jelaskan cara kerja rumus/skripnya, dan penuhi target ketik 35 WPM.',
       },
     ],
   },

@@ -660,33 +660,65 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Bar 2: Lab Practice */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-500 dark:text-neutral-400 font-medium">
-                          Lab Practice
-                        </span>
-                        <span
-                          className={`font-mono font-bold ${
-                            labPassing
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-blue-600 dark:text-blue-400'
-                          }`}
-                        >
-                          {student.score}%
-                        </span>
-                      </div>
-                      <div className="h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            labPassing ? 'bg-emerald-500' : 'bg-blue-500'
-                          }`}
-                          style={{
-                            width: `${Math.min(100, Math.max(0, student.score))}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
+                    {/* Bar 2: Lab Practice (Active Level) OR Accelerate Tier Avg OR VIP Progress */}
+                    {(() => {
+                      const prevLevelScore =
+                        !item.isAccelerate && !item.isAccelerateVip && student.level > 0
+                          ? student.levelScores?.[student.level - 1]
+                          : undefined;
+                      const bar2Label = item.isAccelerateVip
+                        ? 'VIP Mastery'
+                        : item.isAccelerate
+                          ? 'Tier Score'
+                          : `Lab Practice (L${student.level})`;
+                      const bar2Value = item.isAccelerateVip
+                        ? (item.vipProgress.certificateScore ?? item.vipProgress.progressPct)
+                        : item.isAccelerate
+                          ? item.accSummary.averageScorePct
+                          : student.score;
+                      const bar2Text =
+                        item.isAccelerate && item.accSummary.averageScorePct === 0
+                          ? '-'
+                          : `${bar2Value}%`;
+                      const bar2Title =
+                        !item.isAccelerate &&
+                        !item.isAccelerateVip &&
+                        student.score === 0 &&
+                        typeof prevLevelScore === 'number'
+                          ? `Nilai aktif Level ${student.level} (belum ada tugas L${student.level} terkirim). Level ${student.level - 1} lulus: ${prevLevelScore}%.`
+                          : undefined;
+
+                      return (
+                        <div className="space-y-1" title={bar2Title}>
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-slate-500 dark:text-neutral-400 font-medium truncate">
+                              {bar2Label}
+                            </span>
+                            <span
+                              className={`font-mono font-bold ${
+                                bar2Value >= PASSING_SCORE_THRESHOLD
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-blue-600 dark:text-blue-400'
+                              }`}
+                            >
+                              {bar2Text}
+                            </span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                bar2Value >= PASSING_SCORE_THRESHOLD
+                                  ? 'bg-emerald-500'
+                                  : 'bg-blue-500'
+                              }`}
+                              style={{
+                                width: `${Math.min(100, Math.max(0, bar2Value))}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* Bar 2: IDS Brain Self-Study */}
                     <div className="space-y-1">
@@ -1134,11 +1166,21 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                           </span>
                         </div>
 
-                        {tierDef.tier === 2 && (
-                          <div className="rounded-lg bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/80 dark:border-[#E5B94C]/30 px-3 py-2 text-[11px] text-[#92400E] dark:text-[#FCD34D]">
-                            <strong>Pemeriksaan Manual Wajib (Tier 2):</strong> Buka tautan Google Sheets siswa dan periksa langsung 24 pemeriksaan <code>ISFORMULA</code> di tab <code>Uji</code>, <code>Stok</code>, <code>Rekap</code>, <code>Pivot</code> &amp; <code>Dasbor</code>.
+                        <div className="rounded-lg bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/80 dark:border-sky-500/30 px-3 py-2 space-y-1 text-[11px] text-sky-900 dark:text-sky-200">
+                          <div className="font-bold">
+                            Panduan Cek Cepat Mentor — Tier {tierDef.tier}:
                           </div>
-                        )}
+                          <ul className="list-disc pl-4 space-y-0.5">
+                            {tierDef.mentorCheckpoints.map((cp, idx) => (
+                              <li key={`${draftKey}-cp-${idx}`}>{cp}</li>
+                            ))}
+                          </ul>
+                          {tierDef.tier === 2 && (
+                            <p className="pt-0.5 text-amber-800 dark:text-[#FCD34D]">
+                              <strong>Wajib Cek Tab Uji:</strong> Pastikan 24 rumus <code>ISFORMULA</code> di tab <code>Uji</code>, <code>Stok</code>, <code>Rekap</code>, <code>Pivot</code> &amp; <code>Dasbor</code> bernilai benar.
+                            </p>
+                          )}
+                        </div>
 
                         {(displayEvidence?.workUrl ||
                           displayEvidence?.secondaryUrl ||
@@ -1152,7 +1194,9 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                             )}
                             {displayEvidence.workUrl && (
                               <div>
-                                <span className="text-slate-400">Primary URL: </span>
+                                <span className="text-slate-400">
+                                  {tierDef.primaryUrlLabel.replace(/\s*\*$/, '')}:{' '}
+                                </span>
                                 <a
                                   href={displayEvidence.workUrl}
                                   target="_blank"
@@ -1165,7 +1209,9 @@ export const OwnerAssessmentView: React.FC<OwnerAssessmentViewProps> = ({
                             )}
                             {displayEvidence.secondaryUrl && (
                               <div>
-                                <span className="text-slate-400">Secondary URL: </span>
+                                <span className="text-slate-400">
+                                  {tierDef.secondaryUrlLabel}:{' '}
+                                </span>
                                 <a
                                   href={displayEvidence.secondaryUrl}
                                   target="_blank"

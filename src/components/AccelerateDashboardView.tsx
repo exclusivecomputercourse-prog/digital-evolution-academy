@@ -98,8 +98,8 @@ export const AccelerateDashboardView: React.FC<AccelerateDashboardViewProps> = (
 
   const scheduleLabel = isOnlineStudent
     ? BATCH_TIME_MAP[ONLINE_BATCH_NUMBER]
-    : studentBatch >= 1 && studentBatch <= 9
-      ? `Sunday · ${BATCH_TIME_MAP[studentBatch] ?? '09:00 WIB'}`
+    : studentBatch >= 1 && studentBatch <= 8
+      ? `Sunday · ${(BATCH_TIME_MAP[studentBatch] ?? '09:00 WIB').replace(/^Minggu,\s*/i, '')}`
       : 'Fast-Track Lab Session';
 
   const handleQuickMentorHelp = () => {
@@ -134,7 +134,7 @@ export const AccelerateDashboardView: React.FC<AccelerateDashboardViewProps> = (
             Student Dashboard · Accelerate Track
           </h1>
           <p className="text-xs text-slate-500 dark:text-neutral-400">
-            No Level 0–10 steps — complete 4 tiered Google Workspace competency exams to earn all 4 career &amp; campus certificates.
+            Jalur cepat 4 Tier Google Workspace — ikuti panduan langkah di tiap Tier lalu kirim link hasil kerja untuk meraih 4 sertifikat.
           </p>
         </div>
 
@@ -301,10 +301,10 @@ export const AccelerateDashboardView: React.FC<AccelerateDashboardViewProps> = (
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-[#1E293B] dark:text-white">
-            4 Tiered Competency Tests (Passing Standard ≥ {PASSING_SCORE_THRESHOLD}%)
+            4 Modul &amp; Ujian Kompetensi Berjenjang (Standar Lulus ≥ {PASSING_SCORE_THRESHOLD}%)
           </h2>
           <span className="text-[11px] text-slate-500 dark:text-neutral-400">
-            Pass each tier exam to unlock the next tier &amp; certificate
+            Klik tombol di kartu Tier aktif untuk melihat panduan langkah demi langkah &amp; contoh
           </span>
         </div>
 
@@ -375,22 +375,31 @@ export const AccelerateDashboardView: React.FC<AccelerateDashboardViewProps> = (
                       }`}
                     >
                       {isPassed && typeof (sub?.verifiedSnapshot?.score ?? sub?.score) === 'number'
-                        ? `Passed ${sub?.verifiedSnapshot?.score ?? sub?.score}%`
+                        ? `Lulus ${sub?.verifiedSnapshot?.score ?? sub?.score}%`
                         : isSyncFailed
-                          ? 'Sync Failed'
+                          ? 'Gagal Sync'
                           : isNeedsRevision
-                            ? `Revision${typeof sub?.score === 'number' ? ` (${sub.score}%)` : ''}`
+                            ? `Perlu Revisi${typeof sub?.score === 'number' ? ` (${sub.score}%)` : ''}`
                             : isSubmitted
-                              ? 'Pending Review'
+                              ? 'Menunggu Nilai Mentor'
                               : unlocked
-                                ? `${doneCount}/${totalCriteria} Criteria`
-                                : 'Locked'}
+                                ? `${doneCount}/${totalCriteria} Kriteria`
+                                : 'Terkunci'}
                     </span>
                   </div>
 
                   <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed">
                     {tierDef.subtitle}
                   </p>
+
+                  <div className="text-[11px] text-slate-500 dark:text-neutral-400 flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/[0.06] font-semibold">
+                      {tierDef.stepByStepTasks.length} Langkah Panduan
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/[0.06]">
+                      {tierDef.workspaceTools.join(' + ')}
+                    </span>
+                  </div>
 
                   <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-[#131314] overflow-hidden">
                     <div
@@ -405,8 +414,8 @@ export const AccelerateDashboardView: React.FC<AccelerateDashboardViewProps> = (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <span className="text-[11px] font-medium text-slate-500 dark:text-neutral-400">
                     {isPassed
-                      ? `Cert ${tierDef.tier} Unlocked ✓`
-                      : `Target: Cert ${tierDef.tier} (${tierDef.targetWpm} WPM)`}
+                      ? `Sertifikat ${tierDef.tier} Terbuka ✓`
+                      : `Target: Sertifikat ${tierDef.tier} (${tierDef.targetWpm} WPM)`}
                   </span>
 
                   <button
@@ -423,10 +432,10 @@ export const AccelerateDashboardView: React.FC<AccelerateDashboardViewProps> = (
                   >
                     <span>
                       {isPassed
-                        ? 'Review Submission'
+                        ? 'Lihat Hasil'
                         : unlocked
-                          ? `Open Tier ${tierDef.tier} Test`
-                          : 'Pass Previous Tier'}
+                          ? `Buka Panduan & Tugas Tier ${tierDef.tier}`
+                          : `Luluskan Tier ${tierDef.tier - 1} Dulu`}
                     </span>
                     {unlocked && <ArrowRight className="w-3.5 h-3.5" />}
                   </button>

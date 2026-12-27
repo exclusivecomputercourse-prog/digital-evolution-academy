@@ -65,9 +65,6 @@ const DigitalLibraryView = lazy(() =>
 const EnglishView = lazy(() =>
   import('./components/EnglishView').then((m) => ({ default: m.EnglishView }))
 );
-const GeneralView = lazy(() =>
-  import('./components/GeneralView').then((m) => ({ default: m.GeneralView }))
-);
 const LogicGameView = lazy(() =>
   import('./components/LogicGameView').then((m) => ({
     default: m.LogicGameView,
@@ -411,7 +408,7 @@ function loadStoredSession(): StoredSessionPayload | null {
     if (!parsed?.user?.id || !parsed?.user?.role) return null;
     return {
       user: parsed.user,
-      activePage: parsed.activePage === 'public' ? 'public' : 'lab',
+      activePage: 'lab',
       activeLabMenu:
         parsed.activeLabMenu ??
         (parsed.user.role === 'mentor' ? 'owner-dashboard' : 'student-dashboard'),
@@ -435,12 +432,10 @@ export default function App() {
     resolveRouteMode()
   );
   const [theme, setTheme] = useState<ThemeMode>('dark');
-  const [activePage, setActivePage] = useState<AppPage>(
-    initialSession?.activePage ?? 'lab'
-  );
-  const [openPublicSection, setOpenPublicSection] =
-    useState<PublicSectionKey | null>(null);
-  const [homeClickNonce, setHomeClickNonce] = useState(0);
+  const [activePage, setActivePage] = useState<AppPage>('lab');
+  const [publicPortalInitialSubView, setPublicPortalInitialSubView] = useState<
+    'home' | 'profil'
+  >('home');
   const [loginRoleIntent, setLoginRoleIntent] = useState<UserRole>('student');
   const [loginPortalIntent, setLoginPortalIntent] = useState<
     'active-student' | 'applicant' | 'mentor' | undefined
@@ -1834,29 +1829,35 @@ export default function App() {
     submitForReview: boolean
   ): Promise<{ syncedToCloud: boolean; errorMessage?: string }> => {
     const nowIso = new Date().toISOString();
+    const persistedSubmission: AccelerateTierSubmission = {
+      ...submission,
+      syncStatus: 'synced',
+      storageConfirmed: true,
+      syncError: undefined,
+    };
     const res = await updateStudentAndSyncAsync(
       studentId,
       (s) => {
         const current = normalizeAccelerateProgress(s);
         const nextTiers: Record<number, AccelerateTierSubmission> = {
           ...current.tiers,
-          [submission.tier]: submission,
+          [persistedSubmission.tier]: persistedSubmission,
         };
         return {
           ...s,
           liveActivity: submitForReview
             ? {
                 kind: 'ready',
-                level: submission.tier,
+                level: persistedSubmission.tier,
                 stepIndex: 0,
-                label: `Tier ${submission.tier} Dikirim untuk Verifikasi Mentor`,
+                label: `Tier ${persistedSubmission.tier} Dikirim untuk Verifikasi Mentor`,
                 updatedAt: nowIso,
               }
             : {
                 kind: 'working',
-                level: submission.tier,
+                level: persistedSubmission.tier,
                 stepIndex: 0,
-                label: `Draf Tier ${submission.tier} Disimpan`,
+                label: `Draf Tier ${persistedSubmission.tier} Disimpan`,
                 updatedAt: nowIso,
               },
           accelerateProgress: {
@@ -1866,33 +1867,8 @@ export default function App() {
           },
         };
       },
-      { commitAfterCloud: submitForReview }
+      { commitAfterCloud: true }
     );
-    if (res.syncedToCloud) {
-      const confirmedAt = new Date().toISOString();
-      studentsRef.current = studentsRef.current.map((stu) => {
-        if (stu.id !== studentId) return stu;
-        const curr = stu.accelerateProgress;
-        if (!curr?.tiers?.[submission.tier]) return stu;
-        return {
-          ...stu,
-          accelerateProgress: {
-            ...curr,
-            updatedAt: confirmedAt,
-            tiers: {
-              ...curr.tiers,
-              [submission.tier]: {
-                ...curr.tiers[submission.tier],
-                syncStatus: 'synced',
-                storageConfirmed: true,
-                syncError: undefined,
-              },
-            },
-          },
-        };
-      });
-      setStudents(studentsRef.current);
-    }
     return res;
   };
 
@@ -1934,29 +1910,35 @@ export default function App() {
     submitForReview: boolean
   ): Promise<{ syncedToCloud: boolean; errorMessage?: string }> => {
     const nowIso = new Date().toISOString();
+    const persistedSubmission: AccelerateVipModuleSubmission = {
+      ...submission,
+      syncStatus: 'synced',
+      storageConfirmed: true,
+      syncError: undefined,
+    };
     const res = await updateStudentAndSyncAsync(
       studentId,
       (s) => {
         const current = normalizeVipProgress(s);
         const nextModules: Record<number, AccelerateVipModuleSubmission> = {
           ...current.modules,
-          [submission.moduleNumber]: submission,
+          [persistedSubmission.moduleNumber]: persistedSubmission,
         };
         return {
           ...s,
           liveActivity: submitForReview
             ? {
                 kind: 'ready',
-                level: submission.moduleNumber,
+                level: persistedSubmission.moduleNumber,
                 stepIndex: 0,
-                label: `VIP Modul ${submission.moduleNumber} Dikirim ke Mentor`,
+                label: `VIP Modul ${persistedSubmission.moduleNumber} Dikirim ke Mentor`,
                 updatedAt: nowIso,
               }
             : {
                 kind: 'working',
-                level: submission.moduleNumber,
+                level: persistedSubmission.moduleNumber,
                 stepIndex: 0,
-                label: `Draf VIP Modul ${submission.moduleNumber} Disimpan`,
+                label: `Draf VIP Modul ${persistedSubmission.moduleNumber} Disimpan`,
                 updatedAt: nowIso,
               },
           accelerateVipProgress: {
@@ -1966,33 +1948,8 @@ export default function App() {
           },
         };
       },
-      { commitAfterCloud: submitForReview }
+      { commitAfterCloud: true }
     );
-    if (res.syncedToCloud) {
-      const confirmedAt = new Date().toISOString();
-      studentsRef.current = studentsRef.current.map((stu) => {
-        if (stu.id !== studentId) return stu;
-        const curr = stu.accelerateVipProgress;
-        if (!curr?.modules?.[submission.moduleNumber]) return stu;
-        return {
-          ...stu,
-          accelerateVipProgress: {
-            ...curr,
-            updatedAt: confirmedAt,
-            modules: {
-              ...curr.modules,
-              [submission.moduleNumber]: {
-                ...curr.modules[submission.moduleNumber],
-                syncStatus: 'synced',
-                storageConfirmed: true,
-                syncError: undefined,
-              },
-            },
-          },
-        };
-      });
-      setStudents(studentsRef.current);
-    }
     return res;
   };
 
@@ -2551,21 +2508,10 @@ export default function App() {
     });
   };
 
-  const handleSelectPublicSection = (section?: PublicSectionKey | null) => {
-    setActivePage('public');
-    const resolved = section ?? null;
-    setOpenPublicSection(resolved);
-
-    if (resolved) {
-      setTimeout(() => {
-        const el = document.getElementById('active-menu-panel');
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      }, 80);
-    } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+  const handleSelectPublicSection = (_section?: PublicSectionKey | null) => {
+    setPublicPortalInitialSubView(_section === 'detail-progress-level' ? 'profil' : 'home');
+    navigateAppRoute('public-portal');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleRecordStudentGameResult = (
@@ -2733,7 +2679,9 @@ export default function App() {
 
   const handleViewParentsReport = (studentId: string) => {
     setTrackedStudentId(studentId);
-    handleSelectPublicSection('detail-progress-level');
+    setPublicPortalInitialSubView('profil');
+    navigateAppRoute('public-portal');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSendChatMessage = (roomId: string, text: string) => {
@@ -2860,6 +2808,7 @@ export default function App() {
           chatMessages={studentChatMessages}
           forumOrtuMessages={forumOrtuMessages}
           theme={theme}
+          initialSubView={publicPortalInitialSubView}
           allowNewRegistration={allowNewRegistration}
           registrationLocked={registrationMode === 'locked'}
           onToggleTheme={toggleTheme}
@@ -2878,10 +2827,9 @@ export default function App() {
           onClearChatRoom={handleClearChatRoom}
           onSubmitForumOrtuMessage={handleSubmitForumOrtuMessage}
           onGoToLabRoot={() => {
+            setPublicPortalInitialSubView('home');
             navigateAppRoute('lab-root');
-            if (user) {
-              setActivePage('lab');
-            }
+            setActivePage('lab');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
         />
@@ -2890,25 +2838,22 @@ export default function App() {
   }
 
   const showTopBar =
-    activePage === 'public' ||
-    (activePage === 'lab' &&
-      Boolean(user) &&
-      (needsStudentOnboarding || isSubscriptionLockedStudent));
+    Boolean(user) && (needsStudentOnboarding || isSubscriptionLockedStudent);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#131314] text-[#1E293B] dark:text-[#E3E3E3]">
-      {/* Unified Persistent Top Bar: Hanya untuk Halaman Publik & Guard Onboarding/Subscription */}
+      {/* Unified Persistent Top Bar: Hanya untuk Guard Onboarding/Subscription */}
       {showTopBar && (
         <TopBar
           activePage={activePage}
-          activeSection={openPublicSection}
+          activeSection={null}
           user={user}
           activeLabMenu={activeLabMenu}
           pendingApplicantsCount={applicants.length}
           theme={theme}
           onGoToPublic={() => {
-            setHomeClickNonce((n) => n + 1);
-            handleSelectPublicSection(null);
+            setPublicPortalInitialSubView('home');
+            navigateAppRoute('public-portal');
           }}
           onSelectPublicSection={handleSelectPublicSection}
           onSelectLabMenu={setActiveLabMenu}
@@ -2927,32 +2872,8 @@ export default function App() {
         </div>
       )}
 
-      {/* BAGIAN 1: Halaman Utama Info Publik (Default Beranda, Menu Terbuka Saat Diklik) */}
-      {activePage === 'public' && (
-        <main className="flex-1">
-          <Suspense fallback={<RouteLoadFallback />}>
-            <GeneralView
-              students={students}
-              applicantsCount={applicants.length}
-              trackedStudentId={trackedStudentId}
-              user={user}
-              openSection={openPublicSection}
-              homeClickNonce={homeClickNonce}
-              onSelectSection={handleSelectPublicSection}
-              onSelectTrackedStudent={setTrackedStudentId}
-              onSignIn={handleOpenSignIn}
-              onOpenLab={(targetMenu) => {
-                if (targetMenu) setActiveLabMenu(targetMenu);
-                setActivePage('lab');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            />
-          </Suspense>
-        </main>
-      )}
-
       {/* BAGIAN 2: Halaman Sign In & Lab Praktik (Siswa Terdaftar & Mentor) */}
-      {activePage === 'lab' && !user && (
+      {!user && (
         <main className="relative flex-1 bg-[#070B14]">
           <Suspense fallback={<RouteLoadFallback />}>
             <LoginView

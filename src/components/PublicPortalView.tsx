@@ -139,6 +139,7 @@ interface PublicPortalViewProps {
   chatMessages: ChatRoomMessage[];
   forumOrtuMessages: ChatRoomMessage[];
   theme: ThemeMode;
+  initialSubView?: PublicSubView;
   allowNewRegistration: boolean;
   registrationLocked: boolean;
   onToggleTheme: () => void;
@@ -191,6 +192,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
   chatMessages,
   forumOrtuMessages,
   theme,
+  initialSubView,
   allowNewRegistration,
   registrationLocked,
   onToggleTheme,
@@ -210,7 +212,12 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
   onSubmitForumOrtuMessage,
   onGoToLabRoot,
 }) => {
-  const [subView, setSubView] = useState<PublicSubView>('home');
+  const [subView, setSubView] = useState<PublicSubView>(initialSubView ?? 'home');
+  useEffect(() => {
+    if (initialSubView) {
+      setSubView(initialSubView);
+    }
+  }, [initialSubView]);
   const [newsSlideIdx, setNewsSlideIdx] = useState(0);
   const [isNewsPaused, setIsNewsPaused] = useState(false);
   const [newsTouchX, setNewsTouchX] = useState<number | null>(null);
