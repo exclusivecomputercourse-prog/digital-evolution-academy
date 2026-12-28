@@ -551,9 +551,6 @@ export default function App() {
   chatMessagesRef.current = chatMessages;
   const cashEntriesRef = useRef<CashJournalEntry[]>(cashEntries);
   cashEntriesRef.current = cashEntries;
-  const [cloudStudentsLoaded, setCloudStudentsLoaded] = useState(false);
-  const [cloudCashLoaded, setCloudCashLoaded] = useState(false);
-  const hasAutoSyncedCashRef = useRef(false);
 
   // Lab Praktik Auth & Navigation State
   const [user, setUser] = useState<AuthUser | null>(
@@ -793,7 +790,6 @@ export default function App() {
         }
         const normalizedCloudStudents = normalizeStudentSchools(cloudStudents);
         setStudents(normalizedCloudStudents);
-        setCloudStudentsLoaded(true);
         setTrackedStudentId((prev) =>
           prev && normalizedCloudStudents.some((s) => s.id === prev)
             ? prev
@@ -834,15 +830,7 @@ export default function App() {
     );
 
     const unsubCashEntries = subscribeCashEntriesFromCloud((cloudCashEntries) => {
-      setCashEntries((prev) => {
-        const cloudIds = new Set(cloudCashEntries.map((item) => item.id));
-        const localUnsynced = prev.filter((item) => !cloudIds.has(item.id));
-        const merged = [...cloudCashEntries, ...localUnsynced].sort((a, b) =>
-          b.recordedAt.localeCompare(a.recordedAt)
-        );
-        return merged;
-      });
-      setCloudCashLoaded(true);
+      setCashEntries(cloudCashEntries);
     });
 
     const unsubModulVipChecklist = subscribeModulVipChecklistFromCloud(
@@ -2003,19 +1991,6 @@ export default function App() {
     }
     return addedCount;
   };
-
-  useEffect(() => {
-    if (
-      user?.role !== 'mentor' ||
-      !cloudStudentsLoaded ||
-      !cloudCashLoaded ||
-      hasAutoSyncedCashRef.current
-    ) {
-      return;
-    }
-    hasAutoSyncedCashRef.current = true;
-    handleSyncPaidStudentsToJournal();
-  }, [user?.role, cloudStudentsLoaded, cloudCashLoaded]);
 
   const handleDeactivateStudentSubscription = (studentId: string) => {
     const nowIso = new Date().toISOString();
