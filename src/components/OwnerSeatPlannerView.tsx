@@ -980,7 +980,7 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
                   <h3 className="text-xs sm:text-sm font-bold text-[#1E293B] dark:text-white truncate min-w-0">
                     {`Batch ${b.batch}: `}
                     <span className="font-medium text-slate-500 dark:text-neutral-400">
-                      {BATCH_TIME_MAP[b.batch]}
+                      {(BATCH_TIME_MAP[b.batch] ?? '').replace(/^Minggu,/i, 'Sunday,')}
                     </span>
                   </h3>
 
