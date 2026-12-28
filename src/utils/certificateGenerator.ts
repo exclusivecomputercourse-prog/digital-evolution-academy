@@ -53,7 +53,10 @@ function formatCertificateDateUpper(iso?: string): string {
 }
 
 function getCurriculumRangeLabel(levelMeta: CurriculumLevel): string {
-  if (levelMeta.id.startsWith('accelerate-tier-')) {
+  if (
+    levelMeta.id.startsWith('accelerate-tier-') ||
+    levelMeta.id.startsWith('accelerate-vip-')
+  ) {
     return `${levelMeta.semesterTag} · Lulus ≥ ${PASSING_SCORE_THRESHOLD}%`;
   }
   const codes = levelMeta.practiceSteps
@@ -93,9 +96,12 @@ export async function renderCertificateCanvas(
   const { student, levelMeta, score, issuedDateIso } = input;
   const issueYear = (issuedDateIso ? new Date(issuedDateIso) : new Date()).getFullYear();
   const isAccelerateCert = levelMeta.id.startsWith('accelerate-tier-');
-  const certNumber = isAccelerateCert
-    ? `IDS/ACC-T${levelMeta.level}/${student.studentCode}/${issueYear}`
-    : `IDS/L${String(levelMeta.level).padStart(2, '0')}/${student.studentCode}/${issueYear}`;
+  const isVipCert = levelMeta.id.startsWith('accelerate-vip-');
+  const certNumber = isVipCert
+    ? `IDS/VIP/${student.studentCode}/${issueYear}`
+    : isAccelerateCert
+      ? `IDS/ACC-T${levelMeta.level}/${student.studentCode}/${issueYear}`
+      : `IDS/L${String(levelMeta.level).padStart(2, '0')}/${student.studentCode}/${issueYear}`;
 
   const NAVY = '#154378';
   const DARK = '#1E293B';
@@ -222,9 +228,12 @@ export async function renderCertificateCanvas(
   // Level Title & Core Details
   ctx.fillStyle = NAVY;
   ctx.font = `800 41px ${FONT_SANS}`;
+  const headingTitle = isVipCert
+    ? levelMeta.title
+    : `${isAccelerateCert ? 'Tier' : 'Level'} ${levelMeta.level} — ${levelMeta.title}`;
   const levelLines = wrapCanvasText(
     ctx,
-    `${isAccelerateCert ? 'Tier' : 'Level'} ${levelMeta.level} — ${levelMeta.title}`,
+    headingTitle,
     LEFT_MAX_W
   ).slice(0, 2);
   let currY = 684;
@@ -315,7 +324,11 @@ export async function renderCertificateCanvas(
 
   ctx.fillStyle = NAVY;
   ctx.font = `700 19px ${FONT_SANS}`;
-  ctx.fillText(`LEVEL ${levelMeta.level}`, sealCx, sealCy + 39);
+  ctx.fillText(
+    isVipCert ? 'PROGRAM VIP' : isAccelerateCert ? `TIER ${levelMeta.level}` : `LEVEL ${levelMeta.level}`,
+    sealCx,
+    sealCy + 39
+  );
 
   // 3. Address & Date Block (x = 875 .. 1250)
   ctx.textAlign = 'left';
@@ -360,7 +373,15 @@ export async function renderCertificateCanvas(
 
   ctx.fillStyle = NAVY;
   ctx.font = `700 23px ${FONT_SANS}`;
-  ctx.fillText(`KOMPETENSI TERUJI · LEVEL ${levelMeta.level}`, padX, cardY1 + 66);
+  ctx.fillText(
+    isVipCert
+      ? 'KOMPETENSI TERUJI · ACCELERATE VIP'
+      : isAccelerateCert
+        ? `KOMPETENSI TERUJI · TIER ${levelMeta.level}`
+        : `KOMPETENSI TERUJI · LEVEL ${levelMeta.level}`,
+    padX,
+    cardY1 + 66
+  );
 
   ctx.fillStyle = MUTED;
   ctx.font = `500 20px ${FONT_SANS}`;
@@ -379,45 +400,55 @@ export async function renderCertificateCanvas(
   ctx.lineTo(cardX2 - 30, headerDivY);
   ctx.stroke();
 
-  // Dynamic Competencies from levelMeta.unlockedSkills (up to 4 items)
-  const skills = levelMeta.unlockedSkills.slice(0, 4);
+  // Dynamic Competencies from levelMeta.unlockedSkills (up to 4 items standard, up to 8 adaptive for Modul VIP)
+  const useCompactSkillList = levelMeta.unlockedSkills.length > 4;
+  const skills = levelMeta.unlockedSkills.slice(0, useCompactSkillList ? 8 : 4);
   const footBoxY1 = cardY2 - 122;
   const maxContentY = footBoxY1 - 24;
-  let itemY = headerDivY + 28;
+  let itemY = headerDivY + (useCompactSkillList ? 20 : 28);
 
   skills.forEach((skill, idx) => {
-    if (itemY + 40 > maxContentY) return;
+    const minRowHeight = useCompactSkillList ? 28 : 40;
+    if (itemY + minRowHeight > maxContentY) return;
 
     const codeLabel = String(idx + 1).padStart(2, '0');
-    drawRoundedRectPath(ctx, padX, itemY, 42, 32, 8);
+    const pillW = useCompactSkillList ? 36 : 42;
+    const pillH = useCompactSkillList ? 26 : 32;
+    const textOffsetX = useCompactSkillList ? 48 : 56;
+    drawRoundedRectPath(ctx, padX, itemY, pillW, pillH, 8);
     ctx.fillStyle = '#E8F0FA';
     ctx.fill();
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = NAVY;
-    ctx.font = `700 19px ${FONT_SANS}`;
-    ctx.fillText(codeLabel, padX + 21, itemY + 16);
+    ctx.font = `700 ${useCompactSkillList ? 16 : 19}px ${FONT_SANS}`;
+    ctx.fillText(codeLabel, padX + pillW / 2, itemY + pillH / 2);
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = DARK;
-    ctx.font = `600 22px ${FONT_SANS}`;
-    const skillLines = wrapCanvasText(ctx, skill, innerW - 56).slice(0, 4);
-    let sy = itemY + 22;
+    ctx.font = `600 ${useCompactSkillList ? 18 : 22}px ${FONT_SANS}`;
+    const skillLines = wrapCanvasText(ctx, skill, innerW - textOffsetX).slice(
+      0,
+      useCompactSkillList ? 2 : 4
+    );
+    const lineStep = useCompactSkillList ? 23 : 29;
+    let sy = itemY + (useCompactSkillList ? 19 : 22);
     for (const line of skillLines) {
       if (sy > maxContentY) break;
-      ctx.fillText(line, padX + 56, sy);
-      sy += 29;
+      ctx.fillText(line, padX + textOffsetX, sy);
+      sy += lineStep;
     }
 
-    itemY = sy + 24;
-    if (idx < skills.length - 1 && itemY + 12 < maxContentY) {
+    itemY = sy + (useCompactSkillList ? 12 : 24);
+    if (idx < skills.length - 1 && itemY + 8 < maxContentY) {
+      const divOffset = useCompactSkillList ? 6 : 12;
       ctx.strokeStyle = '#F1F5F9';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(padX, itemY - 12);
-      ctx.lineTo(cardX2 - 30, itemY - 12);
+      ctx.moveTo(padX, itemY - divOffset);
+      ctx.lineTo(cardX2 - 30, itemY - divOffset);
       ctx.stroke();
     }
   });

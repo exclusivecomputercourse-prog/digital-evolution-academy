@@ -759,9 +759,28 @@ export async function saveModulVipChecklistInCloud(
       notes[cleanKey] = cleanNote;
     }
   });
+  const itemStudents: Record<string, string[]> = {};
+  Object.entries(state.itemStudents || {}).forEach(([k, v]) => {
+    const cleanKey = String(k).trim().slice(0, 24);
+    if (!cleanKey || !Array.isArray(v) || Object.keys(itemStudents).length >= 150) {
+      return;
+    }
+    const cleanIds = Array.from(
+      new Set(
+        v
+          .filter((id): id is string => typeof id === 'string')
+          .map((id) => id.trim().slice(0, 128))
+          .filter(Boolean)
+      )
+    ).slice(0, 50);
+    if (cleanIds.length > 0) {
+      itemStudents[cleanKey] = cleanIds;
+    }
+  });
   const payload = {
     checkedItems,
     notes,
+    itemStudents,
     updatedAt: (state.updatedAt || new Date().toISOString()).slice(0, 64),
     updatedBy: state.updatedBy?.trim().slice(0, 120) || null,
   };
@@ -959,9 +978,29 @@ export function subscribeModulVipChecklistFromCloud(
           }
         );
       }
+      const itemStudents: Record<string, string[]> = {};
+      if (data.itemStudents && typeof data.itemStudents === 'object') {
+        Object.entries(data.itemStudents as Record<string, unknown>).forEach(
+          ([k, v]) => {
+            if (!Array.isArray(v)) return;
+            const cleanIds = Array.from(
+              new Set(
+                v
+                  .filter((id): id is string => typeof id === 'string')
+                  .map((id) => id.trim())
+                  .filter(Boolean)
+              )
+            );
+            if (cleanIds.length > 0) {
+              itemStudents[k] = cleanIds;
+            }
+          }
+        );
+      }
       onData({
         checkedItems,
         notes,
+        itemStudents,
         updatedAt:
           typeof data.updatedAt === 'string'
             ? data.updatedAt

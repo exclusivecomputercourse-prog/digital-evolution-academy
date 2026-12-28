@@ -29,11 +29,20 @@ import {
   TOTAL_LEVEL_COUNT,
   formatBatchLabel,
 } from '../data/mockData';
-import { AuthUser, CurriculumLevel, StudentRecord } from '../types/lms';
+import {
+  AuthUser,
+  CurriculumLevel,
+  ModulVipChecklistState,
+  StudentRecord,
+} from '../types/lms';
 import {
   downloadCertificatePng,
   renderCertificateDataUrl,
 } from '../utils/certificateGenerator';
+import {
+  applyModulVipCompetenciesToLevelMeta,
+  buildVipCertificateLevelMeta,
+} from '../utils/modulVipCompetencies';
 import { compressPassfoto } from '../utils/imageUtils';
 import {
   downloadKtsPng,
@@ -50,6 +59,7 @@ interface CertificatesViewProps {
   user: AuthUser;
   currentStudent: StudentRecord | null;
   allStudents: StudentRecord[];
+  modulVipChecklist?: ModulVipChecklistState;
   ownerSection?: OwnerCertificatesSection;
   onSelectOwnerSection?: (section: OwnerCertificatesSection) => void;
   onUpdateStudentPhoto?: (
@@ -66,14 +76,7 @@ interface IssuedCertificateItem {
   score: number;
   issuedIso: string;
   dateKey: string; // YYYY-MM-DD local date
-}
-
-function buildVipCertificateLevelMeta(): CurriculumLevel {
-  return {
-    ...(CURRICULUM_LEVELS[4] ?? CURRICULUM_LEVELS[0]),
-    level: 10,
-    title: 'Accelerate VIP · Spreadsheet Mastery (12 Modul)',
-  };
+  assignedModulCount?: number;
 }
 
 function toLocalDateKey(iso?: string): string {
@@ -230,6 +233,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   user,
   currentStudent,
   allStudents,
+  modulVipChecklist,
   ownerSection,
   onSelectOwnerSection,
   onUpdateStudentPhoto,
@@ -299,7 +303,8 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
           vip.certificateScore >= PASSING_SCORE_THRESHOLD &&
           vip.certificateIssuedAt
         ) {
-          const vipMeta = buildVipCertificateLevelMeta();
+          const { levelMeta: vipMeta, assignedModulCount } =
+            buildVipCertificateLevelMeta(student, modulVipChecklist);
           items.push({
             key: `${student.id}-VIP`,
             student,
@@ -307,6 +312,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
             score: vip.certificateScore,
             issuedIso: vip.certificateIssuedAt,
             dateKey: toLocalDateKey(vip.certificateIssuedAt),
+            assignedModulCount,
           });
         }
         continue;
@@ -329,7 +335,13 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
           ) {
             continue;
           }
-          const levelMeta = accelerateTierToCertificateLevelMeta(tierDef);
+          const baseTierMeta = accelerateTierToCertificateLevelMeta(tierDef);
+          const { levelMeta, assignedModulCount } =
+            applyModulVipCompetenciesToLevelMeta(
+              student,
+              baseTierMeta,
+              modulVipChecklist
+            );
           items.push({
             key: `${student.id}-T${tierDef.tier}`,
             student,
@@ -337,6 +349,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
             score: exactScore,
             issuedIso: exactVerifiedAt,
             dateKey: toLocalDateKey(exactVerifiedAt),
+            assignedModulCount,
           });
         }
         continue;
@@ -369,7 +382,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
         a.student.name.localeCompare(b.student.name) ||
         a.levelMeta.level - b.levelMeta.level
     );
-  }, [allStudents]);
+  }, [allStudents, modulVipChecklist]);
 
   const ownerFilteredStudents = useMemo(() => {
     const q = ownerQuery.trim().toLowerCase();
@@ -459,7 +472,8 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   const certificateEntries = useMemo(() => {
     if (isVipTarget) {
       const vip = normalizeVipProgress(targetStudent);
-      const vipMeta = buildVipCertificateLevelMeta();
+      const { levelMeta: vipMeta, assignedModulCount } =
+        buildVipCertificateLevelMeta(targetStudent, modulVipChecklist);
       const unlocked = Boolean(
         vip.graduated &&
           typeof vip.certificateScore === 'number' &&
@@ -473,6 +487,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
           isUnlocked: unlocked,
           isInProgress: !unlocked,
           score,
+          assignedModulCount,
           statusLabel: unlocked
             ? `Lulus 12/12 Modul · Nilai Akhir ${score}%`
             : `Progress ${vip.completedCount}/12 Modul (${vip.progressPct}%) · Luluskan Tugas Akhir`,
@@ -484,7 +499,14 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
       const acc = normalizeAccelerateProgress(targetStudent);
       const seq = computeSequentialAccelerateState(acc);
       return ACCELERATE_TIERS.map((tierDef) => {
-        const levelMeta = accelerateTierToCertificateLevelMeta(tierDef);
+        const baseMeta = accelerateTierToCertificateLevelMeta(tierDef);
+        const { levelMeta, assignedModulCount } = targetStudent
+          ? applyModulVipCompetenciesToLevelMeta(
+              targetStudent,
+              baseMeta,
+              modulVipChecklist
+            )
+          : { levelMeta: baseMeta, assignedModulCount: 0 };
         const sub = acc.tiers[tierDef.tier];
         const exactScore = sub?.verifiedSnapshot?.score ?? sub?.score;
         const isUnlocked = seq.passedTiers.includes(tierDef.tier);
@@ -510,6 +532,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
           isUnlocked,
           isInProgress,
           score,
+          assignedModulCount,
           statusLabel,
         };
       });
@@ -522,6 +545,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
           isUnlocked: false,
           isInProgress: false,
           score: 0,
+          assignedModulCount: 0,
           statusLabel: 'Belum ada data siswa',
         };
       }
@@ -545,10 +569,11 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
         isUnlocked,
         isInProgress,
         score,
+        assignedModulCount: 0,
         statusLabel,
       };
     });
-  }, [isAccelerateTarget, isVipTarget, targetStudent]);
+  }, [isAccelerateTarget, isVipTarget, modulVipChecklist, targetStudent]);
 
   const unlockedCount = useMemo(
     () => certificateEntries.filter((entry) => entry.isUnlocked).length,
@@ -905,13 +930,20 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                               </span>
                             </div>
 
-                            <div className="px-3 py-2 rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200/70 dark:border-white/[0.06]">
+                            <div className="px-3 py-2 rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200/70 dark:border-white/[0.06] space-y-1">
                               <p className="text-[11px] font-mono text-[#B45309] dark:text-[#E5B94C] font-semibold">
-                                Level {item.levelMeta.level} · {item.levelMeta.badgeTitle}
+                                {item.levelMeta.id.startsWith('accelerate-vip-')
+                                  ? `VIP · ${item.levelMeta.badgeTitle}`
+                                  : `Level ${item.levelMeta.level} · ${item.levelMeta.badgeTitle}`}
                               </p>
                               <p className="text-xs font-semibold text-[#1E293B] dark:text-white truncate">
                                 {item.levelMeta.title}
                               </p>
+                              {(item.assignedModulCount ?? 0) > 0 && (
+                                <p className="text-[10px] font-semibold text-violet-700 dark:text-violet-300">
+                                  Auto-Kompetensi Modul VIP ({item.assignedModulCount} materi)
+                                </p>
+                              )}
                             </div>
 
                             <div className="flex items-center gap-2 pt-1">
@@ -1439,13 +1471,15 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#C48A14] dark:text-[#E5B94C]" />
                 <h2 className="text-sm sm:text-base font-bold text-[#1E293B] dark:text-white">
-                  {isAccelerateTarget
-                    ? 'Koleksi Badge Kompetensi (4 Tier)'
-                    : 'Koleksi Badge Level (Level 0 – Level 10)'}
+                  {isVipTarget
+                    ? 'Koleksi Badge Kompetensi (Accelerate VIP)'
+                    : isAccelerateTarget
+                      ? 'Koleksi Badge Kompetensi (4 Tier)'
+                      : 'Koleksi Badge Level (Level 0 – Level 10)'}
                 </h2>
               </div>
               <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-neutral-400">
-                {unlockedCount} / {isAccelerateTarget ? ACCELERATE_TIER_COUNT : TOTAL_LEVEL_COUNT} Badge Terbuka
+                {unlockedCount} / {isVipTarget ? 1 : isAccelerateTarget ? ACCELERATE_TIER_COUNT : TOTAL_LEVEL_COUNT} Badge Terbuka
               </span>
             </div>
 
@@ -1453,9 +1487,11 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
               className={`grid gap-2.5 ${
                 compactMobile
                   ? 'grid-cols-2'
-                  : isAccelerateTarget
-                    ? 'grid-cols-2 sm:grid-cols-4 gap-3'
-                    : 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3'
+                  : isVipTarget
+                    ? 'grid-cols-1 sm:grid-cols-2 gap-3'
+                    : isAccelerateTarget
+                      ? 'grid-cols-2 sm:grid-cols-4 gap-3'
+                      : 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3'
               }`}
             >
               {certificateEntries.map(({ levelMeta, isUnlocked, isInProgress, score }) => (
@@ -1479,7 +1515,9 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                     }`}
                   >
                     {isUnlocked
-                      ? `${isAccelerateTarget ? 'T' : 'L'}${levelMeta.level}`
+                      ? isVipTarget
+                        ? 'VIP'
+                        : `${isAccelerateTarget ? 'T' : 'L'}${levelMeta.level}`
                       : <Lock className="w-3.5 h-3.5" />}
                   </div>
                   <div>
@@ -1548,7 +1586,14 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
             }`}
           >
           {certificateEntries.map(
-            ({ levelMeta, isUnlocked, isInProgress, score, statusLabel }) => (
+            ({
+              levelMeta,
+              isUnlocked,
+              isInProgress,
+              score,
+              assignedModulCount,
+              statusLabel,
+            }) => (
               <article
                 key={levelMeta.id}
                 className={`rounded-2xl border p-6 flex flex-col justify-between gap-5 transition-colors ${
@@ -1571,7 +1616,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                               : 'bg-slate-300/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-700'
                         }`}
                       >
-                        {isAccelerateTarget ? `T${levelMeta.level}` : `L${levelMeta.level}`}
+                        {isVipTarget ? 'VIP' : isAccelerateTarget ? `T${levelMeta.level}` : `L${levelMeta.level}`}
                       </div>
                       <div className="min-w-0">
                         <p
@@ -1581,7 +1626,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                               : 'text-slate-500 dark:text-slate-500'
                           }`}
                         >
-                          {isAccelerateTarget ? 'Tier' : 'Level'} {levelMeta.level} · {levelMeta.semesterTag}
+                          {isVipTarget ? 'Program VIP' : `${isAccelerateTarget ? 'Tier' : 'Level'} ${levelMeta.level}`} · {levelMeta.semesterTag}
                         </p>
                         <h2
                           className={`text-base font-bold leading-snug ${
@@ -1622,6 +1667,17 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                   >
                     {levelMeta.summarySkill}
                   </p>
+                  {(assignedModulCount ?? 0) > 0 && (
+                    <div className="rounded-lg border border-violet-200/80 dark:border-violet-500/30 bg-violet-50/70 dark:bg-violet-950/30 px-2.5 py-1.5 text-[11px] text-violet-800 dark:text-violet-200">
+                      <span className="font-bold">
+                        Auto-Kompetensi Sertifikat ({assignedModulCount} Materi Modul VIP):
+                      </span>{' '}
+                      {levelMeta.unlockedSkills.slice(0, 3).join(' · ')}
+                      {levelMeta.unlockedSkills.length > 3
+                        ? ` (+${levelMeta.unlockedSkills.length - 3} lainnya)`
+                        : ''}
+                    </div>
+                  )}
 
                   <div
                     className={`flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums pt-1 ${

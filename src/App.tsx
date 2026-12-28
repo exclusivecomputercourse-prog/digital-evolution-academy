@@ -199,6 +199,7 @@ import {
 import {
   applyVipModuleGradeToStudent,
 } from './utils/accelerateVipLogic';
+import { isModulVipEligibleStudent } from './utils/modulVipCompetencies';
 import {
   AccelerateTierNumber,
   AccelerateTierSubmission,
@@ -527,6 +528,10 @@ export default function App() {
             notes:
               parsed.notes && typeof parsed.notes === 'object'
                 ? parsed.notes
+                : {},
+            itemStudents:
+              parsed.itemStudents && typeof parsed.itemStudents === 'object'
+                ? parsed.itemStudents
                 : {},
             updatedAt:
               typeof parsed.updatedAt === 'string'
@@ -1064,6 +1069,81 @@ export default function App() {
         updatedBy: userRef.current?.name ?? 'Owner',
       };
       persistModulVipChecklist(nextState, true);
+      return nextState;
+    });
+  };
+
+  const handleToggleModulVipItemStudent = (
+    itemNo: string,
+    studentId: string
+  ) => {
+    const cleanId = studentId.trim();
+    if (!cleanId) return;
+    const eligibleSet = new Set(
+      studentsRef.current
+        .filter((s) => isModulVipEligibleStudent(s))
+        .map((s) => s.id)
+    );
+    if (!eligibleSet.has(cleanId)) return;
+
+    setModulVipChecklist((prev) => {
+      const nextItemStudents: Record<string, string[]> = {
+        ...(prev.itemStudents ?? {}),
+      };
+      const existing = (nextItemStudents[itemNo] ?? []).filter((id) =>
+        eligibleSet.has(id)
+      );
+      const updated = existing.includes(cleanId)
+        ? existing.filter((id) => id !== cleanId)
+        : [...existing, cleanId];
+
+      if (updated.length === 0) {
+        delete nextItemStudents[itemNo];
+      } else {
+        nextItemStudents[itemNo] = updated;
+      }
+
+      const nextState: ModulVipChecklistState = {
+        ...prev,
+        itemStudents: nextItemStudents,
+        updatedAt: new Date().toISOString(),
+        updatedBy: userRef.current?.name ?? 'Owner',
+      };
+      persistModulVipChecklist(nextState, false);
+      return nextState;
+    });
+  };
+
+  const handleSetModulVipItemStudents = (
+    itemNo: string,
+    studentIds: string[]
+  ) => {
+    const eligibleSet = new Set(
+      studentsRef.current
+        .filter((s) => isModulVipEligibleStudent(s))
+        .map((s) => s.id)
+    );
+    const cleaned = Array.from(
+      new Set(studentIds.map((id) => id.trim()).filter((id) => eligibleSet.has(id)))
+    );
+
+    setModulVipChecklist((prev) => {
+      const nextItemStudents: Record<string, string[]> = {
+        ...(prev.itemStudents ?? {}),
+      };
+      if (cleaned.length === 0) {
+        delete nextItemStudents[itemNo];
+      } else {
+        nextItemStudents[itemNo] = cleaned;
+      }
+
+      const nextState: ModulVipChecklistState = {
+        ...prev,
+        itemStudents: nextItemStudents,
+        updatedAt: new Date().toISOString(),
+        updatedBy: userRef.current?.name ?? 'Owner',
+      };
+      persistModulVipChecklist(nextState, false);
       return nextState;
     });
   };
@@ -3091,6 +3171,7 @@ export default function App() {
           trackedStudentId={trackedStudentId}
           user={user}
           currentLabStudent={currentLabStudent}
+          modulVipChecklist={modulVipChecklist}
           chatMessages={studentChatMessages}
           forumOrtuMessages={forumOrtuMessages}
           theme={theme}
@@ -3390,8 +3471,11 @@ export default function App() {
                 {activeLabMenu === 'modul-vip' && (
                   <OwnerModulVipView
                     checklistState={modulVipChecklist}
+                    students={students}
                     onToggleItem={handleToggleModulVipChecklistItem}
                     onUpdateNote={handleUpdateModulVipNote}
+                    onToggleItemStudent={handleToggleModulVipItemStudent}
+                    onSetItemStudents={handleSetModulVipItemStudents}
                   />
                 )}
 
@@ -3644,6 +3728,7 @@ export default function App() {
                   user={user}
                   currentStudent={currentLabStudent}
                   allStudents={students}
+                  modulVipChecklist={modulVipChecklist}
                   ownerSection={activeLabMenu === 'badges' ? 'badges' : 'certificates'}
                   onSelectOwnerSection={(sec) =>
                     setActiveLabMenu(sec === 'badges' ? 'badges' : 'certificates')

@@ -37,6 +37,12 @@ import { AccelerateVipDashboardView } from '../src/components/AccelerateVipDashb
 import { AccelerateVipWorkspaceView } from '../src/components/AccelerateVipWorkspaceView';
 import { OwnerSeatPlannerView } from '../src/components/OwnerSeatPlannerView';
 import { OwnerModulVipView } from '../src/components/OwnerModulVipView';
+import {
+  applyModulVipCompetenciesToLevelMeta,
+  buildVipCertificateLevelMeta,
+  getModulVipEligibleStudents,
+  isModulVipEligibleStudent,
+} from '../src/utils/modulVipCompetencies';
 import { LoginView } from '../src/components/LoginView';
 import { LabSidebar } from '../src/components/LabSidebar';
 import { AccelerateTypingView } from '../src/components/AccelerateTypingView';
@@ -1384,20 +1390,62 @@ function testScenarioIOwnerModulVipMenu() {
     ['01', '03', '06']
   );
 
+  const regStudent = makeSyntheticStudent({
+    id: 'stu-reg-modul-vip-test',
+    name: 'Siswa Regular Test',
+    learningTrack: 'regular',
+    learningMode: 'offline',
+  });
+  const accStudent = makeSyntheticStudent({
+    id: 'stu-acc-modul-vip-test',
+    name: 'Siswa Accelerate Test',
+    learningTrack: 'accelerate',
+    learningMode: 'offline',
+  });
+  const vipStudent = makeSyntheticStudent({
+    id: 'stu-vip-modul-vip-test',
+    name: 'Siswa VIP Test',
+    learningTrack: 'accelerate-vip',
+    learningMode: 'vip',
+  });
+
+  assert.equal(isModulVipEligibleStudent(regStudent), false);
+  assert.equal(isModulVipEligibleStudent(accStudent), true);
+  assert.equal(isModulVipEligibleStudent(vipStudent), true);
+  const eligibleList = getModulVipEligibleStudents([
+    regStudent,
+    accStudent,
+    vipStudent,
+  ]);
+  assert.deepEqual(
+    eligibleList.map((s) => s.id),
+    ['stu-acc-modul-vip-test', 'stu-vip-modul-vip-test']
+  );
+
+  const checklistWithStudents = {
+    checkedItems: {
+      '01': true,
+      P01: true,
+      'SIM-01': true,
+      'RUB-01': true,
+    },
+    notes: { '01': 'Sudah dipraktikkan batch VIP' },
+    itemStudents: {
+      '01': [vipStudent.id, regStudent.id],
+      '07.12': [vipStudent.id, accStudent.id],
+      'SIM-01': [vipStudent.id],
+    },
+    updatedAt: '2026-12-27T00:00:00.000Z',
+  };
+
   const html = renderToStaticMarkup(
     React.createElement(OwnerModulVipView, {
-      checklistState: {
-        checkedItems: {
-          '01': true,
-          P01: true,
-          'SIM-01': true,
-          'RUB-01': true,
-        },
-        notes: { '01': 'Sudah dipraktikkan batch VIP' },
-        updatedAt: '2026-12-27T00:00:00.000Z',
-      },
+      checklistState: checklistWithStudents,
+      students: [regStudent, accStudent, vipStudent],
       onToggleItem: () => {},
       onUpdateNote: () => {},
+      onToggleItemStudent: () => {},
+      onSetItemStudents: () => {},
     })
   );
   assert.ok(html.includes('MODUL VIP'));
@@ -1405,6 +1453,12 @@ function testScenarioIOwnerModulVipMenu() {
   assert.ok(html.includes('Kompetensi'));
   assert.ok(html.includes('Materi'));
   assert.ok(html.includes('Detail yang diajarkan'));
+  assert.ok(html.includes('Siswa (Accel / VIP)'));
+  assert.ok(html.includes('Add Siswa'));
+  assert.ok(html.includes('Accel/VIP: 2/2 Siswa'));
+  assert.ok(html.includes('Siswa VIP Test'));
+  assert.ok(html.includes('Siswa Accelerate Test'));
+  assert.equal(html.includes('Siswa Regular Test'), false);
   assert.ok(html.includes('Checklist'));
   assert.ok(html.includes('Note'));
   assert.ok(html.includes('Checklist: 2 / 73'));
@@ -1418,6 +1472,64 @@ function testScenarioIOwnerModulVipMenu() {
     html.includes('IDS-Lab-Excel-Admin-37-Kurikulum-Operasional.xlsx'),
     false
   );
+
+  // Verify auto-competency resolution for VIP and Accelerate certificates, while Regular stays untouched
+  const vipCertMeta = buildVipCertificateLevelMeta(
+    vipStudent,
+    checklistWithStudents
+  );
+  assert.equal(vipCertMeta.assignedModulCount, 3);
+  assert.equal(vipCertMeta.levelMeta.unlockedSkills.length, 3);
+  assert.ok(
+    vipCertMeta.levelMeta.unlockedSkills.some((s) =>
+      s.includes('Rupiah dan pemisah ribuan')
+    )
+  );
+  assert.ok(
+    vipCertMeta.levelMeta.unlockedSkills.some((s) =>
+      s.includes('Buka WhatsApp Web')
+    )
+  );
+
+  const accCertMeta = applyModulVipCompetenciesToLevelMeta(
+    accStudent,
+    accelerateTierToCertificateLevelMeta(ACCELERATE_TIERS[0]),
+    checklistWithStudents
+  );
+  assert.equal(accCertMeta.assignedModulCount, 1);
+  assert.equal(accCertMeta.levelMeta.unlockedSkills.length, 1);
+  assert.ok(
+    accCertMeta.levelMeta.unlockedSkills[0].includes('Rupiah dan pemisah ribuan')
+  );
+
+  const regBaseMeta = accelerateTierToCertificateLevelMeta(ACCELERATE_TIERS[0]);
+  const regCertMeta = applyModulVipCompetenciesToLevelMeta(
+    regStudent,
+    regBaseMeta,
+    checklistWithStudents
+  );
+  assert.equal(regCertMeta.assignedModulCount, 0);
+  assert.deepEqual(regCertMeta.levelMeta.unlockedSkills, regBaseMeta.unlockedSkills);
+
+  // Verify CertificatesView shows auto-populated competency summary for VIP student
+  const vipCertViewHtml = renderToStaticMarkup(
+    React.createElement(CertificatesView, {
+      user: {
+        id: vipStudent.id,
+        name: vipStudent.name,
+        email: vipStudent.email,
+        role: 'student',
+        batch: vipStudent.batch,
+        authProvider: 'email-code',
+        studentRecordId: vipStudent.id,
+      },
+      currentStudent: vipStudent,
+      allStudents: [vipStudent, accStudent, regStudent],
+      modulVipChecklist: checklistWithStudents,
+    })
+  );
+  assert.ok(vipCertViewHtml.includes('Auto-Kompetensi Sertifikat (3 Materi Modul VIP)'));
+  assert.ok(vipCertViewHtml.includes('Rupiah dan pemisah ribuan'));
 
   // Cold-start opening of LoginView with empty cached students must NEVER auto-open registration form ("Formulir Pendaftaran Siswa Baru")
   const coldStartLoginHtml = renderToStaticMarkup(

@@ -63,6 +63,7 @@ import {
   AuthUser,
   ChatRoomMessage,
   DigitalBookItem,
+  ModulVipChecklistState,
   NewStudentInput,
   StudentRecord,
   ThemeMode,
@@ -136,6 +137,7 @@ interface PublicPortalViewProps {
   trackedStudentId: string | null;
   user: AuthUser | null;
   currentLabStudent: StudentRecord | null;
+  modulVipChecklist?: ModulVipChecklistState;
   chatMessages: ChatRoomMessage[];
   forumOrtuMessages: ChatRoomMessage[];
   theme: ThemeMode;
@@ -189,6 +191,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
   trackedStudentId,
   user,
   currentLabStudent,
+  modulVipChecklist,
   chatMessages,
   forumOrtuMessages,
   theme,
@@ -1206,6 +1209,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               user={user}
               currentStudent={currentLabStudent}
               allStudents={students}
+              modulVipChecklist={modulVipChecklist}
               onUpdateStudentPhoto={onUpdateStudentPhoto}
             />
           </Suspense>

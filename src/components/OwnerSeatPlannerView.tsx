@@ -503,7 +503,9 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
                 ? occupiedSurfaceClass
                 : selectedDragItem
                   ? 'border-dashed border-amber-400/75 dark:border-[#E5B94C]/65 bg-amber-50/40 dark:bg-[#E5B94C]/[0.06] hover:bg-amber-100/50 dark:hover:bg-[#E5B94C]/15 cursor-pointer'
-                  : 'border-dashed border-slate-300 dark:border-white/20 bg-slate-50/80 dark:bg-white/[0.03] hover:border-amber-400 dark:hover:border-[#E5B94C]/60 cursor-pointer'
+                  : pc === 9
+                    ? 'border-dashed border-slate-300 dark:border-white/25 bg-slate-200/70 dark:bg-[#2D3139] hover:border-amber-400 dark:hover:border-[#E5B94C]/60 cursor-pointer'
+                    : 'border-dashed border-slate-300 dark:border-white/20 bg-slate-50/80 dark:bg-white/[0.03] hover:border-amber-400 dark:hover:border-[#E5B94C]/60 cursor-pointer'
         }`}
       >
         <div className="flex items-center justify-between gap-1">
@@ -607,8 +609,19 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
             </div>
           </div>
         ) : (
-          <div className="mt-1.5 flex items-center justify-center text-center py-1">
-            <span className="text-[10px] font-semibold text-slate-400 dark:text-neutral-500">
+          <div className="mt-1.5 flex flex-col items-center justify-center text-center py-1 gap-0.5">
+            {pc === 9 && (
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-200">
+                Mentor
+              </span>
+            )}
+            <span
+              className={`text-[10px] font-semibold ${
+                pc === 9
+                  ? 'text-slate-500 dark:text-slate-400'
+                  : 'text-slate-400 dark:text-neutral-500'
+              }`}
+            >
               {selectedDragItem ? 'Tap / Drop' : 'Empty'}
             </span>
           </div>

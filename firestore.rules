@@ -150,6 +150,7 @@ rules_version = '2';
 //    Fields:
 //      - checkedItems: map (required, <= 150 entries)
 //      - notes: map (required, <= 150 entries)
+//      - itemStudents: map | null (optional, <= 150 entries)
 //      - updatedAt: string (required, 1..64 chars)
 //      - updatedBy: string | null (optional, <= 120 chars)
 //
@@ -515,6 +516,7 @@ service cloud.firestore {
       return data.keys().hasOnly([
                'checkedItems',
                'notes',
+               'itemStudents',
                'updatedAt',
                'updatedBy'
              ]) &&
@@ -525,6 +527,7 @@ service cloud.firestore {
              ]) &&
              data.checkedItems is map && data.checkedItems.size() <= 150 &&
              data.notes is map && data.notes.size() <= 150 &&
+             (!('itemStudents' in data) || data.itemStudents == null || (data.itemStudents is map && data.itemStudents.size() <= 150)) &&
              data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64 &&
              (!('updatedBy' in data) || data.updatedBy == null || (data.updatedBy is string && data.updatedBy.size() <= 120));
     }

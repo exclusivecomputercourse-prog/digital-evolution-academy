@@ -12,8 +12,11 @@ import {
   PlaySquare,
   Search,
   StickyNote,
+  UserPlus,
+  Users,
   X,
 } from 'lucide-react';
+import { resolveStudentLearningTrack } from '../data/accelerateData';
 import {
   MODUL_VIP_CURRICULUM_ITEMS,
   MODUL_VIP_DAFTAR_TUGAS_HEADERS,
@@ -25,12 +28,19 @@ import {
   MODUL_VIP_SIMULASI_HEADERS,
   MODUL_VIP_SIMULASI_ITEMS,
 } from '../data/modulVipCurriculumData';
-import { ModulVipChecklistState } from '../types/lms';
+import { ModulVipChecklistState, StudentRecord } from '../types/lms';
+import {
+  getAssignedStudentIdsForModulItem,
+  getModulVipEligibleStudents,
+} from '../utils/modulVipCompetencies';
 
 interface OwnerModulVipViewProps {
   checklistState: ModulVipChecklistState;
+  students?: StudentRecord[];
   onToggleItem: (itemNo: string) => void;
   onUpdateNote: (itemNo: string, note: string) => void;
+  onToggleItemStudent?: (itemNo: string, studentId: string) => void;
+  onSetItemStudents?: (itemNo: string, studentIds: string[]) => void;
 }
 
 type ModulVipTab = 'kurikulum' | 'daftar-tugas' | 'simulasi' | 'rubrik';
@@ -40,16 +50,54 @@ type KurikulumFilter =
   | 'operasional'
   | 'checked'
   | 'unchecked';
+type PickerTrackFilter = 'all' | 'accelerate-vip' | 'accelerate';
+
+interface StudentPickerTarget {
+  key: string;
+  title: string;
+  subtitle?: string;
+}
 
 export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
   checklistState,
+  students = [],
   onToggleItem,
   onUpdateNote,
+  onToggleItemStudent,
+  onSetItemStudents,
 }) => {
   const [activeTab, setActiveTab] = useState<ModulVipTab>('kurikulum');
   const [searchQuery, setSearchQuery] = useState('');
   const [kurikulumFilter, setKurikulumFilter] = useState<KurikulumFilter>('all');
   const [activeLatihanNum, setActiveLatihanNum] = useState<number | null>(null);
+  const [activePickerTarget, setActivePickerTarget] =
+    useState<StudentPickerTarget | null>(null);
+  const [pickerSearch, setPickerSearch] = useState('');
+  const [pickerTrackFilter, setPickerTrackFilter] =
+    useState<PickerTrackFilter>('all');
+
+  const eligibleStudents = useMemo(
+    () => getModulVipEligibleStudents(students),
+    [students]
+  );
+
+  const eligibleStudentMap = useMemo(
+    () => new Map(eligibleStudents.map((s) => [s.id, s])),
+    [eligibleStudents]
+  );
+
+  const uniqueAssignedStudentCount = useMemo(() => {
+    const ids = new Set<string>();
+    Object.values(checklistState.itemStudents ?? {}).forEach((list) => {
+      if (!Array.isArray(list)) return;
+      list.forEach((id) => {
+        if (eligibleStudentMap.has(id)) {
+          ids.add(id);
+        }
+      });
+    });
+    return ids.size;
+  }, [checklistState.itemStudents, eligibleStudentMap]);
 
   const totalKurikulum = MODUL_VIP_CURRICULUM_ITEMS.length;
   const totalTugas = MODUL_VIP_DAFTAR_TUGAS_ITEMS.length;
@@ -124,19 +172,26 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
 
       if (!q) return true;
       const noteText = checklistState.notes[item.no] ?? '';
+      const assignedNames = getAssignedStudentIdsForModulItem(
+        checklistState,
+        item.no
+      )
+        .map((id) => eligibleStudentMap.get(id)?.name ?? '')
+        .join(' ');
       return (
         item.no.toLowerCase().includes(q) ||
         item.kompetensi.toLowerCase().includes(q) ||
         item.materi.toLowerCase().includes(q) ||
         item.detail.toLowerCase().includes(q) ||
-        noteText.toLowerCase().includes(q)
+        noteText.toLowerCase().includes(q) ||
+        assignedNames.toLowerCase().includes(q)
       );
     });
   }, [
     searchQuery,
     kurikulumFilter,
-    checklistState.checkedItems,
-    checklistState.notes,
+    checklistState,
+    eligibleStudentMap,
   ]);
 
   const filteredTugas = useMemo(() => {
@@ -154,20 +209,27 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
         return false;
       if (!q) return true;
       const noteText = checklistState.notes[item.kurikulumKey] ?? '';
+      const assignedNames = getAssignedStudentIdsForModulItem(
+        checklistState,
+        item.kurikulumKey
+      )
+        .map((id) => eligibleStudentMap.get(id)?.name ?? '')
+        .join(' ');
       return (
         item.no.toLowerCase().includes(q) ||
         item.fase.toLowerCase().includes(q) ||
         item.keterampilan.toLowerCase().includes(q) ||
         item.alatUtama.toLowerCase().includes(q) ||
         item.hasilLatihan.toLowerCase().includes(q) ||
-        noteText.toLowerCase().includes(q)
+        noteText.toLowerCase().includes(q) ||
+        assignedNames.toLowerCase().includes(q)
       );
     });
   }, [
     searchQuery,
     kurikulumFilter,
-    checklistState.checkedItems,
-    checklistState.notes,
+    checklistState,
+    eligibleStudentMap,
   ]);
 
   const filteredSimulasi = useMemo(() => {
@@ -185,19 +247,26 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
         return false;
       if (!q) return true;
       const noteText = checklistState.notes[item.key] ?? '';
+      const assignedNames = getAssignedStudentIdsForModulItem(
+        checklistState,
+        item.key
+      )
+        .map((id) => eligibleStudentMap.get(id)?.name ?? '')
+        .join(' ');
       return (
         item.no.toLowerCase().includes(q) ||
         item.tugas.toLowerCase().includes(q) ||
         item.bukti.toLowerCase().includes(q) ||
         item.materiTerkait.toLowerCase().includes(q) ||
-        noteText.toLowerCase().includes(q)
+        noteText.toLowerCase().includes(q) ||
+        assignedNames.toLowerCase().includes(q)
       );
     });
   }, [
     searchQuery,
     kurikulumFilter,
-    checklistState.checkedItems,
-    checklistState.notes,
+    checklistState,
+    eligibleStudentMap,
   ]);
 
   const activeLatihanGuide =
@@ -259,6 +328,134 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
     );
   };
 
+  const openStudentPicker = (
+    key: string,
+    title: string,
+    subtitle?: string
+  ) => {
+    setPickerSearch('');
+    setPickerTrackFilter('all');
+    setActivePickerTarget({ key, title, subtitle });
+  };
+
+  const renderStudentAssignCell = (
+    key: string,
+    title: string,
+    subtitle?: string
+  ) => {
+    const assignedStudents = getAssignedStudentIdsForModulItem(
+      checklistState,
+      key
+    )
+      .map((id) => eligibleStudentMap.get(id))
+      .filter((stu): stu is StudentRecord => Boolean(stu));
+
+    return (
+      <div className="space-y-1.5">
+        {assignedStudents.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {assignedStudents.map((stu) => {
+              const isVip =
+                resolveStudentLearningTrack(stu) === 'accelerate-vip';
+              return (
+                <span
+                  key={`${key}-${stu.id}`}
+                  className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full text-[10px] font-bold border max-w-[165px] ${
+                    isVip
+                      ? 'bg-violet-100/90 dark:bg-violet-950/60 border-violet-300 dark:border-violet-500/40 text-violet-800 dark:text-violet-200'
+                      : 'bg-emerald-100/90 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200'
+                  }`}
+                  title={`${stu.name} (${isVip ? 'VIP' : 'Accelerate'})`}
+                >
+                  <span className="truncate">{stu.name}</span>
+                  {onToggleItemStudent && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleItemStudent(key, stu.id)}
+                      aria-label={`Hapus ${stu.name} dari ${title}`}
+                      className="w-3.5 h-3.5 rounded-full hover:bg-black/15 dark:hover:bg-white/20 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => openStudentPicker(key, title, subtitle)}
+          className="h-7 px-2.5 rounded-lg border border-dashed border-violet-300 dark:border-violet-500/45 bg-violet-50/70 dark:bg-violet-950/30 hover:bg-violet-100 dark:hover:bg-violet-900/45 text-[11px] font-bold text-violet-700 dark:text-violet-200 inline-flex items-center gap-1 cursor-pointer transition-colors"
+        >
+          <UserPlus className="w-3 h-3 shrink-0" />
+          <span>Add Siswa</span>
+          {assignedStudents.length > 0 && (
+            <span className="px-1 py-0.2 rounded bg-violet-600 text-white text-[9px] font-mono">
+              {assignedStudents.length}
+            </span>
+          )}
+        </button>
+      </div>
+    );
+  };
+
+  const pickerAssignedIdSet = useMemo(() => {
+    if (!activePickerTarget) return new Set<string>();
+    return new Set(
+      getAssignedStudentIdsForModulItem(checklistState, activePickerTarget.key)
+    );
+  }, [activePickerTarget, checklistState]);
+
+  const filteredPickerStudents = useMemo(() => {
+    const q = pickerSearch.trim().toLowerCase();
+    return eligibleStudents.filter((stu) => {
+      const tr = resolveStudentLearningTrack(stu);
+      if (pickerTrackFilter !== 'all' && tr !== pickerTrackFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        stu.name.toLowerCase().includes(q) ||
+        stu.studentCode.toLowerCase().includes(q) ||
+        `batch ${stu.batch}`.includes(q)
+      );
+    });
+  }, [eligibleStudents, pickerSearch, pickerTrackFilter]);
+
+  const handleSelectGroupInPicker = (mode: 'vip-only' | 'all-filtered' | 'clear') => {
+    if (!activePickerTarget) return;
+    if (mode === 'clear') {
+      if (onSetItemStudents) {
+        onSetItemStudents(activePickerTarget.key, []);
+      } else if (onToggleItemStudent) {
+        for (const id of pickerAssignedIdSet) {
+          onToggleItemStudent(activePickerTarget.key, id);
+        }
+      }
+      return;
+    }
+
+    const candidates =
+      mode === 'vip-only'
+        ? eligibleStudents.filter(
+            (s) => resolveStudentLearningTrack(s) === 'accelerate-vip'
+          )
+        : filteredPickerStudents;
+    const merged = Array.from(
+      new Set([...pickerAssignedIdSet, ...candidates.map((s) => s.id)])
+    );
+    if (onSetItemStudents) {
+      onSetItemStudents(activePickerTarget.key, merged);
+    } else if (onToggleItemStudent) {
+      for (const s of candidates) {
+        if (!pickerAssignedIdSet.has(s.id)) {
+          onToggleItemStudent(activePickerTarget.key, s.id);
+        }
+      }
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Header & Workbook Summary */}
@@ -294,6 +491,12 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
             <div className="px-3 py-1.5 rounded-xl border border-amber-200 dark:border-[#E5B94C]/30 bg-amber-50 dark:bg-[#E5B94C]/10 text-xs font-bold text-amber-800 dark:text-[#E5B94C] inline-flex items-center gap-1.5">
               <StickyNote className="w-4 h-4" />
               <span>Note: {notedCount}</span>
+            </div>
+            <div className="px-3 py-1.5 rounded-xl border border-violet-200 dark:border-violet-500/35 bg-violet-50 dark:bg-violet-950/35 text-xs font-bold text-violet-700 dark:text-violet-200 inline-flex items-center gap-1.5">
+              <Users className="w-4 h-4" />
+              <span>
+                Accel/VIP: {uniqueAssignedStudentCount}/{eligibleStudents.length} Siswa
+              </span>
             </div>
           </div>
         </div>
@@ -404,7 +607,7 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
       {activeTab === 'kurikulum' && (
         <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#131926] overflow-hidden">
           <div className="overflow-x-auto max-h-[calc(100vh-16rem)]">
-            <table className="w-full text-left border-collapse min-w-[920px]">
+            <table className="w-full text-left border-collapse min-w-[1120px]">
               <thead className="sticky top-0 z-10 bg-slate-900 text-white dark:bg-[#0D1119] border-b border-slate-700/80">
                 <tr>
                   <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider w-20">
@@ -419,10 +622,13 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
                   <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider">
                     {MODUL_VIP_HEADERS[3]}
                   </th>
+                  <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider w-56">
+                    Siswa (Accel / VIP)
+                  </th>
                   <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider text-center w-24">
                     Checklist
                   </th>
-                  <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider w-64">
+                  <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider w-60">
                     Note
                   </th>
                 </tr>
@@ -431,7 +637,7 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
                 {filteredKurikulum.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={7}
                       className="py-10 text-center text-xs text-slate-500 dark:text-slate-400"
                     >
                       Tidak ada baris kurikulum yang cocok dengan filter atau
@@ -453,7 +659,7 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
                         {showOperasionalDivider && (
                           <tr className="bg-[#086D69] text-white">
                             <td
-                              colSpan={6}
+                              colSpan={7}
                               className="py-2 px-3 text-[11px] font-bold tracking-wide"
                             >
                               {MODUL_VIP_SHEET_META.operasionalBanner}
@@ -495,6 +701,13 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
                           <td className="py-3 px-3 text-slate-600 dark:text-slate-300 leading-relaxed">
                             {item.detail}
                           </td>
+                          <td className="py-2.5 px-3">
+                            {renderStudentAssignCell(
+                              item.no,
+                              `${item.no} · ${item.materi}`,
+                              item.kompetensi
+                            )}
+                          </td>
                           <td className="py-3 px-3 text-center">
                             {renderChecklistCell(
                               item.no,
@@ -529,7 +742,7 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
       {activeTab === 'daftar-tugas' && (
         <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#131926] overflow-hidden">
           <div className="overflow-x-auto max-h-[calc(100vh-16rem)]">
-            <table className="w-full text-left border-collapse min-w-[920px]">
+            <table className="w-full text-left border-collapse min-w-[1120px]">
               <thead className="sticky top-0 z-10 bg-slate-900 text-white dark:bg-[#0D1119] border-b border-slate-700/80">
                 <tr>
                   <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider w-16">
@@ -544,10 +757,13 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
                   <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider">
                     {MODUL_VIP_DAFTAR_TUGAS_HEADERS[3]}
                   </th>
+                  <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider w-56">
+                    Siswa (Accel / VIP)
+                  </th>
                   <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider text-center w-24">
                     Checklist
                   </th>
-                  <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider w-64">
+                  <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider w-60">
                     Note
                   </th>
                 </tr>
@@ -556,7 +772,7 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
                 {filteredTugas.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={7}
                       className="py-10 text-center text-xs text-slate-500 dark:text-slate-400"
                     >
                       Tidak ada tugas latihan Excel yang cocok.
@@ -575,7 +791,7 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
                         {showPhaseHeader && (
                           <tr className="bg-[#086D69] text-white">
                             <td
-                              colSpan={6}
+                              colSpan={7}
                               className="py-2 px-3 text-[11px] font-bold tracking-wide"
                             >
                               {item.fase}
@@ -607,6 +823,13 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
                           </td>
                           <td className="py-3 px-3 text-slate-600 dark:text-slate-300 leading-relaxed">
                             {item.hasilLatihan}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            {renderStudentAssignCell(
+                              item.kurikulumKey,
+                              `Latihan ${item.no} · ${item.keterampilan}`,
+                              item.fase
+                            )}
                           </td>
                           <td className="py-3 px-3 text-center">
                             {renderChecklistCell(
@@ -648,7 +871,7 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
 
           <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#131926] overflow-hidden">
             <div className="overflow-x-auto max-h-[calc(100vh-19rem)]">
-              <table className="w-full text-left border-collapse min-w-[920px]">
+              <table className="w-full text-left border-collapse min-w-[1120px]">
                 <thead className="sticky top-0 z-10 bg-slate-900 text-white dark:bg-[#0D1119] border-b border-slate-700/80">
                   <tr>
                     <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider w-16">
@@ -663,10 +886,13 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
                     <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider w-32">
                       {MODUL_VIP_SIMULASI_HEADERS[3]}
                     </th>
+                    <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider w-56">
+                      Siswa (Accel / VIP)
+                    </th>
                     <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider text-center w-24">
                       Checklist
                     </th>
-                    <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider w-64">
+                    <th className="py-3 px-3 text-[11px] font-bold uppercase tracking-wider w-60">
                       Note
                     </th>
                   </tr>
@@ -704,6 +930,13 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
                           >
                             {item.materiTerkait}
                           </button>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          {renderStudentAssignCell(
+                            item.key,
+                            `Simulasi ${item.no} · ${item.tugas}`,
+                            item.materiTerkait
+                          )}
                         </td>
                         <td className="py-3 px-3 text-center">
                           {renderChecklistCell(
@@ -948,6 +1181,16 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
                       </button>
                     </div>
                     {renderNoteCell(syncKey, activeLatihanGuide.title)}
+                    <div className="pt-2 border-t border-slate-200/80 dark:border-white/10 space-y-1.5">
+                      <span className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                        Siswa Accelerate &amp; VIP (Auto-Kompetensi Sertifikat)
+                      </span>
+                      {renderStudentAssignCell(
+                        syncKey,
+                        activeLatihanGuide.title,
+                        `Latihan ${String(activeLatihanGuide.num).padStart(2, '0')}`
+                      )}
+                    </div>
                   </div>
                 );
               })()}
@@ -975,6 +1218,213 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
               >
                 <span>Latihan Berikutnya</span>
                 <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ADD SISWA PICKER MODAL (ACCELERATE & VIP ONLY) */}
+      {activePickerTarget && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Add Siswa ke ${activePickerTarget.title}`}
+          onClick={() => setActivePickerTarget(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#131926] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-white/10 bg-slate-900 text-white flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-black tracking-[0.16em] uppercase text-violet-300">
+                  ADD SISWA KE MATERI · {activePickerTarget.key}
+                </div>
+                <h2 className="text-sm sm:text-base font-bold mt-0.5 leading-snug">
+                  {activePickerTarget.title}
+                </h2>
+                {activePickerTarget.subtitle && (
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    {activePickerTarget.subtitle}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivePickerTarget(null)}
+                aria-label="Tutup pemilih siswa"
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 border-b border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#0D1119]/60">
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                Menampilkan khusus siswa jalur <strong>Accelerate</strong> dan{' '}
+                <strong>Accelerate VIP</strong>. Materi yang dipilih otomatis
+                mengisi daftar <strong>Kompetensi Teruji</strong> pada sertifikat
+                siswa.
+              </p>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={pickerSearch}
+                  onChange={(e) => setPickerSearch(e.target.value)}
+                  placeholder="Cari nama, kode IDS, atau batch siswa..."
+                  className="w-full h-9 pl-8 pr-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#131926] text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/40"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: `Semua (${eligibleStudents.length})` },
+                      {
+                        id: 'accelerate-vip',
+                        label: `VIP (${
+                          eligibleStudents.filter(
+                            (s) =>
+                              resolveStudentLearningTrack(s) ===
+                              'accelerate-vip'
+                          ).length
+                        })`,
+                      },
+                      {
+                        id: 'accelerate',
+                        label: `Accelerate (${
+                          eligibleStudents.filter(
+                            (s) =>
+                              resolveStudentLearningTrack(s) === 'accelerate'
+                          ).length
+                        })`,
+                      },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setPickerTrackFilter(tab.id)}
+                      className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                        pickerTrackFilter === tab.id
+                          ? 'bg-violet-600 text-white border-violet-600'
+                          : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {eligibleStudents.length > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectGroupInPicker('vip-only')}
+                      className="h-7 px-2 rounded-lg border border-violet-300 dark:border-violet-500/40 bg-violet-50 dark:bg-violet-950/40 text-[10px] font-bold text-violet-700 dark:text-violet-200 hover:bg-violet-100 cursor-pointer"
+                    >
+                      + Semua VIP
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectGroupInPicker('clear')}
+                      className="h-7 px-2 rounded-lg border border-slate-200 dark:border-white/10 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                    >
+                      Kosongkan
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-2 flex-1">
+              {filteredPickerStudents.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-white/10 rounded-xl">
+                  {eligibleStudents.length === 0
+                    ? 'Belum ada siswa terdaftar di jalur Accelerate atau Accelerate VIP.'
+                    : 'Tidak ada siswa Accelerate / VIP yang cocok dengan pencarian.'}
+                </div>
+              ) : (
+                filteredPickerStudents.map((stu) => {
+                  const isAssigned = pickerAssignedIdSet.has(stu.id);
+                  const isVip =
+                    resolveStudentLearningTrack(stu) === 'accelerate-vip';
+                  return (
+                    <button
+                      key={`picker-${stu.id}`}
+                      type="button"
+                      onClick={() =>
+                        onToggleItemStudent?.(activePickerTarget.key, stu.id)
+                      }
+                      className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                        isAssigned
+                          ? isVip
+                            ? 'border-violet-400 dark:border-violet-500/60 bg-violet-50/90 dark:bg-violet-950/45'
+                            : 'border-emerald-400 dark:border-emerald-500/60 bg-emerald-50/90 dark:bg-emerald-950/40'
+                          : 'border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                            isAssigned
+                              ? 'bg-emerald-600 border-emerald-600 text-white'
+                              : 'border-slate-300 dark:border-white/25 bg-white dark:bg-white/[0.04] text-transparent'
+                          }`}
+                        >
+                          <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                        </div>
+                        {stu.photoDataUrl ? (
+                          <img
+                            src={stu.photoDataUrl}
+                            alt={stu.name}
+                            className="w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-white/10 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-8 h-8 rounded-lg bg-[#0D274A] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                            {stu.name.slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {stu.name}
+                          </p>
+                          <p className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                            {stu.studentCode} · Batch {stu.batch} · PC-{String(stu.pcNumber).padStart(2, '0')}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase shrink-0 ${
+                          isVip
+                            ? 'bg-violet-600 text-white'
+                            : 'bg-emerald-600 text-white'
+                        }`}
+                      >
+                        {isVip ? 'VIP' : 'ACCEL'}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="px-4 py-3 border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0D1119] flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                {pickerAssignedIdSet.size} siswa dipilih pada materi ini
+              </span>
+              <button
+                type="button"
+                onClick={() => setActivePickerTarget(null)}
+                className="h-8 px-4 rounded-xl bg-slate-900 dark:bg-[#E5B94C] text-white dark:text-[#131314] text-xs font-bold cursor-pointer"
+              >
+                Selesai
               </button>
             </div>
           </div>

@@ -54,6 +54,7 @@ export interface AuthUser {
 export interface ModulVipChecklistState {
   checkedItems: Record<string, boolean>;
   notes: Record<string, string>;
+  itemStudents?: Record<string, string[]>;
   updatedAt: string;
   updatedBy?: string;
 }
