@@ -551,6 +551,9 @@ export default function App() {
   chatMessagesRef.current = chatMessages;
   const cashEntriesRef = useRef<CashJournalEntry[]>(cashEntries);
   cashEntriesRef.current = cashEntries;
+  const [cloudStudentsLoaded, setCloudStudentsLoaded] = useState(false);
+  const [cloudCashLoaded, setCloudCashLoaded] = useState(false);
+  const hasAutoSyncedCashRef = useRef(false);
 
   // Lab Praktik Auth & Navigation State
   const [user, setUser] = useState<AuthUser | null>(
@@ -790,6 +793,7 @@ export default function App() {
         }
         const normalizedCloudStudents = normalizeStudentSchools(cloudStudents);
         setStudents(normalizedCloudStudents);
+        setCloudStudentsLoaded(true);
         setTrackedStudentId((prev) =>
           prev && normalizedCloudStudents.some((s) => s.id === prev)
             ? prev
@@ -838,6 +842,7 @@ export default function App() {
         );
         return merged;
       });
+      setCloudCashLoaded(true);
     });
 
     const unsubModulVipChecklist = subscribeModulVipChecklistFromCloud(
@@ -1775,6 +1780,7 @@ export default function App() {
   };
 
   const recordCashEntry = (input: {
+    id?: string;
     student?: StudentRecord;
     studentName?: string;
     amount: number;
@@ -1782,6 +1788,8 @@ export default function App() {
     source: CashJournalEntry['source'];
     validityLabel?: string;
     note?: string;
+    recordedBy?: string;
+    recordedAt?: string;
   }): CashJournalEntry => {
     const cleanName = (input.student?.name ?? input.studentName ?? 'Student')
       .trim()
@@ -1792,9 +1800,14 @@ export default function App() {
     );
     const cleanNote = input.note?.trim().slice(0, 500);
     const cleanValidity = input.validityLabel?.trim().slice(0, 120);
-    const cleanRecorder = (user?.name || 'Owner').trim().slice(0, 120);
+    const cleanRecorder = (input.recordedBy || user?.name || 'Owner')
+      .trim()
+      .slice(0, 120);
+    const entryId =
+      input.id?.trim().slice(0, 128) ||
+      `cash-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const entry: CashJournalEntry = {
-      id: `cash-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: entryId,
       ...(input.student?.id ? { studentId: input.student.id } : {}),
       ...(input.student?.studentCode?.trim()
         ? { studentCode: input.student.studentCode.trim().slice(0, 40) }
@@ -1813,10 +1826,16 @@ export default function App() {
       ...(cleanValidity ? { validityLabel: cleanValidity } : {}),
       ...(cleanNote ? { note: cleanNote } : {}),
       ...(cleanRecorder ? { recordedBy: cleanRecorder } : {}),
-      recordedAt: new Date().toISOString(),
+      recordedAt: input.recordedAt || new Date().toISOString(),
     };
-    cashEntriesRef.current = [entry, ...cashEntriesRef.current];
-    setCashEntries((prev) => [entry, ...prev]);
+    cashEntriesRef.current = [
+      entry,
+      ...cashEntriesRef.current.filter((e) => e.id !== entry.id),
+    ];
+    setCashEntries((prev) => [
+      entry,
+      ...prev.filter((e) => e.id !== entry.id),
+    ]);
     void upsertCashEntryInCloud(entry).catch(() => {
       setCloudSyncWarning(
         'Catatan Jurnal Uang Masuk disimpan lokal; menunggu sinkronisasi Cloud Firestore.'
@@ -1959,6 +1978,7 @@ export default function App() {
               ? 400000
               : 100000);
       recordCashEntry({
+        id: `cash-sync-${student.id}`,
         student,
         amount: fee,
         paymentMethod:
@@ -1972,12 +1992,30 @@ export default function App() {
           summary.subscriptionType === 'voucher'
             ? 'Sinkronisasi siswa paket Voucher aktif.'
             : 'Sinkronisasi siswa Paid dengan bukti transfer.',
+        recordedBy: 'System Sync',
+        recordedAt:
+          student.transferUploadedAt ||
+          student.subscriptionStartDate ||
+          student.createdAt,
       });
       existingStudentIds.add(student.id);
       addedCount += 1;
     }
     return addedCount;
   };
+
+  useEffect(() => {
+    if (
+      user?.role !== 'mentor' ||
+      !cloudStudentsLoaded ||
+      !cloudCashLoaded ||
+      hasAutoSyncedCashRef.current
+    ) {
+      return;
+    }
+    hasAutoSyncedCashRef.current = true;
+    handleSyncPaidStudentsToJournal();
+  }, [user?.role, cloudStudentsLoaded, cloudCashLoaded]);
 
   const handleDeactivateStudentSubscription = (studentId: string) => {
     const nowIso = new Date().toISOString();
