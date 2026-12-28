@@ -884,10 +884,17 @@ export const ApplicantsView: React.FC<ApplicantsViewProps> = ({
                             {app.learningMode === 'online'
                               ? 'Online · Rp 50.000/mo'
                               : app.learningMode === 'voucher'
-                                ? 'Voucher · Rp 400.000/2 mo'
+                                ? app.voucherCode
+                                  ? `Voucher Gratis · ${app.voucherCode}`
+                                  : 'Voucher · Rp 400.000/2 mo'
                                 : app.learningMode === 'vip'
                                   ? 'VIP · Rp 250.000/mo'
                                   : 'Offline · Rp 100.000/mo'}
+                          </span>
+                        )}
+                        {app.learningMode !== 'voucher' && app.voucherCode && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30">
+                            Voucher: {app.voucherCode}
                           </span>
                         )}
                         {app.isWaitlist && (

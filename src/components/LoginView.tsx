@@ -48,6 +48,7 @@ const StudentOnboardingView = lazy(() =>
 
 interface LoginViewProps {
   students: StudentRecord[];
+  existingApplicants?: ApplicantRecord[];
   existingApplicantEmails?: string[];
   allowNewRegistration: boolean;
   registrationLocked?: boolean;
@@ -79,6 +80,7 @@ function getInitials(name: string): string {
 
 export const LoginView: React.FC<LoginViewProps> = ({
   students,
+  existingApplicants = [],
   existingApplicantEmails = [],
   allowNewRegistration,
   registrationLocked = false,
@@ -1483,6 +1485,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   embedded
                   hideBatchAndPc
                   students={students}
+                  existingApplicants={existingApplicants}
                   blockedEmails={existingApplicantEmails}
                   onCompleteOnboarding={async (input) => {
                     const saved = await onSubmitApplicant(input);

@@ -717,6 +717,7 @@ export interface StudentRecord {
   accelerateProgress?: AccelerateStudentProgress;
   accelerateVipProgress?: AccelerateVipProgress;
   subscriptionType?: SubscriptionType;
+  voucherCode?: string;
   monthlyFee?: number;
   transferProofDataUrl?: string;
   transferUploadedAt?: string;
@@ -762,6 +763,7 @@ export interface ApplicantRecord {
   photoDataUrl?: string;
   learningMode?: LearningMode;
   subscriptionType?: SubscriptionType;
+  voucherCode?: string;
   monthlyFee?: number;
   transferProofDataUrl?: string;
   transferUploadedAt?: string;
@@ -795,6 +797,7 @@ export interface NewStudentInput {
   photoDataUrl?: string;
   learningMode?: LearningMode;
   subscriptionType?: SubscriptionType;
+  voucherCode?: string;
   monthlyFee?: number;
   transferProofDataUrl?: string;
   transferUploadedAt?: string;

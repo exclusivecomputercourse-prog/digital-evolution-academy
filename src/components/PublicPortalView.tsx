@@ -132,6 +132,7 @@ type PublicSubView =
 
 interface PublicPortalViewProps {
   students: StudentRecord[];
+  applicants?: ApplicantRecord[];
   applicantsCount: number;
   existingApplicantEmails: string[];
   trackedStudentId: string | null;
@@ -186,6 +187,7 @@ function getInitials(name: string): string {
 
 export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
   students,
+  applicants = [],
   applicantsCount,
   existingApplicantEmails,
   trackedStudentId,
@@ -1251,6 +1253,7 @@ export const PublicPortalView: React.FC<PublicPortalViewProps> = ({
               hideMentorMode
               hidePortalTabs
               students={students}
+              existingApplicants={applicants}
               existingApplicantEmails={existingApplicantEmails}
               allowNewRegistration={allowNewRegistration}
               registrationLocked={registrationLocked}

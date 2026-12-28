@@ -22,7 +22,10 @@ import { mergeQuizAttempt } from './utils/quizHistory';
 import { sanitizePracticeTextForLogs } from './utils/projectEvidence';
 import {
   BlockedApplicantRegistrationError,
+  FREE_VOUCHER_CODES,
   findBlockedApplicantName,
+  normalizeVoucherCode,
+  validateRegistrationPaymentEligibility,
 } from './utils/registrationGuards';
 
 const AccelerateDashboardView = lazy(() =>
@@ -1539,6 +1542,9 @@ export default function App() {
           }
         : {}),
       ...(resolvedSubType ? { subscriptionType: resolvedSubType } : {}),
+      ...(input.voucherCode
+        ? { voucherCode: normalizeVoucherCode(input.voucherCode) }
+        : {}),
       ...(input.monthlyFee ? { monthlyFee: input.monthlyFee } : {}),
       ...(input.transferProofDataUrl
         ? { transferProofDataUrl: input.transferProofDataUrl }
@@ -1578,15 +1584,21 @@ export default function App() {
       );
     });
     if (hasTransferProof || resolvedSubType === 'voucher') {
+      const cleanVoucher = normalizeVoucherCode(newRecord.voucherCode);
+      const isFreeVoucherCode =
+        Boolean(cleanVoucher) &&
+        (FREE_VOUCHER_CODES as readonly string[]).includes(cleanVoucher);
       const autoFee =
-        newRecord.monthlyFee ??
-        (newRecord.learningMode === 'online'
-          ? 50000
-          : newRecord.learningMode === 'vip'
-            ? 250000
-            : newRecord.learningMode === 'voucher' || resolvedSubType === 'voucher'
-              ? 400000
-              : 100000);
+        !hasTransferProof && isFreeVoucherCode
+          ? 0
+          : newRecord.monthlyFee ??
+            (newRecord.learningMode === 'online'
+              ? 50000
+              : newRecord.learningMode === 'vip'
+                ? 250000
+                : newRecord.learningMode === 'voucher' || resolvedSubType === 'voucher'
+                  ? 400000
+                  : 100000);
       recordCashEntry({
         student: newRecord,
         amount: autoFee,
@@ -1594,9 +1606,11 @@ export default function App() {
         source: resolvedSubType === 'voucher' ? 'voucher' : 'transfer-proof',
         validityLabel: JANUARY_2027_VALIDITY_LABEL,
         note:
-          resolvedSubType === 'voucher'
-            ? 'Pendaftaran / aktivasi paket Voucher.'
-            : 'Bukti transfer diterima saat pendaftaran / assign siswa.',
+          !hasTransferProof && isFreeVoucherCode
+            ? `Pendaftaran kode voucher gratis (${cleanVoucher}).`
+            : resolvedSubType === 'voucher'
+              ? 'Pendaftaran / aktivasi paket Voucher.'
+              : 'Bukti transfer diterima saat pendaftaran / assign siswa.',
       });
     }
     return newRecord;
@@ -1646,6 +1660,21 @@ export default function App() {
       );
     }
 
+    const paymentCheck = validateRegistrationPaymentEligibility(
+      {
+        learningMode: input.learningMode,
+        transferProofDataUrl: input.transferProofDataUrl,
+        voucherCode: input.voucherCode,
+      },
+      {
+        students: studentsRef.current,
+        applicants: applicantsRef.current,
+      }
+    );
+    if (!paymentCheck.valid) {
+      throw new Error(paymentCheck.reason);
+    }
+
     const resolvedCode =
       input.studentCode?.trim() || (await resolveNextStudentCodeFromCloud());
     const { isFull: isWaitlist } = getRegistrationQuotaStats(
@@ -1673,9 +1702,13 @@ export default function App() {
       ...(input.learningMode ? { learningMode: input.learningMode } : {}),
       ...(input.subscriptionType
         ? { subscriptionType: input.subscriptionType }
-        : input.learningMode === 'voucher'
+        : paymentCheck.method === 'voucher' || input.learningMode === 'voucher'
           ? { subscriptionType: 'voucher' as const }
           : {}),
+      ...(paymentCheck.method === 'voucher' &&
+      paymentCheck.normalizedVoucherCode
+        ? { voucherCode: paymentCheck.normalizedVoucherCode }
+        : {}),
       ...(input.monthlyFee ? { monthlyFee: input.monthlyFee } : {}),
       ...(input.transferProofDataUrl
         ? { transferProofDataUrl: input.transferProofDataUrl }
@@ -1766,7 +1799,10 @@ export default function App() {
       phoneNumber: target.phoneNumber,
       photoDataUrl: target.photoDataUrl,
       learningMode: target.learningMode,
-      subscriptionType: target.subscriptionType,
+      ...(target.subscriptionType
+        ? { subscriptionType: target.subscriptionType }
+        : {}),
+      ...(target.voucherCode ? { voucherCode: target.voucherCode } : {}),
       monthlyFee: target.monthlyFee,
       transferProofDataUrl: target.transferProofDataUrl,
       transferUploadedAt: target.transferUploadedAt,
@@ -3166,6 +3202,7 @@ export default function App() {
       <Suspense fallback={<RouteLoadFallback />}>
         <PublicPortalView
           students={students}
+          applicants={applicants}
           applicantsCount={applicants.length}
           existingApplicantEmails={applicants.map((a) => a.email)}
           trackedStudentId={trackedStudentId}
@@ -3245,6 +3282,7 @@ export default function App() {
           <Suspense fallback={<RouteLoadFallback />}>
             <LoginView
               students={students}
+              existingApplicants={applicants}
               existingApplicantEmails={applicants.map((a) => a.email)}
               allowNewRegistration={allowNewRegistration}
               registrationLocked={registrationMode === 'locked'}

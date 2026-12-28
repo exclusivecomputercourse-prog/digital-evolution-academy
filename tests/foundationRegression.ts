@@ -258,7 +258,14 @@ import {
   reconcileSeatMapWithData,
   studentToApplicantRecord,
 } from '../src/utils/seatPlanner';
-import { findBlockedApplicantName } from '../src/utils/registrationGuards';
+import {
+  FREE_VOUCHER_CODES,
+  findBlockedApplicantName,
+  isVoucherRegistrationDisabled,
+  validateRegistrationPaymentEligibility,
+  validateVoucherCode,
+} from '../src/utils/registrationGuards';
+import { StudentOnboardingView } from '../src/components/StudentOnboardingView';
 
 const EXPECTED_L0_L3_COUNTS: Record<number, number> = { 0: 4, 1: 10, 2: 15, 3: 14 };
 
@@ -1721,6 +1728,93 @@ function testOwnerSubscriptionAndRankLevel() {
   assert.equal(findBlockedApplicantName('Fitri A.').blocked, true);
   assert.equal(findBlockedApplicantName('Fitriani').blocked, false);
   assert.equal(findBlockedApplicantName('Rafa Pratama').blocked, false);
+
+  // Registration payment & voucher rules:
+  // - Paid modes require transfer proof unless valid free voucher NAN001..NAN005 is provided
+  // - Per 31 December 2026 (00:00 WIB), Voucher registration is disabled automatically
+  const beforeCutoffMs = Date.parse('2026-12-30T23:59:59+07:00');
+  const atCutoffMs = Date.parse('2026-12-31T00:00:00+07:00');
+  assert.deepEqual([...FREE_VOUCHER_CODES], ['NAN001', 'NAN002', 'NAN003', 'NAN004', 'NAN005']);
+  assert.equal(isVoucherRegistrationDisabled(beforeCutoffMs), false);
+  assert.equal(isVoucherRegistrationDisabled(atCutoffMs), true);
+
+  assert.equal(
+    validateRegistrationPaymentEligibility(
+      { learningMode: 'online', transferProofDataUrl: '' },
+      { nowMs: beforeCutoffMs }
+    ).valid,
+    false
+  );
+  assert.equal(
+    validateRegistrationPaymentEligibility(
+      { learningMode: 'vip', transferProofDataUrl: 'data:image/png;base64,AAA' },
+      { nowMs: beforeCutoffMs }
+    ).valid,
+    true
+  );
+
+  for (const code of FREE_VOUCHER_CODES) {
+    const check = validateVoucherCode(code.toLowerCase(), { nowMs: beforeCutoffMs });
+    assert.equal(check.valid, true);
+    const elig = validateRegistrationPaymentEligibility(
+      { learningMode: 'voucher', voucherCode: code.toLowerCase() },
+      { nowMs: beforeCutoffMs }
+    );
+    assert.equal(elig.valid, true);
+    if (elig.valid) {
+      assert.equal(elig.method, 'voucher');
+      assert.equal(elig.normalizedVoucherCode, code);
+    }
+  }
+
+  assert.equal(validateVoucherCode('NAN006', { nowMs: beforeCutoffMs }).valid, false);
+  assert.equal(validateVoucherCode('', { nowMs: beforeCutoffMs }).valid, false);
+  // Duplicate reuse prevention
+  assert.equal(
+    validateVoucherCode('NAN001', {
+      students: [{ voucherCode: 'NAN001' }],
+      nowMs: beforeCutoffMs,
+    }).valid,
+    false
+  );
+  assert.equal(
+    validateVoucherCode('NAN002', {
+      applicants: [{ voucherCode: 'NAN002' }],
+      nowMs: beforeCutoffMs,
+    }).valid,
+    false
+  );
+
+  // Disabled per 31 December 2026
+  assert.equal(validateVoucherCode('NAN003', { nowMs: atCutoffMs }).valid, false);
+  assert.equal(
+    validateRegistrationPaymentEligibility(
+      { learningMode: 'voucher', voucherCode: 'NAN003' },
+      { nowMs: atCutoffMs }
+    ).valid,
+    false
+  );
+  assert.equal(
+    validateRegistrationPaymentEligibility(
+      { learningMode: 'offline', transferProofDataUrl: 'data:image/png;base64,BBB' },
+      { nowMs: atCutoffMs }
+    ).valid,
+    true
+  );
+
+  // Onboarding UI must not leak free voucher codes in rendered HTML
+  const onboardingHtml = renderToStaticMarkup(
+    React.createElement(StudentOnboardingView, {
+      embedded: true,
+      hideBatchAndPc: true,
+      students: [],
+      onCompleteOnboarding: async () => {},
+    })
+  );
+  assert.ok(onboardingHtml.includes('Voucher Gratis'));
+  for (const secretCode of FREE_VOUCHER_CODES) {
+    assert.equal(onboardingHtml.includes(secretCode), false);
+  }
 
   // Web lab workstation count standardized to 9 PCs (PC-01 .. PC-09)
   assert.equal(MAX_LAB_PC, 9);

@@ -33,6 +33,7 @@ rules_version = '2';
 //      - photoDataUrl: string | null (optional, <= 400000 chars)
 //      - learningMode: string | null (optional, 'online' | 'offline' | 'voucher' | 'vip')
 //      - subscriptionType: string | null (optional, 'regular' | 'free' | 'voucher')
+//      - voucherCode: string | null (optional, <= 40 chars)
 //      - monthlyFee: number | null (optional, 50000 | 100000 | 250000 | 400000)
 //      - transferProofDataUrl: string | null (optional, <= 400000 chars)
 //      - transferUploadedAt: string | null (optional, <= 64 chars)
@@ -77,6 +78,7 @@ rules_version = '2';
 //      - photoDataUrl: string | null (optional, <= 400000 chars)
 //      - learningMode: string | null (optional, 'online' | 'offline' | 'voucher' | 'vip')
 //      - subscriptionType: string | null (optional, 'regular' | 'free' | 'voucher')
+//      - voucherCode: string | null (optional, <= 40 chars)
 //      - monthlyFee: number | null (optional, 50000 | 100000 | 250000 | 400000)
 //      - transferProofDataUrl: string | null (optional, <= 400000 chars)
 //      - transferUploadedAt: string | null (optional, <= 64 chars)
@@ -199,6 +201,7 @@ service cloud.firestore {
                'photoDataUrl',
                'learningMode',
                'subscriptionType',
+               'voucherCode',
                'monthlyFee',
                'transferProofDataUrl',
                'transferUploadedAt',
@@ -253,6 +256,7 @@ service cloud.firestore {
               data.subscriptionType == null ||
               (data.subscriptionType is string &&
                data.subscriptionType in ['regular', 'free', 'voucher'])) &&
+             (!('voucherCode' in data) || data.voucherCode == null || (data.voucherCode is string && data.voucherCode.size() <= 40)) &&
              (!('monthlyFee' in data) ||
               data.monthlyFee == null ||
               ((data.monthlyFee is int || data.monthlyFee is float) &&
@@ -296,6 +300,7 @@ service cloud.firestore {
                'photoDataUrl',
                'learningMode',
                'subscriptionType',
+               'voucherCode',
                'monthlyFee',
                'transferProofDataUrl',
                'transferUploadedAt',
@@ -375,6 +380,7 @@ service cloud.firestore {
              (data.get('photoDataUrl', null) == null || (data.photoDataUrl is string && data.photoDataUrl.size() <= 400000)) &&
              data.get('learningMode', null) in [null, 'online', 'offline', 'voucher', 'vip'] &&
              data.get('subscriptionType', null) in [null, 'regular', 'free', 'voucher'] &&
+             (data.get('voucherCode', null) == null || (data.voucherCode is string && data.voucherCode.size() <= 40)) &&
              data.get('monthlyFee', null) in [null, 50000, 100000, 250000, 400000] &&
              (data.get('transferProofDataUrl', null) == null || (data.transferProofDataUrl is string && data.transferProofDataUrl.size() <= 400000)) &&
              (data.get('transferUploadedAt', null) == null || (data.transferUploadedAt is string && data.transferUploadedAt.size() <= 64)) &&

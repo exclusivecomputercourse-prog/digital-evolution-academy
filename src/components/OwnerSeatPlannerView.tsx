@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   GripVertical,
   Lock,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Save,
   Search,
@@ -107,6 +109,34 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
   } | null>(null);
   const [hoverPool, setHoverPool] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [isApplicantsPanelHidden, setIsApplicantsPanelHidden] =
+    useState<boolean>(() => {
+      try {
+        return (
+          typeof window !== 'undefined' &&
+          window.localStorage.getItem('ids_seat_planner_pool_hidden_v1') === '1'
+        );
+      } catch {
+        return false;
+      }
+    });
+
+  const toggleApplicantsPanel = () => {
+    setIsApplicantsPanelHidden((prev) => {
+      const next = !prev;
+      try {
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(
+            'ids_seat_planner_pool_hidden_v1',
+            next ? '1' : '0'
+          );
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const draftChanges = useMemo(
     () => computeDraftChanges(seatMap, students, explicitUnseatedIds),
@@ -715,6 +745,21 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
               {f.label}
             </button>
           ))}
+          {isApplicantsPanelHidden && (
+            <button
+              type="button"
+              onClick={toggleApplicantsPanel}
+              title="Show New Applicants panel"
+              aria-label="Show New Applicants panel"
+              className="h-8 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-700 dark:text-neutral-200 font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <PanelLeftOpen className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
+              <span>
+                Show New Applicants (
+                {applicants.length + unseatedStudentsList.length})
+              </span>
+            </button>
+          )}
         </div>
 
         {selectedDragItem ? (
@@ -753,6 +798,7 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
       {/* Main 1-Page Workspace: Sticky New Applicants Pool + Unified Batch 1-9 Floorplan Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Left Sticky Pool: New Applicants + Drop zone to unseat */}
+        {!isApplicantsPanelHidden && (
         <aside
           onDragOver={(e) => {
             e.preventDefault();
@@ -791,11 +837,22 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
                 New Applicants ({applicants.length + unseatedStudentsList.length})
               </span>
             </h2>
-            {placedSeatByApplicantId.size > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                {placedSeatByApplicantId.size} seated
-              </span>
-            )}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {placedSeatByApplicantId.size > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                  {placedSeatByApplicantId.size} seated
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={toggleApplicantsPanel}
+                title="Hide New Applicants panel"
+                aria-label="Hide New Applicants panel"
+                className="w-7 h-7 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <PanelLeftClose className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           <div className="relative">
@@ -962,11 +1019,14 @@ export const OwnerSeatPlannerView: React.FC<OwnerSeatPlannerViewProps> = ({
             )}
           </div>
         </aside>
+        )}
 
         {/* Right: All Batches Visible on 1 Single Page, Preserving Exact Deployed PC Room Floorplan */}
         <section
           aria-label="IDS Lab Unified All-Batch Floorplan"
-          className="xl:col-span-9 grid grid-cols-1 lg:grid-cols-2 gap-4"
+          className={`${
+            isApplicantsPanelHidden ? 'xl:col-span-12' : 'xl:col-span-9'
+          } grid grid-cols-1 lg:grid-cols-2 gap-4`}
         >
           {visibleBatches.map((b) => {
             const isFull = b.filled >= b.total;

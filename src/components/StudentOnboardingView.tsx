@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { BATCH_TIME_MAP, MAX_LAB_PC } from '../data/mockData';
 import {
+  ApplicantRecord,
   AuthUser,
   BatchNumber,
   LearningMode,
@@ -27,7 +28,13 @@ import { PassfotoPicker } from './PassfotoPicker';
 import { normalizePhoneNumber } from '../utils/phone';
 import { compressTransferProof } from '../utils/imageUtils';
 import { addDaysIso, SUBSCRIPTION_DAYS } from '../utils/subscription';
-import { findBlockedApplicantName } from '../utils/registrationGuards';
+import {
+  findBlockedApplicantName,
+  isVoucherRegistrationDisabled,
+  normalizeVoucherCode,
+  validateRegistrationPaymentEligibility,
+  validateVoucherCode,
+} from '../utils/registrationGuards';
 
 const ONBOARDING_BATCHES: BatchNumber[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -55,6 +62,7 @@ interface StudentOnboardingViewProps {
   user?: AuthUser | null;
   batch?: BatchNumber;
   students: StudentRecord[];
+  existingApplicants?: ApplicantRecord[];
   blockedEmails?: string[];
   embedded?: boolean;
   hideBatchAndPc?: boolean;
@@ -66,6 +74,7 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
   user = null,
   batch = 1,
   students,
+  existingApplicants = [],
   blockedEmails = [],
   embedded = false,
   hideBatchAndPc = false,
@@ -108,6 +117,9 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
   const [transferProofError, setTransferProofError] = useState<string | null>(
     null
   );
+  const [voucherCodeInput, setVoucherCodeInput] = useState('');
+  const [useVoucherInsteadOfTransfer, setUseVoucherInsteadOfTransfer] =
+    useState(false);
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [agreedMonthlyFee, setAgreedMonthlyFee] = useState(false);
@@ -127,6 +139,17 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
 
   const isEmailLocked = Boolean(user?.email);
   const verifiedEmail = (user?.email ?? emailInput).trim().toLowerCase();
+  const voucherDisabled = isVoucherRegistrationDisabled();
+  const effectiveUsingVoucher =
+    !voucherDisabled &&
+    (learningMode === 'voucher' || useVoucherInsteadOfTransfer);
+  const voucherLiveCheck = useMemo(() => {
+    if (!effectiveUsingVoucher && !voucherCodeInput.trim()) return null;
+    return validateVoucherCode(voucherCodeInput, {
+      students,
+      applicants: existingApplicants,
+    });
+  }, [effectiveUsingVoucher, voucherCodeInput, students, existingApplicants]);
 
   const usedPcsInBatch = useMemo(
     () =>
@@ -281,6 +304,30 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
       return;
     }
 
+    const activeVoucherCandidate =
+      !voucherDisabled &&
+      (learningMode === 'voucher' || useVoucherInsteadOfTransfer)
+        ? normalizeVoucherCode(voucherCodeInput)
+        : '';
+
+    if (hideBatchAndPc) {
+      const paymentEligibility = validateRegistrationPaymentEligibility(
+        {
+          learningMode: learningMode ?? undefined,
+          transferProofDataUrl,
+          voucherCode: activeVoucherCandidate,
+        },
+        {
+          students,
+          applicants: existingApplicants,
+        }
+      );
+      if (!paymentEligibility.valid) {
+        setFormError(paymentEligibility.reason);
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     try {
       await onCompleteOnboarding({
@@ -304,7 +351,20 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
         photoDataUrl,
         ...(hideBatchAndPc && learningMode
           ? (() => {
-              const isVoucher = learningMode === 'voucher';
+              const paymentEligibility = validateRegistrationPaymentEligibility(
+                {
+                  learningMode,
+                  transferProofDataUrl,
+                  voucherCode: activeVoucherCandidate,
+                },
+                {
+                  students,
+                  applicants: existingApplicants,
+                }
+              );
+              const isVoucher =
+                paymentEligibility.valid &&
+                paymentEligibility.method === 'voucher';
               const transferUploadedAt =
                 !isVoucher && transferProofDataUrl
                   ? new Date().toISOString()
@@ -323,6 +383,9 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
               return {
                 learningMode,
                 ...(isVoucher ? { subscriptionType: 'voucher' as const } : {}),
+                ...(isVoucher && paymentEligibility.normalizedVoucherCode
+                  ? { voucherCode: paymentEligibility.normalizedVoucherCode }
+                  : {}),
                 monthlyFee: LEARNING_MODE_FEES[learningMode],
                 ...(isVoucher ? {} : { transferProofDataUrl, transferUploadedAt }),
                 subscriptionStartDate,
@@ -430,6 +493,7 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                 aria-checked={learningMode === 'online'}
                 onClick={() => {
                   setLearningMode('online');
+                  setUseVoucherInsteadOfTransfer(false);
                   if (formError) setFormError(null);
                 }}
                 className={`w-full text-left rounded-2xl border p-4 transition-all cursor-pointer flex items-start justify-between gap-3 ${
@@ -471,6 +535,7 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                 aria-checked={learningMode === 'offline'}
                 onClick={() => {
                   setLearningMode('offline');
+                  setUseVoucherInsteadOfTransfer(false);
                   if (formError) setFormError(null);
                 }}
                 className={`w-full text-left rounded-2xl border p-4 transition-all cursor-pointer flex items-start justify-between gap-3 ${
@@ -518,40 +583,60 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                 type="button"
                 role="radio"
                 aria-checked={learningMode === 'voucher'}
+                disabled={voucherDisabled}
                 onClick={() => {
+                  if (voucherDisabled) return;
                   setLearningMode('voucher');
+                  setUseVoucherInsteadOfTransfer(true);
                   handleClearTransferProof();
                   if (formError) setFormError(null);
                 }}
-                className={`w-full text-left rounded-2xl border p-4 transition-all cursor-pointer flex items-start justify-between gap-3 ${
-                  learningMode === 'voucher'
-                    ? 'bg-white dark:bg-[#1E1F20] border-[#C81E1E] dark:border-[#E5B94C] ring-2 ring-[#C81E1E]/15 dark:ring-[#E5B94C]/20'
-                    : 'bg-white/80 dark:bg-[#1E1F20]/60 border-slate-200/80 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/25'
+                className={`w-full text-left rounded-2xl border p-4 transition-all flex items-start justify-between gap-3 ${
+                  voucherDisabled
+                    ? 'bg-slate-100/80 dark:bg-[#131314]/60 border-slate-200/70 dark:border-white/5 opacity-60 cursor-not-allowed'
+                    : learningMode === 'voucher'
+                      ? 'bg-white dark:bg-[#1E1F20] border-[#C81E1E] dark:border-[#E5B94C] ring-2 ring-[#C81E1E]/15 dark:ring-[#E5B94C]/20 cursor-pointer'
+                      : 'bg-white/80 dark:bg-[#1E1F20]/60 border-slate-200/80 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/25 cursor-pointer'
                 }`}
               >
                 <div className="flex items-start gap-3 min-w-0 flex-1">
                   <div
                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                      learningMode === 'voucher'
+                      !voucherDisabled && learningMode === 'voucher'
                         ? 'bg-[#C81E1E] dark:bg-[#E5B94C] text-white dark:text-[#131314]'
                         : 'bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-neutral-300'
                     }`}
                   >
                     <Award className="w-4 h-4" />
                   </div>
-                  <div className="space-y-0.5 min-w-0">
-                    <p className="text-sm font-bold text-[#1E293B] dark:text-white">
-                      Voucher (Hadiah Siswa Berprestasi)
-                    </p>
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="text-sm font-bold text-[#1E293B] dark:text-white">
+                        Voucher Gratis (Kode Khusus)
+                      </p>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border ${
+                          voucherDisabled
+                            ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-300/60 dark:border-rose-500/30'
+                            : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300/60 dark:border-amber-500/30'
+                        }`}
+                      >
+                        {voucherDisabled
+                          ? 'Nonaktif per 31 Des 2026'
+                          : 'Berlaku s.d. 30 Des 2026'}
+                      </span>
+                    </div>
                     <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
-                      Khusus penerima hadiah voucher berprestasi · tanpa upload bukti transfer
+                      {voucherDisabled
+                        ? 'Pendaftaran via Voucher telah dinonaktifkan per 31 Desember 2026. Pilih Online, Offline, atau VIP dengan bukti transfer.'
+                        : 'Khusus pemilik kode voucher gratis resmi · Tanpa upload bukti transfer (nonaktif per 31 Des 2026)'}
                     </p>
                   </div>
                 </div>
                 <span className="font-mono text-xs sm:text-sm font-bold text-[#C81E1E] dark:text-[#E5B94C] whitespace-nowrap shrink-0 text-right">
-                  Rp 400.000
+                  {voucherDisabled ? 'Tutup' : 'Rp 0'}
                   <span className="block text-[10px] font-normal text-slate-400 dark:text-neutral-500">
-                    / 2 bulan
+                    {voucherDisabled ? '31 Des 2026' : 'Kode Gratis'}
                   </span>
                 </span>
               </button>
@@ -562,6 +647,7 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                 aria-checked={learningMode === 'vip'}
                 onClick={() => {
                   setLearningMode('vip');
+                  setUseVoucherInsteadOfTransfer(false);
                   if (formError) setFormError(null);
                 }}
                 className={`w-full text-left rounded-2xl border p-4 transition-all cursor-pointer flex items-start justify-between gap-3 ${
@@ -607,7 +693,7 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                       : learningMode === 'offline'
                         ? 'Program Belajar Offline (50% Off Discount)'
                         : learningMode === 'voucher'
-                          ? 'Voucher (Hadiah Siswa Berprestasi)'
+                          ? 'Voucher Gratis (Kode Khusus)'
                           : 'Program VIP · Pendampingan Intensif Kelas XII'}
                   </p>
                   <span className="font-mono text-xs font-bold tabular-nums text-[#1E293B] dark:text-white">
@@ -616,7 +702,7 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                       : learningMode === 'offline'
                         ? 'Rp 100.000 / bulan (Normal Rp 200.000)'
                         : learningMode === 'voucher'
-                          ? 'Rp 400.000 / 2 bulan'
+                          ? 'Rp 0 (Kode Voucher Gratis)'
                           : 'Rp 250.000 / bulan'}
                   </span>
                 </div>
@@ -626,7 +712,7 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                     : learningMode === 'offline'
                       ? 'Siswa hadir langsung ke ruang IDS Lab dan berlatih secara tatap muka dengan bimbingan langsung Mentor serta menggunakan fasilitas workstation PC Lab (diskon 50% dari Rp 200.000 menjadi Rp 100.000/bulan).'
                       : learningMode === 'voucher'
-                        ? 'Program khusus penerima hadiah Voucher Siswa Berprestasi untuk masa belajar 2 bulan senilai Rp 400.000. Tidak perlu mengunggah bukti transfer pada pendaftaran.'
+                        ? 'Program khusus pemilik Kode Voucher Gratis resmi IDS Lab (berlaku s.d. 30 Desember 2026, otomatis dinonaktifkan per 31 Desember 2026). Masukkan kode voucher pada kolom pembayaran untuk mendaftar tanpa bukti transfer.'
                         : 'Program VIP pendampingan intensif khusus siswa kelas XII dengan bimbingan langsung Mentor untuk kesiapan keterampilan kerja, data, dan proyek portofolio.'}
                 </p>
               </div>
@@ -975,32 +1061,85 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
               <span className="text-xs sm:text-sm text-[#1E293B] dark:text-neutral-200 leading-relaxed">
                 {learningMode === 'voucher' ? (
                   <>
-                    Saya mengonfirmasi keikutsertaan program Voucher (Hadiah Siswa Berprestasi · Rp 400.000 / 2 bulan){' '}
+                    Saya mengonfirmasi keikutsertaan program Voucher Gratis dengan kode voucher resmi IDS Lab{' '}
                   </>
                 ) : (
                   <>
                     Saya bersedia membayar biaya langganan bulanan{' '}
                     {learningMode
                       ? `(${LEARNING_MODE_LABELS[learningMode]})`
-                      : '(Online Rp 50.000 / Offline Rp 100.000 / Voucher Rp 400.000 / VIP Rp 250.000)'}{' '}
+                      : '(Online Rp 50.000 / Offline Rp 100.000 / VIP Rp 250.000)'}{' '}
                   </>
                 )}
                 <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
               </span>
             </label>
 
-            {/* Rekening Transfer & Upload Bukti Transfer (Disembunyikan jika memilih Voucher) */}
-            {agreedMonthlyFee && learningMode === 'voucher' && (
-              <div className="mt-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-500/30 p-4 text-xs sm:text-sm text-emerald-800 dark:text-emerald-200 flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
-                <span>
-                  Program <strong>Voucher (Hadiah Siswa Berprestasi)</strong> senilai{' '}
-                  <strong className="font-mono">Rp 400.000 / 2 bulan</strong> tidak memerlukan upload bukti transfer. Silakan langsung tekan tombol <strong>Daftar</strong>.
-                </span>
+            {/* Rekening Transfer / Input Kode Voucher Gratis */}
+            {agreedMonthlyFee && effectiveUsingVoucher && (
+              <div className="mt-2 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/10 p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="registration-voucher-code-input"
+                    className="text-xs font-semibold text-[#1E293B] dark:text-white inline-flex items-center gap-1.5"
+                  >
+                    <Award className="w-4 h-4 text-[#C81E1E] dark:text-[#E5B94C]" />
+                    <span>
+                      Kode Voucher Gratis{' '}
+                      <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
+                    </span>
+                  </label>
+                  {learningMode !== 'voucher' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUseVoucherInsteadOfTransfer(false);
+                        setVoucherCodeInput('');
+                        if (formError) setFormError(null);
+                      }}
+                      className="text-[11px] font-semibold text-[#C81E1E] dark:text-[#E5B94C] hover:underline cursor-pointer"
+                    >
+                      Batal pakai voucher · Upload Bukti Transfer
+                    </button>
+                  )}
+                </div>
+
+                <input
+                  id="registration-voucher-code-input"
+                  type="text"
+                  maxLength={20}
+                  value={voucherCodeInput}
+                  onChange={(e) => {
+                    setVoucherCodeInput(e.target.value.toUpperCase());
+                    if (formError) setFormError(null);
+                  }}
+                  placeholder="Masukkan kode voucher gratis..."
+                  className="w-full h-11 px-4 rounded-xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-white/10 text-sm font-mono uppercase tracking-wider text-[#1E293B] dark:text-white placeholder:normal-case placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 focus:outline-none focus:border-[#C81E1E] dark:focus:border-[#E5B94C]"
+                />
+
+                {voucherLiveCheck && voucherCodeInput.trim().length > 0 && (
+                  <p
+                    className={`text-xs font-semibold ${
+                      voucherLiveCheck.valid
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-[#B91C1C] dark:text-[#FCA5A5]'
+                    }`}
+                  >
+                    {voucherLiveCheck.valid
+                      ? `Kode voucher ${voucherLiveCheck.code} valid ✓ — Pendaftaran gratis disetujui tanpa bukti transfer.`
+                      : voucherLiveCheck.reason}
+                  </p>
+                )}
+
+                <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
+                  Gunakan kode voucher gratis resmi yang diberikan oleh pihak IDS Lab. Pendaftaran melalui Voucher hanya berlaku s.d.{' '}
+                  <strong>30 Desember 2026</strong> dan otomatis dinonaktifkan per{' '}
+                  <strong>31 Desember 2026</strong>.
+                </p>
               </div>
             )}
 
-            {agreedMonthlyFee && learningMode !== 'voucher' && (
+            {agreedMonthlyFee && !effectiveUsingVoucher && (
               <div className="mt-2 rounded-xl bg-white dark:bg-[#1E1F20] border border-slate-200/80 dark:border-white/10 p-4 sm:p-5 space-y-4">
                 <div
                   className={`flex justify-between gap-3 pb-3 border-b border-slate-100 dark:border-white/[0.07] ${
@@ -1084,13 +1223,31 @@ export const StudentOnboardingView: React.FC<StudentOnboardingViewProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="text-xs font-semibold text-slate-600 dark:text-neutral-300 inline-flex items-center gap-1.5">
                       <ImageIcon className="w-3.5 h-3.5 text-[#C81E1E] dark:text-[#E5B94C]" />
-                      <span>Upload Bukti Transfer (JPG / PNG, maks. 5 MB)</span>
-                    </label>
-                    {transferProofDataUrl && (
-                      <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                        Bukti transfer terunggah ✓
+                      <span>
+                        Upload Bukti Transfer (JPG / PNG, maks. 5 MB){' '}
+                        <span className="text-[#C81E1E] dark:text-[#EF5350]">*</span>
                       </span>
-                    )}
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!voucherDisabled && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUseVoucherInsteadOfTransfer(true);
+                            handleClearTransferProof();
+                            if (formError) setFormError(null);
+                          }}
+                          className="text-[11px] font-semibold text-[#C81E1E] dark:text-[#E5B94C] hover:underline cursor-pointer"
+                        >
+                          Punya Kode Voucher Gratis?
+                        </button>
+                      )}
+                      {transferProofDataUrl && (
+                        <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          Bukti transfer terunggah ✓
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <input

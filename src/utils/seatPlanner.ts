@@ -232,6 +232,7 @@ export function studentToApplicantRecord(student: StudentRecord): ApplicantRecor
     ...(student.subscriptionType
       ? { subscriptionType: student.subscriptionType }
       : {}),
+    ...(student.voucherCode ? { voucherCode: student.voucherCode } : {}),
     ...(student.monthlyFee ? { monthlyFee: student.monthlyFee } : {}),
     ...(student.transferProofDataUrl
       ? { transferProofDataUrl: student.transferProofDataUrl }
