@@ -49,6 +49,22 @@ export interface ModulVipSimulasiItem {
   refTarget: string;
 }
 
+export interface ModulVipTeachingStageStep {
+  key: string;
+  badge?: string;
+  mentorNote?: string;
+}
+
+export interface ModulVipTeachingStage {
+  id: string;
+  stageNumber: number;
+  title: string;
+  focusLabel: string;
+  summary: string;
+  mentorGuidance: string;
+  items: ModulVipTeachingStageStep[];
+}
+
 export const MODUL_VIP_HEADERS = [
   'No.',
   'Kompetensi',
@@ -1276,7 +1292,7 @@ export const MODUL_VIP_LATIHAN_GUIDES: Record<number, ModulVipLatihanGuide> = {
       },
       {
         "label": "Langkah 3",
-        "text": "Pilih I12:I15 dan tampilkan sebagai rupiah tanpa desimal seperti latihan 07."
+        "text": "Pilih I12:I15 dan tampilkan sebagai rupiah tanpa desimal seperti latihan 12."
       }
     ],
     "cekHasil": "Tanggal pertama 3 Januari 2026. Diskon pertama 10%. Nilai harga tetap dapat dihitung.",
@@ -1988,4 +2004,215 @@ export const MODUL_VIP_RUBRIK_ITEMS: ModulVipRubrikItem[] = [
     "wajib": false,
     "kriteria": "Selesai mandiri dalam 60 menit dan dapat menjelaskan satu koreksi serta cara memeriksa total."
   }
+];
+
+export const MODUL_VIP_TEACHING_STAGES: ModulVipTeachingStage[] = [
+  {
+    id: 'tahap-1',
+    stageNumber: 1,
+    title: 'Tahap 1 · Kebiasaan Lab, Akun Kerja & Manajemen Berkas',
+    focusLabel: 'Pra-Excel · Hari 1–2',
+    summary:
+      'Membangun disiplin login/logout Chrome & WA Web, transfer file aman, dokumentasi screenshot, struktur folder kerja, serta akurasi pengetikan sebelum memegang Excel.',
+    mentorGuidance:
+      'Pindahkan kebiasaan P25 (penamaan YYYYMMDD_No_Jenis_v01 & folder Sumber/Kerja/Final/Bukti), WA Web (P04–P05), Screenshot (P01–P03), dan Transfer Data (P22–P23) ke awal kelas agar langsung dipakai di semua materi berikutnya. Untuk materi 06 (MS Word), ajarkan tata letak kop/tabel/halaman di sini, lalu kerjakan tugas surat laporan penuhnya di Tahap 4 setelah Ujian 37.',
+    items: [
+      { key: '01' },
+      {
+        key: 'P04',
+        badge: 'Operasional Awal',
+        mentorNote: 'Wajib langsung dipraktikkan agar siswa terbiasa logout WA Web setiap selesai kelas.',
+      },
+      {
+        key: 'P05',
+        badge: 'Operasional Awal',
+        mentorNote: 'Unduh bahan latihan ke folder Sumber.',
+      },
+      { key: '02' },
+      { key: '03' },
+      {
+        key: 'P01',
+        badge: 'Bukti Kerja',
+        mentorNote: 'Ajarkan Win+Shift+S untuk dokumentasi tugas harian.',
+      },
+      { key: 'P02' },
+      { key: 'P03' },
+      { key: '04' },
+      {
+        key: 'P25',
+        badge: 'Dipindah dari akhir P25',
+        mentorNote: 'Aturan folder Sumber/Kerja/Final/Bukti & penamaan versi wajib dipakai sejak hari pertama.',
+      },
+      {
+        key: 'P22',
+        badge: 'Transfer Dokumen',
+      },
+      { key: 'P23' },
+      { key: '05' },
+      {
+        key: '06',
+        badge: 'Layout Awal · Proyek Akhir Tahap 4',
+        mentorNote: 'Ajarkan kop, margin, tabel, tanda tangan Word di sini; surat pengantar laporan lengkap dibuat setelah Latihan 37.',
+      },
+    ],
+  },
+  {
+    id: 'tahap-2',
+    stageNumber: 2,
+    title: 'Tahap 2 · Excel Dasar s.d. Proyek Nota Siap Cetak (01–27)',
+    focusLabel: 'Excel Pemula–Menengah · Latihan 01–27',
+    summary:
+      'Menguasai navigasi sel, format angka/Rupiah/tanggal, rumus dasar & absolut ($), logika IF/SUMIF, grafik, pengaturan cetak & PDF, hingga proyek Nota Siap Cetak.',
+    mentorGuidance:
+      'Sebelum Latihan 01, beri pengantar 2 menit tentang alamat sel (F12) & Ctrl+Z. Latihan 14 (Paste Values) sengaja ditempatkan setelah 17–20 supaya siswa sudah paham perbedaan sel berisi rumus (=) vs angka mati. Materi 10, P11, P14, P15 (Print Area & PDF) disisipkan tepat sebelum Latihan 27 agar nota siap ekspor 1 halaman.',
+    items: [
+      {
+        key: '07.01',
+        mentorNote: 'Beri pengantar 2 menit arti alamat sel (F12) & Undo (Ctrl+Z) sebelum mulai.',
+      },
+      { key: '07.02' },
+      { key: '07.03' },
+      { key: '07.04' },
+      { key: '07.05' },
+      { key: '07.06' },
+      { key: '07.07' },
+      { key: '07.08' },
+      { key: '07.09' },
+      { key: '07.10' },
+      { key: '07.11' },
+      { key: '07.12' },
+      { key: '07.13' },
+      {
+        key: '07.15',
+        badge: 'Sebelum Paste Values',
+        mentorNote: 'Format Painter cocok dipelajari langsung setelah materi formatting 08–13.',
+      },
+      { key: '07.16' },
+      {
+        key: '07.17',
+        mentorNote: 'Kenalkan konsep rumus diawali tanda "=" di sini sebelum membekukan nilai di Latihan 14.',
+      },
+      { key: '07.18' },
+      { key: '07.19' },
+      { key: '07.20' },
+      {
+        key: '07.14',
+        badge: 'Disisipkan setelah 17–20',
+        mentorNote: 'Sekarang siswa sudah paham rumus (=), sehingga fungsi Paste Values (123) lebih mudah dimengerti.',
+      },
+      { key: '07.21' },
+      { key: '07.22' },
+      { key: '07.23' },
+      { key: '07.24' },
+      { key: '07.25' },
+      { key: '07.26' },
+      {
+        key: '10',
+        badge: 'Prasyarat 27 & 37',
+        mentorNote: 'Kenalkan ukuran kertas, Print Area, dan ekspor PDF 1 halaman sebelum proyek Nota 27.',
+      },
+      { key: 'P11', badge: 'Prasyarat PDF' },
+      { key: 'P14', badge: 'Prasyarat Cetak' },
+      { key: 'P15' },
+      {
+        key: '07.27',
+        badge: 'Milestone Nota 1',
+      },
+    ],
+  },
+  {
+    id: 'tahap-3',
+    stageNumber: 3,
+    title: 'Tahap 3 · Excel Admin Lanjutan (28–36)',
+    focusLabel: 'Excel Operasional Kantor · Latihan 28–36',
+    summary:
+      'Pembersihan kontak & format Text nomor telepon, pencegahan duplikasi, VLOOKUP master harga, buku kas, jatuh tempo tagihan, SUMIFS pengeluaran, kontrol stok, Excel Table, dan PivotTable.',
+    mentorGuidance:
+      'Urutan Latihan 28–36 sudah sangat runtut. Pastikan pada Latihan 31 (kas fisik) dan 34 (stok fisik) siswa membiasakan mencatat selisih di kolom tindakan dan tidak menimpa data transaksi sumber.',
+    items: [
+      { key: '07.28' },
+      { key: '07.29' },
+      { key: '07.30' },
+      { key: '07.31' },
+      { key: '07.32' },
+      { key: '07.33' },
+      { key: '07.34' },
+      { key: '07.35' },
+      { key: '07.36' },
+    ],
+  },
+  {
+    id: 'tahap-4',
+    stageNumber: 4,
+    title: 'Tahap 4 · Olah Dokumen PDF, Ujian Mandiri 37 & Surat Pengantar Word',
+    focusLabel: 'Evaluasi Inti · Target Minimal 90/100',
+    summary:
+      'Penguasaan penggabungan/kompresi PDF & konversi file sebagai bekal menyerahkan berkas Ujian Praktik Admin 60 menit serta surat pengantar laporan 1 halaman.',
+    mentorGuidance:
+      'Ajarkan P12–P13 (sunting/kompres PDF) & P24 (konversi file) terlebih dahulu sebelum Ujian 37 dimulai. Setelah Latihan 37 dinilai menggunakan Rubrik 10 butir (syarat wajib 1, 3, 6), arahkan siswa menuntaskan proyek surat pengantar MS Word (referensi materi 06) memakai angka hasil ujiannya.',
+    items: [
+      {
+        key: 'P12',
+        badge: 'Prasyarat Berkas Ujian',
+      },
+      {
+        key: 'P13',
+        badge: 'Prasyarat Berkas Ujian',
+        mentorNote: 'Pastikan hasil PDF laporan di bawah batas ukuran namun angka tetap tajam terbaca.',
+      },
+      { key: 'P24' },
+      {
+        key: '07.37',
+        badge: 'Ujian 60 Menit + Rubrik 10 Butir',
+        mentorNote: 'Nilai lewat tab Rubrik Ujian 37; lanjutkan membuat surat pengantar laporan 1 halaman dari materi 06.',
+      },
+    ],
+  },
+  {
+    id: 'tahap-5',
+    stageNumber: 5,
+    title: 'Tahap 5 · Simulasi Kerja Admin Utuh (PO017 → INV017 → Arsip) & Penutup',
+    focusLabel: 'Integrasi Alur Kerja Nyata · 17 Langkah Simulasi + 08–12',
+    summary:
+      'Menjalankan alur kerja admin lengkap dari pesanan WhatsApp masuk, invoice, cetak & paraf, pemindaian scanner/OCR, unggah & izin Google Drive, pengiriman email profesional, capture bukti, hingga pemanfaatan AI secara aman.',
+    mentorGuidance:
+      'Ajarkan keterampilan operasional yang belum dipakai (Scanner P16–P18, komunikasi WA P06–P07, Drive P08–P10, Email P19–P21) lalu jalankan Simulasi Admin SIM-01 s.d. SIM-17 secara kronologis. Tutup program dengan tugas pelaporan ujian (08–09), keamanan/pemulihan (11), dan etika AI untuk verifikasi rumus (12).',
+    items: [
+      { key: 'P16', badge: 'Persiapan Scan Nota' },
+      { key: 'P17' },
+      { key: 'P18' },
+      { key: 'P06', badge: 'Etika Konfirmasi Kerja' },
+      { key: 'P07' },
+      { key: 'P08', badge: 'Kolaborasi Drive' },
+      { key: 'P09' },
+      { key: 'P10' },
+      { key: 'P19', badge: 'Etika Email Resmi' },
+      { key: 'P20' },
+      { key: 'P21' },
+      { key: 'SIM-01', badge: 'Mulai Alur PO017' },
+      { key: 'SIM-02' },
+      { key: 'SIM-03' },
+      { key: 'SIM-04' },
+      { key: 'SIM-05' },
+      { key: 'SIM-06' },
+      { key: 'SIM-07' },
+      { key: 'SIM-08' },
+      { key: 'SIM-09' },
+      { key: 'SIM-10' },
+      { key: 'SIM-11' },
+      { key: 'SIM-12' },
+      { key: 'SIM-13' },
+      { key: 'SIM-14' },
+      { key: 'SIM-15' },
+      { key: 'SIM-16' },
+      { key: 'SIM-17', badge: 'Akhir Alur & Logout' },
+      {
+        key: '08',
+        badge: 'Pelaporan Ujian 37',
+      },
+      { key: '09', badge: 'Kolaborasi Ujian 37' },
+      { key: '11', badge: 'Audit Keamanan & Backup' },
+      { key: '12', badge: 'Penutup AI Admin' },
+    ],
+  },
 ];

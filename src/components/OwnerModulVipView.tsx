@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Compass,
   FileSpreadsheet,
   ListChecks,
   PlaySquare,
@@ -27,6 +28,7 @@ import {
   MODUL_VIP_SHEET_META,
   MODUL_VIP_SIMULASI_HEADERS,
   MODUL_VIP_SIMULASI_ITEMS,
+  MODUL_VIP_TEACHING_STAGES,
 } from '../data/modulVipCurriculumData';
 import { ModulVipChecklistState, StudentRecord } from '../types/lms';
 import {
@@ -34,16 +36,23 @@ import {
   getModulVipEligibleStudents,
 } from '../utils/modulVipCompetencies';
 
+export type ModulVipTab =
+  | 'kurikulum'
+  | 'daftar-tugas'
+  | 'simulasi'
+  | 'rubrik'
+  | 'panduan';
+
 interface OwnerModulVipViewProps {
   checklistState: ModulVipChecklistState;
   students?: StudentRecord[];
+  initialTab?: ModulVipTab;
   onToggleItem: (itemNo: string) => void;
   onUpdateNote: (itemNo: string, note: string) => void;
   onToggleItemStudent?: (itemNo: string, studentId: string) => void;
   onSetItemStudents?: (itemNo: string, studentIds: string[]) => void;
 }
 
-type ModulVipTab = 'kurikulum' | 'daftar-tugas' | 'simulasi' | 'rubrik';
 type KurikulumFilter =
   | 'all'
   | 'kurikulum'
@@ -61,14 +70,16 @@ interface StudentPickerTarget {
 export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
   checklistState,
   students = [],
+  initialTab = 'kurikulum',
   onToggleItem,
   onUpdateNote,
   onToggleItemStudent,
   onSetItemStudents,
 }) => {
-  const [activeTab, setActiveTab] = useState<ModulVipTab>('kurikulum');
+  const [activeTab, setActiveTab] = useState<ModulVipTab>(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [kurikulumFilter, setKurikulumFilter] = useState<KurikulumFilter>('all');
+  const [selectedStageId, setSelectedStageId] = useState<string>('all');
   const [activeLatihanNum, setActiveLatihanNum] = useState<number | null>(null);
   const [activePickerTarget, setActivePickerTarget] =
     useState<StudentPickerTarget | null>(null);
@@ -268,6 +279,38 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
     checklistState,
     eligibleStudentMap,
   ]);
+
+  const kurikulumByKey = useMemo(
+    () => new Map(MODUL_VIP_CURRICULUM_ITEMS.map((item) => [item.no, item])),
+    []
+  );
+
+  const simulasiByKey = useMemo(
+    () => new Map(MODUL_VIP_SIMULASI_ITEMS.map((item) => [item.key, item])),
+    []
+  );
+
+  const totalTeachingSteps = useMemo(
+    () =>
+      MODUL_VIP_TEACHING_STAGES.reduce(
+        (sum, stage) => sum + stage.items.length,
+        0
+      ),
+    []
+  );
+
+  const teachingStepsChecked = useMemo(
+    () =>
+      MODUL_VIP_TEACHING_STAGES.reduce(
+        (sum, stage) =>
+          sum +
+          stage.items.filter((step) =>
+            Boolean(checklistState.checkedItems[step.key])
+          ).length,
+        0
+      ),
+    [checklistState.checkedItems]
+  );
 
   const activeLatihanGuide =
     activeLatihanNum !== null
@@ -509,6 +552,11 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
                 id: 'kurikulum',
                 label: `Kurikulum Admin (${totalKurikulum})`,
                 icon: FileSpreadsheet,
+              },
+              {
+                id: 'panduan',
+                label: `Panduan Mengajar 5 Tahap (${teachingStepsChecked}/${totalTeachingSteps})`,
+                icon: Compass,
               },
               {
                 id: 'daftar-tugas',
@@ -1078,6 +1126,285 @@ export const OwnerModulVipView: React.FC<OwnerModulVipViewProps> = ({
               </table>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* TAB 5: PANDUAN MENGAJAR URUT (5 TAHAP) */}
+      {activeTab === 'panduan' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-amber-200 dark:border-[#E5B94C]/35 bg-amber-50/75 dark:bg-[#1E1A10] p-4 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-black tracking-wider uppercase text-amber-800 dark:text-[#E5B94C]">
+                  ALUR MENGAJAR TERURUT · PRA-EXCEL HINGGA SIMULASI KANTOR (5 TAHAP)
+                </div>
+                <p className="text-xs text-slate-700 dark:text-slate-200 mt-1 leading-relaxed">
+                  Panduan ini menyusun ulang seluruh <strong>{totalTeachingSteps}</strong> materi{' '}
+                  (<strong>01–12</strong> utama, <strong>37</strong> Latihan Excel,{' '}
+                  <strong>P01–P25</strong> operasional, &amp; <strong>17</strong> Simulasi Admin) sesuai urutan prasyarat mengajar. Status{' '}
+                  <strong>Checklist</strong>, <strong>Note</strong>, dan <strong>Add Siswa</strong> tersinkron langsung dengan tab lainnya.
+                </p>
+              </div>
+              <div className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#131926] border border-amber-300/80 dark:border-[#E5B94C]/30 text-xs font-bold text-amber-800 dark:text-[#E5B94C] shrink-0">
+                Progres Panduan: {teachingStepsChecked} / {totalTeachingSteps} Selesai
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setSelectedStageId('all')}
+                className={`h-8 px-3 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                  selectedStageId === 'all'
+                    ? 'bg-slate-900 text-white border-slate-900 dark:bg-[#E5B94C] dark:text-[#131314] dark:border-[#E5B94C]'
+                    : 'bg-white dark:bg-[#131926] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5'
+                }`}
+              >
+                Semua 5 Tahap ({totalTeachingSteps})
+              </button>
+              {MODUL_VIP_TEACHING_STAGES.map((stage) => {
+                const doneCount = stage.items.filter((st) =>
+                  Boolean(checklistState.checkedItems[st.key])
+                ).length;
+                const active = selectedStageId === stage.id;
+                return (
+                  <button
+                    key={stage.id}
+                    type="button"
+                    onClick={() => setSelectedStageId(stage.id)}
+                    className={`h-8 px-3 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-teal-700 text-white border-teal-700 dark:bg-teal-500 dark:text-slate-950 dark:border-teal-500'
+                        : 'bg-white dark:bg-[#131926] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5'
+                    }`}
+                  >
+                    Tahap {stage.stageNumber} ({doneCount}/{stage.items.length})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {MODUL_VIP_TEACHING_STAGES.filter(
+            (stage) => selectedStageId === 'all' || stage.id === selectedStageId
+          ).map((stage) => {
+            const q = searchQuery.trim().toLowerCase();
+            const stageDoneCount = stage.items.filter((st) =>
+              Boolean(checklistState.checkedItems[st.key])
+            ).length;
+
+            const resolvedRows = stage.items
+              .map((step, stepIdx) => {
+                const cur = kurikulumByKey.get(step.key);
+                const sim = simulasiByKey.get(step.key);
+                const code = cur?.no ?? sim?.no ?? step.key;
+                const domain = cur
+                  ? cur.section === 'operasional'
+                    ? `Operasional · ${cur.kompetensi}`
+                    : cur.kompetensi
+                  : `Simulasi Admin · ${sim?.materiTerkait ?? ''}`;
+                const title = cur?.materi ?? sim?.tugas ?? step.key;
+                const detail = cur?.detail ?? sim?.bukti ?? '';
+                const latihanNum = cur?.latihanNum ?? null;
+                return {
+                  stepIdx: stepIdx + 1,
+                  key: step.key,
+                  code,
+                  domain,
+                  title,
+                  detail,
+                  latihanNum,
+                  badge: step.badge,
+                  mentorNote: step.mentorNote,
+                };
+              })
+              .filter((row) => {
+                const isChecked = Boolean(checklistState.checkedItems[row.key]);
+                if (kurikulumFilter === 'checked' && !isChecked) return false;
+                if (kurikulumFilter === 'unchecked' && isChecked) return false;
+                if (!q) return true;
+                const noteText = checklistState.notes[row.key] ?? '';
+                const assignedNames = getAssignedStudentIdsForModulItem(
+                  checklistState,
+                  row.key
+                )
+                  .map((id) => eligibleStudentMap.get(id)?.name ?? '')
+                  .join(' ');
+                return (
+                  row.key.toLowerCase().includes(q) ||
+                  row.code.toLowerCase().includes(q) ||
+                  row.domain.toLowerCase().includes(q) ||
+                  row.title.toLowerCase().includes(q) ||
+                  row.detail.toLowerCase().includes(q) ||
+                  (row.mentorNote ?? '').toLowerCase().includes(q) ||
+                  noteText.toLowerCase().includes(q) ||
+                  assignedNames.toLowerCase().includes(q)
+                );
+              });
+
+            if ((q || kurikulumFilter !== 'all') && resolvedRows.length === 0) {
+              return null;
+            }
+
+            return (
+              <section
+                key={stage.id}
+                className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#131926] overflow-hidden"
+              >
+                <div className="p-4 sm:p-5 bg-slate-50/90 dark:bg-[#0D1119] border-b border-slate-200 dark:border-white/10 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-black uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                        {stage.focusLabel}
+                      </div>
+                      <h2 className="text-base font-black text-slate-900 dark:text-white mt-0.5">
+                        {stage.title}
+                      </h2>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {stage.id === 'tahap-4' && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('rubrik')}
+                          className="h-8 px-3 rounded-lg bg-amber-500/15 border border-amber-500/35 text-[11px] font-bold text-amber-800 dark:text-[#E5B94C] hover:bg-amber-500/25 cursor-pointer"
+                        >
+                          Buka Rubrik Ujian 37 →
+                        </button>
+                      )}
+                      <span
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold ${
+                          stageDoneCount === stage.items.length
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {stageDoneCount} / {stage.items.length} Selesai
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {stage.summary}
+                  </p>
+
+                  <div className="rounded-xl border border-teal-200/80 dark:border-teal-500/30 bg-teal-50/70 dark:bg-teal-950/20 px-3.5 py-2.5 text-[11.5px] text-teal-950 dark:text-teal-200 leading-relaxed">
+                    <strong>Panduan Mentor:</strong> {stage.mentorGuidance}
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[1120px]">
+                    <thead className="bg-slate-900 text-white dark:bg-[#0D1119] border-b border-slate-700/80">
+                      <tr>
+                        <th className="py-2.5 px-3 text-[11px] font-bold uppercase tracking-wider w-16">
+                          Urut
+                        </th>
+                        <th className="py-2.5 px-3 text-[11px] font-bold uppercase tracking-wider w-24">
+                          Kode
+                        </th>
+                        <th className="py-2.5 px-3 text-[11px] font-bold uppercase tracking-wider w-56">
+                          Materi &amp; Domain
+                        </th>
+                        <th className="py-2.5 px-3 text-[11px] font-bold uppercase tracking-wider">
+                          Pokok Bahasan &amp; Catatan Urutan
+                        </th>
+                        <th className="py-2.5 px-3 text-[11px] font-bold uppercase tracking-wider w-56">
+                          Siswa (Accel / VIP)
+                        </th>
+                        <th className="py-2.5 px-3 text-[11px] font-bold uppercase tracking-wider text-center w-24">
+                          Checklist
+                        </th>
+                        <th className="py-2.5 px-3 text-[11px] font-bold uppercase tracking-wider w-56">
+                          Note
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200/80 dark:divide-white/10 text-xs">
+                      {resolvedRows.map((row) => {
+                        const checked = Boolean(
+                          checklistState.checkedItems[row.key]
+                        );
+                        return (
+                          <tr
+                            key={`${stage.id}-${row.key}`}
+                            className={`align-top transition-colors ${
+                              checked
+                                ? 'bg-emerald-50/60 dark:bg-emerald-950/20'
+                                : 'hover:bg-slate-50/80 dark:hover:bg-white/[0.02]'
+                            }`}
+                          >
+                            <td className="py-3 px-3 font-mono font-bold text-slate-500 dark:text-slate-400">
+                              #{row.stepIdx}
+                            </td>
+                            <td className="py-3 px-3 font-mono font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                              {row.key}
+                            </td>
+                            <td className="py-3 px-3 space-y-1">
+                              <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
+                                {row.domain}
+                              </div>
+                              {row.latihanNum !== null ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setActiveLatihanNum(row.latihanNum)
+                                  }
+                                  title="Klik untuk membuka Langkah 1–3, Cek hasil, dan Petunjuk"
+                                  className="text-left font-bold text-blue-700 dark:text-sky-300 hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <BookOpen className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                                  <span>{row.title}</span>
+                                </button>
+                              ) : (
+                                <div className="font-bold text-slate-800 dark:text-slate-100">
+                                  {row.title}
+                                </div>
+                              )}
+                              {row.badge && (
+                                <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-800 dark:text-[#E5B94C] border border-amber-500/30">
+                                  {row.badge}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 space-y-1.5">
+                              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                                {row.detail}
+                              </p>
+                              {row.mentorNote && (
+                                <p className="text-[11px] font-medium text-teal-800 dark:text-teal-300 bg-teal-50/70 dark:bg-teal-950/25 border border-teal-200/70 dark:border-teal-500/25 rounded-lg px-2.5 py-1.5">
+                                  <strong>Tips Urutan:</strong> {row.mentorNote}
+                                </p>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {renderStudentAssignCell(
+                                row.key,
+                                `${row.key} · ${row.title}`,
+                                row.domain
+                              )}
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              {renderChecklistCell(
+                                row.key,
+                                `${row.key} ${row.title}`
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {renderNoteCell(
+                                row.key,
+                                `${row.key} ${row.title}`
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            );
+          })}
         </div>
       )}
 

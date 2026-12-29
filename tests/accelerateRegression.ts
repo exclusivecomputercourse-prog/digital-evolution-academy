@@ -58,6 +58,7 @@ import {
   MODUL_VIP_LATIHAN_GUIDES,
   MODUL_VIP_RUBRIK_ITEMS,
   MODUL_VIP_SIMULASI_ITEMS,
+  MODUL_VIP_TEACHING_STAGES,
 } from '../src/data/modulVipCurriculumData';
 import { ScreenTimeStatusAndOverlay } from '../src/components/StudentSecurityGuards';
 import { StudentPreviewBanner } from '../src/components/StudentPreviewBanner';
@@ -98,6 +99,15 @@ import {
 } from '../src/utils/accelerateVipLogic';
 import { getLocalDateKey } from '../src/utils/taskStatus';
 import type { StorageLike } from '../src/utils/projectDraftStorage';
+import {
+  ECC_EQUIPMENT_SIMULATIONS,
+  ECC_PROTOTYPE_SIMULATIONS,
+} from '../src/data/eccEquipmentSimulations';
+import {
+  ECC_SUPPLEMENTARY_GROUPS,
+  ECC_SUPPLEMENTARY_LESSONS,
+} from '../src/data/eccSupplementaryData';
+import { EccQuickGuideModal } from '../src/components/EccQuickGuideModal';
 import type {
   AccelerateTierNumber,
   AccelerateVipModuleNumber,
@@ -1472,6 +1482,48 @@ function testScenarioIOwnerModulVipMenu() {
     html.includes('IDS-Lab-Excel-Admin-37-Kurikulum-Operasional.xlsx'),
     false
   );
+  assert.ok(html.includes('Panduan Mengajar 5 Tahap (3/90)'));
+
+  // Verify Panduan Mengajar (5 Tahap) covers all 73 curriculum items + 17 simulation steps without gaps/duplicates
+  assert.equal(MODUL_VIP_TEACHING_STAGES.length, 5);
+  const stageKeys = MODUL_VIP_TEACHING_STAGES.flatMap((s) =>
+    s.items.map((i) => i.key)
+  );
+  assert.equal(stageKeys.length, 90);
+  assert.equal(new Set(stageKeys).size, 90);
+  for (const cItem of MODUL_VIP_CURRICULUM_ITEMS) {
+    assert.ok(
+      stageKeys.includes(cItem.no),
+      `Missing curriculum item in MODUL_VIP_TEACHING_STAGES: ${cItem.no}`
+    );
+  }
+  for (const sItem of MODUL_VIP_SIMULASI_ITEMS) {
+    assert.ok(
+      stageKeys.includes(sItem.key),
+      `Missing simulation item in MODUL_VIP_TEACHING_STAGES: ${sItem.key}`
+    );
+  }
+  assert.ok(
+    MODUL_VIP_LATIHAN_GUIDES[13].steps[2].text.includes('seperti latihan 12')
+  );
+
+  const panduanHtml = renderToStaticMarkup(
+    React.createElement(OwnerModulVipView, {
+      checklistState: checklistWithStudents,
+      students: [regStudent, accStudent, vipStudent],
+      initialTab: 'panduan',
+      onToggleItem: () => {},
+      onUpdateNote: () => {},
+      onToggleItemStudent: () => {},
+      onSetItemStudents: () => {},
+    })
+  );
+  const normalizedPanduanHtml = panduanHtml.replace(/<!-- -->/g, '');
+  assert.ok(normalizedPanduanHtml.includes('ALUR MENGAJAR TERURUT'));
+  assert.ok(normalizedPanduanHtml.includes('Tahap 1 · Kebiasaan Lab'));
+  assert.ok(normalizedPanduanHtml.includes('Tahap 5 · Simulasi Kerja Admin Utuh'));
+  assert.ok(normalizedPanduanHtml.includes('Progres Panduan: 3 / 90 Selesai'));
+  assert.ok(normalizedPanduanHtml.includes('Disisipkan setelah 17–20'));
 
   // Verify auto-competency resolution for VIP and Accelerate certificates, while Regular stays untouched
   const vipCertMeta = buildVipCertificateLevelMeta(
@@ -1710,7 +1762,66 @@ function testScenarioIOwnerModulVipMenu() {
     assert.ok(dashMarkup.includes('Progres Latihan Mengetik'));
     assert.ok(dashMarkup.includes('36 WPM'));
     assert.ok(dashMarkup.includes('29 WPM'));
+    if (track === 'regular') {
+      assert.ok(!dashMarkup.includes('Simulasi &amp; Panduan Cepat'));
+      assert.ok(!dashMarkup.includes('Simulasi Dasar PC &amp; Panduan Pelengkap'));
+    } else {
+      assert.ok(dashMarkup.includes('Simulasi &amp; Panduan Cepat'));
+      assert.ok(dashMarkup.includes('Simulasi Dasar PC &amp; Panduan Pelengkap'));
+    }
   }
+}
+
+function testScenarioJEccQuickGuideAndSimulations() {
+  assert.equal(ECC_EQUIPMENT_SIMULATIONS.length, 13);
+  assert.equal(ECC_PROTOTYPE_SIMULATIONS.length, 3);
+  assert.equal(ECC_SUPPLEMENTARY_GROUPS.length, 8);
+  assert.equal(ECC_SUPPLEMENTARY_LESSONS.length, 165);
+
+  const equipmentIds = new Set(ECC_EQUIPMENT_SIMULATIONS.map((item) => item.id));
+  assert.equal(equipmentIds.size, 13);
+  assert.ok(equipmentIds.has('ECC-01.02.001'));
+  assert.ok(equipmentIds.has('ECC-01.02.013'));
+
+  const protoIds = new Set(ECC_PROTOTYPE_SIMULATIONS.map((item) => item.id));
+  assert.deepEqual(
+    [...protoIds].sort(),
+    ['ECC-01.01.003', 'ECC-01.04.006', 'ECC-02.01.004']
+  );
+
+  const groupCodes = ECC_SUPPLEMENTARY_GROUPS.map((g) => g.id);
+  assert.deepEqual(groupCodes, ['01.03', '01.04', '01.05', '01.06', '01.07', '01.08', '02.03', '02.05']);
+
+  const suppLessonIds = new Set(ECC_SUPPLEMENTARY_LESSONS.map((l) => l.id));
+  assert.equal(suppLessonIds.size, 165);
+  assert.ok(
+    ECC_SUPPLEMENTARY_LESSONS.every(
+      (l) => l.steps.length > 0 && l.objective.trim().length > 0
+    )
+  );
+
+  const simModalHtml = renderToStaticMarkup(
+    React.createElement(EccQuickGuideModal, {
+      open: true,
+      initialTab: 'simulations',
+      onClose: () => {},
+    })
+  );
+  assert.ok(simModalHtml.includes('Simulasi Alat Kantor (16 Animasi)'));
+  assert.ok(simModalHtml.includes('ECC-01.02.001'));
+  assert.ok(simModalHtml.includes('ECC-01.01.003'));
+
+  const guideModalHtml = renderToStaticMarkup(
+    React.createElement(EccQuickGuideModal, {
+      open: true,
+      initialTab: 'guides',
+      onClose: () => {},
+    })
+  );
+  assert.ok(guideModalHtml.includes('Panduan Cepat Windows, File, PDF &amp; MS Office'));
+  assert.ok(guideModalHtml.includes('Urutan Langkah Praktik Cepat'));
+  assert.ok(guideModalHtml.includes('02.03'));
+  assert.ok(guideModalHtml.includes('02.05'));
 }
 
 async function main() {
@@ -1722,8 +1833,9 @@ async function main() {
   testScenarioGSeatPlannerVipOptionA();
   testScenarioHStudentPreviewMode();
   testScenarioIOwnerModulVipMenu();
+  testScenarioJEccQuickGuideAndSimulations();
   console.log(
-    'ALL ACCELERATE & VIP REGRESSION TESTS PASSED (Paket A Assessment, Paket B Sync/Evidence, Paket D Track Isolation, Paket E VIP 12 Modules & Formulas, Paket F VIP Home Screen Time Guard, Paket G VIP 1-Page Seat Planner, Paket H Student Preview Mode, Paket I Owner Modul VIP Menu verified)'
+    'ALL ACCELERATE & VIP REGRESSION TESTS PASSED (Paket A Assessment, Paket B Sync/Evidence, Paket D Track Isolation, Paket E VIP 12 Modules & Formulas, Paket F VIP Home Screen Time Guard, Paket G VIP 1-Page Seat Planner, Paket H Student Preview Mode, Paket I Owner Modul VIP Menu, Paket J ECC Quick Guide & 16 Animations verified)'
   );
 }
 

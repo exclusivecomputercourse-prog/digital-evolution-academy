@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
@@ -11,9 +11,13 @@ import {
   Keyboard,
   Languages,
   Lock,
+  MonitorPlay,
   Sparkles,
   Zap,
 } from 'lucide-react';
+import type { EccQuickGuideInitialTab } from './EccQuickGuideModal';
+
+const EccQuickGuideModal = lazy(() => import('./EccQuickGuideModal'));
 import { DAILY_ENGLISH_CONVERSATIONS } from '../data/englishConversationsData';
 import { BOOK_MENU_STATIC_COUNTS } from '../data/libraryData';
 import {
@@ -62,6 +66,10 @@ export const AccelerateDashboardView: React.FC<AccelerateDashboardViewProps> = (
   onRequestMentorHelp,
 }) => {
   const [helpSentNotice, setHelpSentNotice] = useState(false);
+  const [quickGuideModal, setQuickGuideModal] = useState<{
+    open: boolean;
+    tab: EccQuickGuideInitialTab;
+  }>({ open: false, tab: 'simulations' });
 
   const studentName = currentStudent?.name ?? user.name;
   const studentCode = currentStudent?.studentCode ?? 'IDS-ACCEL';
@@ -141,6 +149,15 @@ export const AccelerateDashboardView: React.FC<AccelerateDashboardViewProps> = (
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setQuickGuideModal({ open: true, tab: 'simulations' })}
+            className="h-9 px-3.5 rounded-xl bg-emerald-500/15 dark:bg-emerald-500/15 border border-emerald-500/35 dark:border-emerald-500/40 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <MonitorPlay className="w-3.5 h-3.5" />
+            <span>Simulasi & Panduan Cepat</span>
+          </button>
+
           <button
             type="button"
             onClick={() => onOpenMenu('typing')}
@@ -541,6 +558,49 @@ export const AccelerateDashboardView: React.FC<AccelerateDashboardViewProps> = (
           </button>
         </article>
       </div>
+      {/* Supplementary Quick Guide & Visual Hardware Simulator (ECC 2027) */}
+      <section className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] dark:bg-emerald-500/[0.08] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+            <MonitorPlay className="w-3.5 h-3.5" />
+            <span>Referensi Tambahan Lab · Opsional (Tidak Mempengaruhi Nilai Tier)</span>
+          </div>
+          <h3 className="text-base font-bold text-[#141414] dark:text-white">
+            Simulasi Dasar PC & Panduan Pelengkap · 16 Animasi + 165 Topik
+          </h3>
+          <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] max-w-2xl">
+            Buka simulasi interaktif perangkat keras kantor (PC, Printer, Wi-Fi, HDMI, Flashdisk) serta kartu panduan cepat Windows, Manajemen File, PDF, Internet, Keamanan Digital, MS Word & PowerPoint.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setQuickGuideModal({ open: true, tab: 'simulations' })}
+            className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
+          >
+            <MonitorPlay className="w-3.5 h-3.5" />
+            <span>Buka 16 Simulasi PC</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setQuickGuideModal({ open: true, tab: 'guides' })}
+            className="h-9 px-3.5 rounded-xl bg-white dark:bg-[#1E1E1E] border border-[#E5E5E5] dark:border-[#333333] hover:border-emerald-500/50 text-[#141414] dark:text-white text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>Panduan Office & Windows</span>
+          </button>
+        </div>
+      </section>
+
+      {quickGuideModal.open && (
+        <Suspense fallback={null}>
+          <EccQuickGuideModal
+            open={quickGuideModal.open}
+            initialTab={quickGuideModal.tab}
+            onClose={() => setQuickGuideModal((prev) => ({ ...prev, open: false }))}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };
