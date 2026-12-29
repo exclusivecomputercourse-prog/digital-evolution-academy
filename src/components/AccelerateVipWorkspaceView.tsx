@@ -29,7 +29,11 @@ import {
   normalizeVipProgress,
 } from '../data/accelerateVipData';
 import { PASSING_SCORE_THRESHOLD } from '../data/mockData';
-import { TYPING_SESSION_DURATION_SECONDS } from '../data/typingData';
+import {
+  TYPING_SESSION_DURATION_SECONDS,
+  getTargetWpmForLevel,
+  resolveProgressiveTypingLevel,
+} from '../data/typingData';
 import {
   AccelerateSyncStatus,
   AccelerateVipModuleNumber,
@@ -425,17 +429,23 @@ export const AccelerateVipWorkspaceView: React.FC<
       {/* Step 1: Daily 10-Minute Typing Warmup Gate */}
       <div className="rounded-2xl bg-white dark:bg-[#1A1E26] border border-slate-200/80 dark:border-white/[0.08] overflow-hidden shadow-xs">
         <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-white/10 bg-slate-50/70 dark:bg-[#131314]">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#1E293B] dark:text-white">
-            <Keyboard className="w-4 h-4 text-[#B45309] dark:text-[#E5B94C]" />
-            <span>
-              Sesi Mengetik 10 Menit (Wajib Awal Login Harian · Target {moduleMeta.targetWpm} WPM)
-            </span>
-            {dailyTypingCompleted && (
-              <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-                Selesai Hari Ini ✓
-              </span>
-            )}
-          </div>
+          {(() => {
+            const progressiveVipTyping = resolveProgressiveTypingLevel(currentStudent);
+            return (
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#1E293B] dark:text-white">
+                <Keyboard className="w-4 h-4 text-[#B45309] dark:text-[#E5B94C]" />
+                <span>
+                  Sesi Mengetik 10 Menit (Tahap L{progressiveVipTyping.level}/10 · Target{' '}
+                  {progressiveVipTyping.targetWpm} WPM)
+                </span>
+                {dailyTypingCompleted && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                    Selesai Hari Ini ✓
+                  </span>
+                )}
+              </div>
+            );
+          })()}
           <button
             type="button"
             onClick={() => setManualTypingOpen((prev) => !prev)}
@@ -445,19 +455,21 @@ export const AccelerateVipWorkspaceView: React.FC<
           </button>
         </div>
 
-        {manualTypingOpen && (
+        {manualTypingOpen && (() => {
+          const progressiveVipTyping = resolveProgressiveTypingLevel(currentStudent);
+          return (
           <div className="p-4">
             <TypingWarmupSection
-              studentLevel={4}
+              studentLevel={progressiveVipTyping.level}
               studentName={currentStudent?.name ?? user.name}
               isStudentLinked={Boolean(currentStudent)}
               durationSeconds={TYPING_SESSION_DURATION_SECONDS}
-              sessionResetToken={`vip-${selectedModule}-${getLocalDateKey()}`}
-              gateContextBadge={`Pemanasan Harian VIP · 10 Menit`}
+              sessionResetToken={`vip-${selectedModule}-${getLocalDateKey()}-L${progressiveVipTyping.level}`}
+              gateContextBadge={`Pemanasan Harian VIP · Tahap L${progressiveVipTyping.level}/10 (${getTargetWpmForLevel(progressiveVipTyping.level)} WPM)`}
               gateReasonBanner={
                 dailyTypingCompleted
-                  ? null
-                  : 'Selesaikan sesi mengetik 10 menit terlebih dahulu sebelum membuka area pengumpulan modul.'
+                  ? `Tahap L${progressiveVipTyping.level} (${progressiveVipTyping.stageTitle}) — Target ${progressiveVipTyping.targetWpm} WPM.`
+                  : `Tahap Ketik Dasar L${progressiveVipTyping.level} (${progressiveVipTyping.stageTitle}) — Target ${progressiveVipTyping.targetWpm} WPM. Selesaikan 10 menit untuk naik tahap & membuka pengumpulan modul.`
               }
               requireFullDuration={!isTesterAccount}
               proceedButtonLabel="Selesai Mengetik — Lanjut ke Modul Latihan"
@@ -484,7 +496,8 @@ export const AccelerateVipWorkspaceView: React.FC<
               }}
             />
           </div>
-        )}
+          );
+        })()}
       </div>
 
       {/* 12-Module Progress Strip */}

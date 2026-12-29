@@ -27,7 +27,10 @@ import {
   normalizeAccelerateProgress,
 } from '../data/accelerateData';
 import { PASSING_SCORE_THRESHOLD } from '../data/mockData';
-import { TYPING_SESSION_DURATION_SECONDS } from '../data/typingData';
+import {
+  TYPING_SESSION_DURATION_SECONDS,
+  resolveProgressiveTypingLevel,
+} from '../data/typingData';
 import {
   AccelerateSyncStatus,
   AccelerateTierNumber,
@@ -209,8 +212,11 @@ export const AccelerateWorkspaceView: React.FC<AccelerateWorkspaceViewProps> = (
     existingSub?.status !== 'passed' &&
     !typingWarmupDone &&
     !hasFullTestAccess;
-  const typingDrillLevel =
-    selectedTier === 1 ? 8 : selectedTier === 2 ? 9 : 10;
+  const progressiveTyping = useMemo(
+    () => resolveProgressiveTypingLevel(currentStudent),
+    [currentStudent]
+  );
+  const typingDrillLevel = progressiveTyping.level;
 
   // Hydrate strictly from per-student & per-tier draft storage (or verified/cloud state)
   useEffect(() => {
@@ -631,9 +637,9 @@ export const AccelerateWorkspaceView: React.FC<AccelerateWorkspaceViewProps> = (
               studentName={currentStudent?.name ?? user.name}
               isStudentLinked={Boolean(currentStudent)}
               durationSeconds={TYPING_SESSION_DURATION_SECONDS}
-              sessionResetToken={typingGateKey}
-              gateContextBadge={`CARD TYPE 10 M · Tier ${selectedTier} (${tierMeta.targetWpm} WPM)`}
-              gateReasonBanner={`Selesaikan latihan mengetik awal 10 menit (target ${tierMeta.targetWpm} WPM) sebelum masuk ke ujian praktik Tier ${selectedTier}.`}
+              sessionResetToken={`${typingGateKey}:L${typingDrillLevel}`}
+              gateContextBadge={`CARD TYPE 10 M · Tahap Ketik L${typingDrillLevel}/10 (${progressiveTyping.targetWpm} WPM)`}
+              gateReasonBanner={`Tahap Ketik Dasar L${typingDrillLevel} (${progressiveTyping.stageTitle}) — Target ${progressiveTyping.targetWpm} WPM. Selesaikan 10 menit untuk naik tahap dan membuka ujian praktik Tier ${selectedTier}.`}
               requireFullDuration={!hasFullTestAccess}
               proceedButtonLabel={`Lanjut ke Uji Tier ${selectedTier} →`}
               onTypingStart={() => {

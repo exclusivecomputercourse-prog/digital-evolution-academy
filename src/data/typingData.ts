@@ -768,6 +768,69 @@ export function getTargetWpmForLevel(level: number): number {
   return map[level] ?? 25;
 }
 
+export interface ProgressiveTypingStage {
+  level: number;
+  stageNumber: number;
+  totalStages: number;
+  stageTitle: string;
+  targetWpm: number;
+  completedSessionsCount: number;
+}
+
+const PROGRESSIVE_TYPING_STAGE_TITLES: Record<number, string> = {
+  0: 'Dasar Home Row (F J D K S L A ;)',
+  1: 'Baris Atas, Bawah & Angka Dasar',
+  2: 'Simbol Password & Email Bisnis',
+  3: 'Rumus & Istilah Administrasi',
+  4: 'Data Cleaning & Pivot Analytics',
+  5: 'AI Prompting & Verifikasi Fakta',
+  6: 'Desain Visual & Presentasi Kerja',
+  7: 'Logika Sistem & Aplikasi Web',
+  8: 'Otomasi Alur Kerja Cloud',
+  9: 'Database Relasional & Integrasi',
+  10: 'Capstone & Presentasi Demo Day',
+};
+
+/**
+ * Resolves progressive 0 -> 10 typing stage for Accelerate & Accelerate VIP students.
+ * Starts at Level 0 (Home Row basics) and rises +1 level per completed typing session
+ * or new lab attendance day (capping at Level 10) without jumping on same-day refreshes.
+ */
+export function resolveProgressiveTypingLevel(
+  student:
+    | {
+        typingHistoryCount?: number;
+        typingCompletedKeys?: string[];
+        attendanceDates?: string[];
+      }
+    | null
+    | undefined
+): ProgressiveTypingStage {
+  const historyCount = Math.max(0, Math.floor(student?.typingHistoryCount ?? 0));
+  const vipDaysCount = new Set(
+    (student?.typingCompletedKeys ?? []).filter((k) => k.startsWith('VIP-DAY-'))
+  ).size;
+  const activeAttendanceDays = new Set(student?.attendanceDates ?? []).size;
+  const attendanceStepAdvance = Math.max(0, activeAttendanceDays - 1);
+
+  const completedSessionsCount = Math.max(
+    historyCount,
+    vipDaysCount,
+    attendanceStepAdvance
+  );
+  const level = Math.max(0, Math.min(10, completedSessionsCount));
+
+  return {
+    level,
+    stageNumber: level + 1,
+    totalStages: 11,
+    stageTitle:
+      PROGRESSIVE_TYPING_STAGE_TITLES[level] ?? `Level Mengetik ${level}`,
+    targetWpm: getTargetWpmForLevel(level),
+    completedSessionsCount,
+  };
+}
+
 export function getTypingPredicate(score: number): TypingPredicate {
   if (score >= 90) return 'Sangat Baik';
   if (score >= 80) return 'Baik';

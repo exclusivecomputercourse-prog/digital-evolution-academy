@@ -107,6 +107,7 @@ import {
   ECC_SUPPLEMENTARY_GROUPS,
   ECC_SUPPLEMENTARY_LESSONS,
 } from '../src/data/eccSupplementaryData';
+import { resolveProgressiveTypingLevel } from '../src/data/typingData';
 import { EccQuickGuideModal } from '../src/components/EccQuickGuideModal';
 import type {
   AccelerateTierNumber,
@@ -1832,6 +1833,117 @@ function testScenarioJEccQuickGuideAndSimulations() {
   assert.ok(guideModalHtml.includes('02.05'));
 }
 
+function testScenarioKProgressiveTypingTierAndVip() {
+  const fresh = makeSyntheticStudent({
+    id: 'stu-prog-typing-0',
+    learningTrack: 'accelerate',
+    typingHistoryCount: 0,
+    typingCompletedKeys: [],
+    attendanceDates: [],
+  });
+  const stage0 = resolveProgressiveTypingLevel(fresh);
+  assert.equal(stage0.level, 0);
+  assert.equal(stage0.targetWpm, 10);
+
+  // Same-day login/refresh (1 unique date) stays at L0
+  const sameDay = resolveProgressiveTypingLevel({
+    ...fresh,
+    attendanceDates: ['2026-12-29'],
+  });
+  assert.equal(sameDay.level, 0);
+
+  // Completed 3 typing sessions -> L3 (22 WPM)
+  const stage3 = resolveProgressiveTypingLevel({
+    ...fresh,
+    typingHistoryCount: 3,
+  });
+  assert.equal(stage3.level, 3);
+  assert.equal(stage3.targetWpm, 22);
+
+  // Multi-day attendance advances cleanly, capped at L10 (35 WPM)
+  const stage10 = resolveProgressiveTypingLevel({
+    ...fresh,
+    typingHistoryCount: 15,
+  });
+  assert.equal(stage10.level, 10);
+  assert.equal(stage10.targetWpm, 35);
+
+  // Verify AccelerateTypingView renders L0 for fresh student and L3 after 3 sessions
+  const accelAuthFresh: AuthUser = {
+    id: fresh.id,
+    name: fresh.name,
+    email: fresh.email,
+    role: 'student',
+    batch: 2,
+    authProvider: 'email-code',
+    studentRecordId: fresh.id,
+    canUseMentorTools: false,
+  };
+  const accelFreshHtml = renderToStaticMarkup(
+    React.createElement(AccelerateTypingView, {
+      user: accelAuthFresh,
+      currentStudent: fresh,
+      sessionOpenCount: 1,
+      onProceedToModules: () => {},
+    })
+  ).replace(/<!-- -->/g, '');
+  assert.ok(accelFreshHtml.includes('Tahap L0/10'));
+  assert.ok(accelFreshHtml.includes('Target Ketik L0: 10 WPM'));
+
+  const accelStage3Html = renderToStaticMarkup(
+    React.createElement(AccelerateTypingView, {
+      user: accelAuthFresh,
+      currentStudent: { ...fresh, typingHistoryCount: 3 },
+      sessionOpenCount: 1,
+      onProceedToModules: () => {},
+    })
+  ).replace(/<!-- -->/g, '');
+  assert.ok(accelStage3Html.includes('Tahap L3/10'));
+  assert.ok(accelStage3Html.includes('Target Ketik L3: 22 WPM'));
+
+  // Verify AccelerateVipWorkspaceView also starts at L0 and climbs to L2 after 2 sessions
+  const vipFresh = makeSyntheticStudent({
+    id: 'stu-prog-vip-0',
+    learningTrack: 'accelerate-vip',
+    typingHistoryCount: 0,
+    typingCompletedKeys: [],
+    attendanceDates: [],
+  });
+  const vipAuth: AuthUser = {
+    id: vipFresh.id,
+    name: vipFresh.name,
+    email: vipFresh.email,
+    role: 'student',
+    batch: 1,
+    authProvider: 'email-code',
+    studentRecordId: vipFresh.id,
+    canUseMentorTools: false,
+  };
+  const vipFreshHtml = renderToStaticMarkup(
+    React.createElement(AccelerateVipWorkspaceView, {
+      user: vipAuth,
+      currentStudent: vipFresh,
+      onTypingStart: () => {},
+      onSaveTypingScore: () => {},
+      onCompleteTypingGate: () => {},
+      onSaveModuleSubmission: () => {},
+    })
+  ).replace(/<!-- -->/g, '');
+  assert.ok(vipFreshHtml.includes('Tahap L0/10 · Target 10 WPM'));
+
+  const vipStage2Html = renderToStaticMarkup(
+    React.createElement(AccelerateVipWorkspaceView, {
+      user: vipAuth,
+      currentStudent: { ...vipFresh, typingHistoryCount: 2 },
+      onTypingStart: () => {},
+      onSaveTypingScore: () => {},
+      onCompleteTypingGate: () => {},
+      onSaveModuleSubmission: () => {},
+    })
+  ).replace(/<!-- -->/g, '');
+  assert.ok(vipStage2Html.includes('Tahap L2/10 · Target 20 WPM'));
+}
+
 async function main() {
   testScenarioAAssessmentAndGraduation();
   await testScenarioBEvidenceAndSync();
@@ -1842,8 +1954,9 @@ async function main() {
   testScenarioHStudentPreviewMode();
   testScenarioIOwnerModulVipMenu();
   testScenarioJEccQuickGuideAndSimulations();
+  testScenarioKProgressiveTypingTierAndVip();
   console.log(
-    'ALL ACCELERATE & VIP REGRESSION TESTS PASSED (Paket A Assessment, Paket B Sync/Evidence, Paket D Track Isolation, Paket E VIP 12 Modules & Formulas, Paket F VIP Home Screen Time Guard, Paket G VIP 1-Page Seat Planner, Paket H Student Preview Mode, Paket I Owner Modul VIP Menu, Paket J ECC Quick Guide & 16 Animations verified)'
+    'ALL ACCELERATE & VIP REGRESSION TESTS PASSED (Paket A Assessment, Paket B Sync/Evidence, Paket D Track Isolation, Paket E VIP 12 Modules & Formulas, Paket F VIP Home Screen Time Guard, Paket G VIP 1-Page Seat Planner, Paket H Student Preview Mode, Paket I Owner Modul VIP Menu, Paket J ECC Quick Guide & 16 Animations, Paket K Progressive Typing L0->L10 verified)'
   );
 }
 
