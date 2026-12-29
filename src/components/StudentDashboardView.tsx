@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -10,9 +10,13 @@ import {
   Gamepad2,
   Hand,
   Languages,
+  MonitorPlay,
   Sparkles,
   Terminal,
 } from 'lucide-react';
+import type { EccQuickGuideInitialTab } from './EccQuickGuideModal';
+
+const EccQuickGuideModal = lazy(() => import('./EccQuickGuideModal'));
 import { useFeatureFlags } from '../config/featureFlags';
 import { CompetencyPassportCard } from '../features/competency/CompetencyPassportCard';
 import { CompetencyPassportModal } from '../features/competency/CompetencyPassportModal';
@@ -73,6 +77,10 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
   const flags = useFeatureFlags();
   const [helpSentNotice, setHelpSentNotice] = useState(false);
   const [passportOpen, setPassportOpen] = useState(false);
+  const [quickGuideModal, setQuickGuideModal] = useState<{
+    open: boolean;
+    tab: EccQuickGuideInitialTab;
+  }>({ open: false, tab: 'simulations' });
   const activeAccountScope = currentStudent?.id ?? user.id ?? 'guest';
 
   useEffect(() => {
@@ -184,16 +192,27 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
           </p>
         </div>
 
-        {currentStudent && onRequestMentorHelp && (
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={handleQuickMentorHelp}
-            className="h-9 px-3.5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-colors cursor-pointer shrink-0"
+            onClick={() => setQuickGuideModal({ open: true, tab: 'simulations' })}
+            className="h-9 px-3.5 rounded-xl bg-emerald-500/15 dark:bg-emerald-500/15 border border-emerald-500/35 dark:border-emerald-500/40 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer"
           >
-            <Hand className="w-3.5 h-3.5" />
-            <span>{helpSentNotice ? 'Help Request Sent ✓' : 'Ask Mentor'}</span>
+            <MonitorPlay className="w-3.5 h-3.5" />
+            <span>Simulasi &amp; Panduan Cepat</span>
           </button>
-        )}
+
+          {currentStudent && onRequestMentorHelp && (
+            <button
+              type="button"
+              onClick={handleQuickMentorHelp}
+              className="h-9 px-3.5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-colors cursor-pointer shrink-0"
+            >
+              <Hand className="w-3.5 h-3.5" />
+              <span>{helpSentNotice ? 'Help Request Sent ✓' : 'Ask Mentor'}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Cohesive Hero Profile Card: Foto + Level & Badge Level (Kiri) + Badge & Sertifikat (Kanan) */}
@@ -257,7 +276,7 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {CURRICULUM_LEVELS.slice(0, 6).map((lvl) => {
+            {CURRICULUM_LEVELS.map((lvl) => {
               const unlocked =
                 Boolean(currentStudent?.graduated) || lvl.level < activeLevel;
               return (
@@ -506,14 +525,18 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
                 <span>Level Quiz Score</span>
               </span>
               <span className="text-[11px] font-mono text-slate-500 dark:text-neutral-400">
-                {quizStats.count} Quizzes Done
+                {activeLevel === 3
+                  ? 'Tanpa Kuis · Ujian 2 Tugas'
+                  : `${quizStats.count} Quizzes Done`}
               </span>
             </div>
 
             <p className="text-lg font-bold font-mono tabular-nums text-[#1E293B] dark:text-white">
-              {quizStats.count > 0
-                ? `Average: ${quizStats.avgScore} / 100`
-                : 'No Quizzes Completed Yet'}
+              {activeLevel === 3
+                ? 'Ujian Tahun Ke-1 (2 Tugas)'
+                : quizStats.count > 0
+                  ? `Average: ${quizStats.avgScore} / 100`
+                  : 'No Quizzes Completed Yet'}
             </p>
             <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-[#131314] overflow-hidden">
               <div
@@ -528,7 +551,7 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
             onClick={() => onOpenMenu('practice')}
             className="h-9 px-4 rounded-xl border border-[#C81E1E]/40 dark:border-[#E5B94C]/40 bg-[#C81E1E]/10 dark:bg-[#E5B94C]/10 hover:bg-[#C81E1E]/20 dark:hover:bg-[#E5B94C]/20 text-[#B91C1C] dark:text-[#E5B94C] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
-            <span>Take Quiz</span>
+            <span>{activeLevel === 3 ? 'Open Year 1 Exam Tasks' : 'Take Quiz'}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </article>
@@ -567,6 +590,40 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
         </button>
       </section>
 
+      {/* Supplementary Quick Guide & Visual Hardware Simulator (Opsional Level 0–10) */}
+      <section className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] dark:bg-emerald-500/[0.08] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+            <MonitorPlay className="w-3.5 h-3.5" />
+            <span>Referensi Visual Lab · Opsional (Tidak Mengubah Tugas &amp; Nilai Level)</span>
+          </div>
+          <h3 className="text-base font-bold text-[#141414] dark:text-white">
+            Simulasi Dasar PC &amp; Panduan Pelengkap · 16 Animasi + 165 Topik
+          </h3>
+          <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] max-w-2xl">
+            Buka simulasi interaktif perangkat keras (PC, Port USB/HDMI, Printer, Wi-Fi, Flashdisk) serta kartu panduan cepat Windows, Manajemen File, PDF, Internet, Keamanan Digital, MS Word &amp; PowerPoint.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setQuickGuideModal({ open: true, tab: 'simulations' })}
+            className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
+          >
+            <MonitorPlay className="w-3.5 h-3.5" />
+            <span>Buka 16 Simulasi PC</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setQuickGuideModal({ open: true, tab: 'guides' })}
+            className="h-9 px-3.5 rounded-xl bg-white dark:bg-[#1E1E1E] border border-[#E5E5E5] dark:border-[#333333] hover:border-emerald-500/50 text-[#141414] dark:text-white text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>Panduan Office &amp; Windows</span>
+          </button>
+        </div>
+      </section>
+
       {flags.competencyPassport && passportOpen && (
         <CompetencyPassportModal
           key={activeAccountScope}
@@ -576,6 +633,16 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
           onClose={() => setPassportOpen(false)}
           onSelectLevelPractice={() => onOpenMenu('practice')}
         />
+      )}
+
+      {quickGuideModal.open && (
+        <Suspense fallback={null}>
+          <EccQuickGuideModal
+            open={quickGuideModal.open}
+            initialTab={quickGuideModal.tab}
+            onClose={() => setQuickGuideModal((prev) => ({ ...prev, open: false }))}
+          />
+        </Suspense>
       )}
     </div>
   );

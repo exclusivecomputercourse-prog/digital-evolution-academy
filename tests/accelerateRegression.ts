@@ -1762,12 +1762,20 @@ function testScenarioIOwnerModulVipMenu() {
     assert.ok(dashMarkup.includes('Progres Latihan Mengetik'));
     assert.ok(dashMarkup.includes('36 WPM'));
     assert.ok(dashMarkup.includes('29 WPM'));
+    assert.ok(dashMarkup.includes('Simulasi &amp; Panduan Cepat'));
+    assert.ok(dashMarkup.includes('Simulasi Dasar PC &amp; Panduan Pelengkap'));
     if (track === 'regular') {
-      assert.ok(!dashMarkup.includes('Simulasi &amp; Panduan Cepat'));
-      assert.ok(!dashMarkup.includes('Simulasi Dasar PC &amp; Panduan Pelengkap'));
-    } else {
-      assert.ok(dashMarkup.includes('Simulasi &amp; Panduan Cepat'));
-      assert.ok(dashMarkup.includes('Simulasi Dasar PC &amp; Panduan Pelengkap'));
+      assert.ok(dashMarkup.includes('>L10<'));
+      const stuL3 = { ...stuTrack, level: 3 };
+      const dashL3Markup = renderToStaticMarkup(
+        React.createElement(StudentDashboardView, {
+          user: authUser,
+          currentStudent: stuL3,
+          onOpenMenu: () => {},
+        })
+      );
+      assert.ok(dashL3Markup.includes('Ujian Tahun Ke-1 (2 Tugas)'));
+      assert.ok(!dashL3Markup.includes('Take Quiz'));
     }
   }
 }

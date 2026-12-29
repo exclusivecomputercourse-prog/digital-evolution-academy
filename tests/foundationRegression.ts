@@ -1379,6 +1379,18 @@ function testAuditFoundationHelpFlagMatrix() {
   );
   assert.ok(l3FormatOn.includes('Virtual Lab Ringan L3-P33'));
 
+  const l3SheetsFxHtml = renderToStaticMarkup(
+    React.createElement(Level3FormatModal, {
+      kind: 'p37-sheets-agg',
+      foundationHelpEnabled: false,
+      onClose: () => { },
+    })
+  );
+  assert.ok(l3SheetsFxHtml.includes('>fx<'));
+  assert.ok(
+    l3SheetsFxHtml.includes('Klik sel tabel di atas untuk melihat di bilah fx')
+  );
+
   const l0P2Off = renderToStaticMarkup(
     React.createElement(L0P2ArchitectureModal, {
       completedScenarioIds: [],

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -17,12 +17,16 @@ import {
   Keyboard,
   Layers,
   Lock,
+  MonitorPlay,
   PlayCircle,
   Send,
   ShieldCheck,
   Terminal,
   X,
 } from 'lucide-react';
+import type { EccQuickGuideInitialTab } from './EccQuickGuideModal';
+
+const EccQuickGuideModal = lazy(() => import('./EccQuickGuideModal'));
 import {
   BATCH_TIME_MAP,
   CURRICULUM_LEVELS,
@@ -671,6 +675,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     isProject?: boolean;
     deliverables?: string[];
   } | null>(null);
+  const [quickGuideModal, setQuickGuideModal] = useState<{
+    open: boolean;
+    tab: EccQuickGuideInitialTab;
+  }>({ open: false, tab: 'simulations' });
 
   const handleCompleteTypingKey = (taskKey: string) => {
     if (currentStudent && onCompleteTypingGate) {
@@ -1621,6 +1629,42 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </span>
             </div>
           </div>
+
+          {displayedLevel.level >= 1 && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] dark:bg-emerald-500/[0.09] px-4 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1.5">
+                  <MonitorPlay className="w-3.5 h-3.5" />
+                  <span>
+                    {displayedLevel.level === 1
+                      ? 'Pendukung Level 1 Pertengahan (ZIP, Ukuran Kertas, PDF & Printer)'
+                      : `Referensi Visual Level ${displayedLevel.level} (Opsional · Tidak Mengubah Nilai)`}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-neutral-300">
+                  Buka simulasi interaktif perangkat PC/printer/flashdisk (16 animasi) &amp; panduan cepat Windows, Manajemen File, PDF, serta MS Office (165 topik).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setQuickGuideModal({ open: true, tab: 'simulations' })}
+                  className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <MonitorPlay className="w-3.5 h-3.5" />
+                  <span>16 Simulasi PC</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuickGuideModal({ open: true, tab: 'guides' })}
+                  className="h-8 px-3 rounded-lg bg-white dark:bg-[#1E1F20] border border-slate-200 dark:border-white/15 hover:border-emerald-500/50 text-[#1E293B] dark:text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>165 Panduan Cepat</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {flags.learningSystem && (() => {
             const isUploadingAny = Object.values(uploadingTaskKeys).some(Boolean);
@@ -3930,6 +3974,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             });
           }}
         />
+      )}
+
+      {quickGuideModal.open && (
+        <Suspense fallback={null}>
+          <EccQuickGuideModal
+            open={quickGuideModal.open}
+            initialTab={quickGuideModal.tab}
+            onClose={() => setQuickGuideModal((prev) => ({ ...prev, open: false }))}
+          />
+        </Suspense>
       )}
     </div>
   );
